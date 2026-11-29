@@ -97,7 +97,7 @@ def test_hampir_anomali_dan_cari_ip(c):
     # hanya NYARIS (skor C 0,59, ambang 0,60) di atas batas aman; LAMBAT terlalu jauh, PENYERANG sudah ditandai
     assert NYARIS in h and LAMBAT not in h and PENYERANG + "<" not in h and "1 IP sumber" in h
     assert "Periksa ulang" in h and "jenis=lolos" in h and 'style="' not in h
-    assert 'aria-current="page">' in h and '<h1 class="judul-hal">Anomali</h1>' in h   # menu Anomali tetap aktif
+    assert 'aria-current="page">' in h and '<h1 class="judul-hal">Deteksi Anomali</h1>' in h   # menu Deteksi Anomali aktif
     # cari IP: IP normal tetap bisa dibuka rinciannya, lengkap dengan skor tertinggi vs ambang
     r = c.get("/deteksi/anomali?cari=" + LAMBAT)
     assert r.status_code == 302 and r.headers["Location"].endswith("/deteksi/ip/" + LAMBAT)
@@ -157,53 +157,20 @@ def test_validasi_dan_hak_akses(c, app_dasar, db_deteksi):
     assert v.get("/deteksi/umpan-balik/kasus.json").status_code == 403
 
 
-def test_ip_tepercaya(c, app_dasar, tmp_path):
-    folder = tmp_path / "bersama"
-    folder.mkdir()
-    app_dasar.config["TEPERCAYA_PATH"] = str(folder / "ip_tepercaya.json")
-    h = c.get("/deteksi/tepercaya").get_data(as_text=True)
-    assert "Belum ada IP tepercaya" in h and 'name="ip"' in h and 'style="' not in h
-    assert NYARIS in c.get("/deteksi/hampir").get_data(as_text=True)
-
-    tambah = lambda ip, ket="": c.post("/deteksi/tepercaya", data={"csrf": csrf(c, "/deteksi/tepercaya"),
-                                                                     "aksi": "tambah", "ip": ip, "ket": ket})
-    assert tambah("10.0.0.0/8").status_code == 400                     # terlalu luas
-    assert tambah("bukan-ip").status_code == 400
-    r = tambah(NYARIS, "laptop admin")
-    assert r.status_code == 200 and "ditambahkan" in r.get_data(as_text=True)
-    assert tambah(NYARIS).status_code == 400                            # duplikat
-    # IP tepercaya tidak muncul di daftar hampir anomali; halaman IP menandainya
-    assert NYARIS not in c.get("/deteksi/hampir").get_data(as_text=True)
-    assert "tepercaya</span>" in c.get("/deteksi/ip/" + NYARIS).get_data(as_text=True)
-    assert "TEPERCAYA_TAMBAH" in c.get("/audit").get_data(as_text=True)
-
-    # pemantau (viewer) hanya bisa melihat
-    v = app_dasar.test_client()
-    masuk(v, "paktut", "sandi-paktut-123")
-    h = v.get("/deteksi/tepercaya").get_data(as_text=True)
-    assert NYARIS in h and 'name="ip"' not in h and "Hapus" not in h
-    tok = csrf(v, "/deteksi/umpan-balik")
-    assert v.post("/deteksi/tepercaya", data={"csrf": tok, "aksi": "hapus", "cidr": NYARIS + "/32"}).status_code == 403
-
-    r = c.post("/deteksi/tepercaya", data={"csrf": csrf(c, "/deteksi/tepercaya"), "aksi": "hapus", "cidr": NYARIS + "/32"})
-    assert "dihapus" in r.get_data(as_text=True) and NYARIS in c.get("/deteksi/hampir").get_data(as_text=True)
-
-
-def test_ip_tepercaya_tanpa_folder_bersama(c, app_dasar, tmp_path):
-    app_dasar.config["TEPERCAYA_PATH"] = str(tmp_path / "tidak-ada" / "ip_tepercaya.json")
-    h = c.get("/deteksi/tepercaya").get_data(as_text=True)
-    assert "belum ada di server ini" in h and 'name="ip"' not in h
+def test_tepercaya_dihapus(c):
+    assert c.get("/deteksi/tepercaya").status_code == 404
+    nav = c.get("/deteksi").get_data(as_text=True)
+    assert "IP tepercaya" not in nav and "/deteksi/tepercaya" not in nav
+    for label in ("Ringkasan", "Deteksi Anomali", "Model Deteksi", "Periksa Ulang",
+                  "Asisten AI", "Blokir IP", "Rekaman Traffic", "Log Aktivitas"):
+        assert label in nav
 
 
 def test_ip_diblokir(c, app_dasar, tmp_path):
     folder = tmp_path / "bersama"
     folder.mkdir(exist_ok=True)
-    app_dasar.config["TEPERCAYA_PATH"] = str(folder / "ip_tepercaya.json")
     app_dasar.config["BLOKIR_PATH"] = str(folder / "ip_diblokir.json")
     app_dasar.config["BLOKIR_STATUS_PATH"] = str(folder / "ip_diblokir_status.json")
-
-    from nids import tepercaya as tp
-    tp.tambah(app_dasar.config["TEPERCAYA_PATH"], NYARIS, "admin")
 
     h = c.get("/deteksi/blokir").get_data(as_text=True)
     assert "Belum" not in h and "Tidak ada IP yang sedang diblokir" in h and 'style="' not in h
@@ -212,7 +179,6 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
         "csrf": csrf(c, "/deteksi/blokir"), "aksi": "tambah", "ip": ip, "durasi": dur, "ket": ket, "lanjut": lanjut})
     assert blokir("127.0.0.1").status_code == 400
     assert blokir("10.0.0.0/8").status_code == 400
-    assert blokir(NYARIS).status_code == 400                         # beririsan dengan IP tepercaya
 
     r = blokir(PENYERANG, "1j", "port scan")
     assert r.status_code == 200 and "diblokir" in r.get_data(as_text=True)

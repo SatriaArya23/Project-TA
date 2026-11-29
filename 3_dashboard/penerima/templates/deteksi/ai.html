@@ -1,5 +1,5 @@
 {% extends "dasar.html" %}
-{% block judul %}Asisten AI keamanan{% endblock %}
+{% block judul %}Asisten AI{% endblock %}
 {% block isi %}
 {% if not siap %}<p class="peringatan">Folder konfigurasi AI bersama belum ada di server ini; jalankan <code>pasang-deteksi.sh</code> terlebih dahulu.</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
@@ -22,7 +22,7 @@
     <button type="button" class="ai-chip" data-ai-contoh="Ringkas kejadian keamanan paling penting 24 jam terakhir.">Ringkas 24 jam</button>
     <button type="button" class="ai-chip" data-ai-contoh="IP mana yang paling berbahaya saat ini dan apa tindakan terbaiknya?">IP paling berbahaya</button>
     <button type="button" class="ai-chip" data-ai-contoh="Bagaimana kondisi lalu lintas hampir anomali yang perlu diverifikasi?">Cek hampir anomali</button>
-    <button type="button" class="ai-chip" data-ai-contoh="Berikan rekomendasi aturan blokir dan whitelist dari ringkasan saat ini.">Rekomendasi blokir</button>
+    <button type="button" class="ai-chip" data-ai-contoh="Berikan rekomendasi prioritas IP yang perlu diblokir atau diawasi dari ringkasan saat ini.">Rekomendasi blokir</button>
   </div>
   {% endif %}
 

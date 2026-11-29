@@ -1,8 +1,8 @@
 {% extends "dasar.html" %}
-{% block judul %}Umpan balik #{{ r.id }}{% endblock %}
+{% block judul %}Periksa Ulang #{{ r.id }}{% endblock %}
 {% block isi %}
 <div class="model-kepala">
-  <h1>Umpan balik #{{ r.id }} <span class="lencana status-{{ r.status }}">{{ r.status|teks_status }}</span></h1>
+  <h1>Periksa Ulang #{{ r.id }} <span class="lencana status-{{ r.status }}">{{ r.status|teks_status }}</span></h1>
   <a class="tombol" href="{{ url_for('deteksi.umpan_balik') }}">← Semua laporan</a>
 </div>
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}

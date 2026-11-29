@@ -19,7 +19,7 @@ UMask=0027
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
-# + folder bersama NIDS: daftar IP tepercaya (diabaikan bila belum ada)
+# + folder bersama NIDS: IP diblokir, katalog model, kendali rekam, profil AI (diabaikan bila belum ada)
 ReadWritePaths=/var/lib/ta-nids-server -/var/lib/nids-bersama
 ProtectHome=yes
 PrivateTmp=yes

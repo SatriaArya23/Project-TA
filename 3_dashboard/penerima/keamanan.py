@@ -112,15 +112,14 @@ def wajib_login(f):
 # ------------------------------------------------------------------ peran & hak akses
 PERAN = {"admin": "Administrator", "analis": "Analis", "viewer": "Pemantau"}
 KET_PERAN = {
-    "admin": "atasan: semua akses, termasuk kelola pengguna dan keputusan umpan balik",
+    "admin": "atasan: semua akses, termasuk kelola pengguna dan keputusan periksa ulang",
     "analis": "bawahan: melihat semua data, melaporkan serangan lolos / alarm palsu dan periksa ulang",
     "viewer": "baca-saja: hanya melihat",
 }
 HAK = {
-    "lapor": ("admin", "analis"),           # kirim umpan balik, periksa ulang
+    "lapor": ("admin", "analis"),           # kirim laporan periksa ulang
     "putuskan": ("admin",),                 # tandai laporan selesai, unduh kasus pelatihan ulang
     "kelola_pengguna": ("admin",),
-    "kelola_tepercaya": ("admin",),         # daftar IP tepercaya (memengaruhi deteksi)
     "kelola_blokir": ("admin",),            # blokir / buka blokir IP manual di firewall
     "kelola_model": ("admin",),             # aktifkan/rollback model, ubah mode, unggah .joblib
     "kelola_rekam": ("admin",),             # mulai / hentikan perekam lalu lintas

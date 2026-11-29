@@ -211,7 +211,7 @@ def teks_ringkasan(db, argumen="", kini=None):
 
 
 # ------------------------------------------------------------------ /ip
-def teks_ip(db, argumen, tepercaya=None, diblokir=None, kini=None):
+def teks_ip(db, argumen, diblokir=None, kini=None):
     kini = kini or kini_us()
     teks = (argumen or "").strip().split()
     if not teks:
@@ -223,13 +223,10 @@ def teks_ip(db, argumen, tepercaya=None, diblokir=None, kini=None):
     r = db.execute("SELECT COUNT(*), SUM(oleh != ''), MIN(waktu_selesai_us), MAX(waktu_selesai_us), "
                    "COUNT(DISTINCT dst_port) FROM aliran WHERE src_ip = ?", (ip,)).fetchone()
     bk = daftar_blokir.cocok_dengan(_ambil_diblokir(diblokir, kini=kini / 1e6), ip)
-    t = tepercaya.cocok(ip) if tepercaya is not None else None
     if not r[0]:
         baris = []
         if bk:
             baris.append("🚫 <b>%s sedang diblokir</b> (%s)" % (e(bk["cidr"]), wita_iso(bk.get("kedaluwarsa_utc"))))
-        elif t:
-            baris.append("✅ <b>%s</b> ada di daftar IP tepercaya (%s)" % (e(ip), e(t["cidr"])))
         baris.append("IP <code>%s</code> belum pernah tercatat oleh modul deteksi (belum pernah membuka koneksi ke server "
                      "dalam masa simpan log)." % e(ip))
         return "\n".join(baris)
@@ -238,8 +235,6 @@ def teks_ip(db, argumen, tepercaya=None, diblokir=None, kini=None):
         baris.append("🚫 <b>SEDANG DIBLOKIR</b> (%s · %s%s)" % (
             e(bk["cidr"]), wita_iso(bk.get("kedaluwarsa_utc")),
             (" · " + e(bk["keterangan"])) if bk.get("keterangan") else ""))
-    if t:
-        baris.append("✅ IP tepercaya (%s%s)" % (e(t["cidr"]), (" · " + e(t["keterangan"])) if t.get("keterangan") else ""))
     baris += ["%s aliran · %s ditandai anomali (%s)" % (angka(r[0]), angka(r[1]), persen((r[1] or 0) / r[0], 1)),
               "Pertama %s · terakhir %s (%s)" % (wita(r[2]), wita(r[3]), lalu(r[3], kini))]
     port = db.execute("SELECT dst_port, COUNT(*) FROM aliran WHERE src_ip = ? GROUP BY dst_port ORDER BY 2 DESC LIMIT 5",
@@ -272,15 +267,14 @@ def teks_ip(db, argumen, tepercaya=None, diblokir=None, kini=None):
 
 
 # ------------------------------------------------------------------ /hampir
-def teks_hampir(db, argumen="", tepercaya=None, kini=None):
+def teks_hampir(db, argumen="", kini=None):
     kini = kini or kini_us()
     hari, nama = _rentang(argumen)
-    daftar = hampir_anomali(db, kini - hari * 24 * JAM_US,
-                            abaikan=(lambda ip: tepercaya.cocok(ip) is not None) if tepercaya is not None else None)
+    daftar = hampir_anomali(db, kini - hari * 24 * JAM_US)
     if not daftar:
         return "Tidak ada IP yang hampir ditandai dalam %s terakhir. ✅" % nama
     baris = ["🟡 <b>Hampir anomali · %s terakhir</b>" % nama,
-             "%d IP tidak ditandai, tetapi skornya di atas batas aman umpan balik. Teratas:" % len(daftar), ""]
+             "%d IP tidak ditandai, tetapi skornya di atas batas aman periksa ulang. Teratas:" % len(daftar), ""]
     for p in daftar[:10]:
         t = p["terdekat"]
         port = [row[0] for row in db.execute(
@@ -310,7 +304,7 @@ def teks_diblokir(path_blokir, kini=None):
     return "\n".join(baris)
 
 
-def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, path_tepercaya=None, ip_server=None, path_log=None, kini=None):
+def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_log=None, kini=None):
     """Jalankan /blokir, /buka, atau klik tombol inline. Kembalikan (teks_html, reply_markup, ringkas_popup)."""
     bagian = (argumen or "").strip().split()
     if aksi == "blokir":
@@ -325,7 +319,7 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, path_tepercaya=None, 
         prot = ip_dilindungi_lokal(path_log) if ip_server is None else list(ip_server)
         try:
             entri = daftar_blokir.tambah(path_blokir, ip_teks, durasi=durasi, keterangan=ket, oleh=oleh,
-                                         path_tepercaya=path_tepercaya, ip_dilindungi=prot, kini=kini)
+                                         ip_dilindungi=prot, kini=kini)
         except ValueError as ex:
             return "❌ Gagal memblokir: %s" % e(str(ex)), None, str(ex)[:150]
         batas = wita_iso(entri.get("kedaluwarsa_utc"))
@@ -416,7 +410,7 @@ def _pisah_profil_model(path_ai, sisa_tokens):
 
 
 def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN,
-                     path_blokir=None, tepercaya=None, transport=None):
+                     path_blokir=None, transport=None):
     """Tangani /ai, /modelai, /models, /analisis, /ringkasai, dan /tanya dari bot Telegram."""
     perintah = (perintah or "").lower()
     arg = (argumen or "").strip()
@@ -492,9 +486,8 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
                 return "❌ <code>%s</code> bukan alamat IP yang valid." % e(bagian[0][:64])
             profil_req, model_req = _pisah_profil_model(path_ai, bagian[1:])
             diblokir = bool(daftar_blokir.cocok_dengan(_ambil_diblokir(path_blokir), ip)) if path_blokir else False
-            dipercaya = bool(tepercaya.cocok(ip)) if tepercaya is not None else False
             res = asisten_ai.analisis_ip(path_ai, db, ip, profil_id=profil_req, model_override=model_req,
-                                         diblokir=diblokir, tepercaya=dipercaya, **kw_tr)
+                                         diblokir=diblokir, **kw_tr)
             return _format_balasan_ai("Analisis AI · %s" % ip, res)
 
         if perintah == "ringkasai":
@@ -520,7 +513,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
         db.close()
 
 
-def jawab(path_log, perintah, argumen, tepercaya=None, kondisi=None, diblokir=None):
+def jawab(path_log, perintah, argumen, kondisi=None, diblokir=None):
     """Satu perintah baca / lihat -> teks jawaban. Log dibuka baca-saja untuk setiap perintah."""
     perintah = perintah.lower()
     if perintah in ("start", "bantuan", "help"):
@@ -539,8 +532,8 @@ def jawab(path_log, perintah, argumen, tepercaya=None, kondisi=None, diblokir=No
         if perintah == "ringkasan":
             return teks_ringkasan(db, argumen)
         if perintah == "ip":
-            return teks_ip(db, argumen, tepercaya, diblokir=diblokir)
-        return teks_hampir(db, argumen, tepercaya)
+            return teks_ip(db, argumen, diblokir=diblokir)
+        return teks_hampir(db, argumen)
     finally:
         db.close()
 

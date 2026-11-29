@@ -1,6 +1,6 @@
 {% extends "dasar.html" %}
 {% from "_grafik.html" import bilah %}
-{% block judul %}Model &amp; evaluasi{% endblock %}
+{% block judul %}Model Deteksi{% endblock %}
 {% block isi %}
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
@@ -307,7 +307,7 @@
 {% set e = info.evaluasi_umpan_balik %}
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Pelatihan ulang dari umpan balik</h2>
+    <h2>Pelatihan ulang dari periksa ulang</h2>
     <span class="wz-tag">{{ e.jumlah_lolos }} lolos · {{ e.jumlah_palsu }} palsu</span>
   </div>
   <p class="catatan atas">Laporan: {% for k in e.kasus %}<a href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=k) }}">#{{ k }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>

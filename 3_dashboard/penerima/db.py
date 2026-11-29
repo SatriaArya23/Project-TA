@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS pengguna (
     nama        TEXT,                         -- nama lengkap (opsional)
     dibuat_oleh TEXT,                         -- username admin pembuat; NULL = lewat tanids-kelola
     wajib_ganti_sandi INTEGER NOT NULL DEFAULT 0,   -- 1 = password sementara, harus diganti saat masuk
-    login_terakhir_utc TEXT
+    login_terakhir_utc TEXT,
+    avatar_warna TEXT NOT NULL DEFAULT 'emas',
+    avatar_berkas TEXT
 );
 CREATE TABLE IF NOT EXISTS berkas (
     id            INTEGER PRIMARY KEY,
@@ -136,26 +138,32 @@ def migrasi_pengguna(con):
     def lama():
         return "wajib_ganti_sandi" not in con.execute(
             "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pengguna'").fetchone()[0]
-    if not lama():
-        return
-    awal = con.isolation_level
-    con.isolation_level = None
-    try:
-        con.execute("BEGIN IMMEDIATE")
-        if lama():
-            buat = SKEMA[SKEMA.index("CREATE TABLE IF NOT EXISTS pengguna"):]
-            buat = buat[:buat.index(");") + 2].replace("IF NOT EXISTS pengguna", "pengguna_baru")
-            con.execute(buat)
-            con.execute("INSERT INTO pengguna_baru (id, username, hash_sandi, peran, instalasi_id, dibuat_utc, aktif) "
-                        "SELECT id, username, hash_sandi, peran, instalasi_id, dibuat_utc, aktif FROM pengguna")
-            con.execute("DROP TABLE pengguna")
-            con.execute("ALTER TABLE pengguna_baru RENAME TO pengguna")
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
-    finally:
-        con.isolation_level = awal
+    if lama():
+        awal = con.isolation_level
+        con.isolation_level = None
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            if lama():
+                buat = SKEMA[SKEMA.index("CREATE TABLE IF NOT EXISTS pengguna"):]
+                buat = buat[:buat.index(");") + 2].replace("IF NOT EXISTS pengguna", "pengguna_baru")
+                con.execute(buat)
+                con.execute("INSERT INTO pengguna_baru (id, username, hash_sandi, peran, instalasi_id, dibuat_utc, aktif) "
+                            "SELECT id, username, hash_sandi, peran, instalasi_id, dibuat_utc, aktif FROM pengguna")
+                con.execute("DROP TABLE pengguna")
+                con.execute("ALTER TABLE pengguna_baru RENAME TO pengguna")
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.isolation_level = awal
+    kolom = {r[1] for r in con.execute("PRAGMA table_info(pengguna)").fetchall()}
+    if "avatar_warna" not in kolom:
+        con.execute("ALTER TABLE pengguna ADD COLUMN avatar_warna TEXT NOT NULL DEFAULT 'emas'")
+        con.commit()
+    if "avatar_berkas" not in kolom:
+        con.execute("ALTER TABLE pengguna ADD COLUMN avatar_berkas TEXT")
+        con.commit()
 
 
 def koneksi():

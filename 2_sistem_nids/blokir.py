@@ -16,7 +16,6 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nids import blokir as bk                                       # noqa: E402
-from nids import tepercaya as tp                                    # noqa: E402
 
 
 def ip_lokal():
@@ -39,7 +38,7 @@ def jalankan_nft(skrip):
     subprocess.run(["nft", "-f", "-"], input=skrip, text=True, capture_output=True, check=True, timeout=15)
 
 
-def sinkron(path=bk.PATH_BAWAAN, path_status=bk.STATUS_BAWAAN, path_tepercaya=tp.PATH_BAWAAN,
+def sinkron(path=bk.PATH_BAWAAN, path_status=bk.STATUS_BAWAAN,
             runner=jalankan_nft, ip_server=None, kini=None):
     aktif, _ = bk.bersihkan_kedaluwarsa(path, kini=kini)
     lokal = ip_lokal() if ip_server is None else list(ip_server)
@@ -48,7 +47,7 @@ def sinkron(path=bk.PATH_BAWAAN, path_status=bk.STATUS_BAWAAN, path_tepercaya=tp
     for e in aktif:
         try:
             net = bk.jaringan(e["cidr"])
-            bk.periksa_dilindungi(net, path_tepercaya=path_tepercaya, ip_dilindungi=lokal)
+            bk.periksa_dilindungi(net, ip_dilindungi=lokal)
             aman.append(e)
         except ValueError as ex:
             dilewati.append("%s (%s)" % (e.get("cidr"), ex))
@@ -90,9 +89,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--berkas", default=bk.PATH_BAWAAN)
     ap.add_argument("--status", default=bk.STATUS_BAWAAN)
-    ap.add_argument("--tepercaya", default=tp.PATH_BAWAAN)
     a = ap.parse_args()
-    st = sinkron(a.berkas, a.status, a.tepercaya)
+    st = sinkron(a.berkas, a.status)
     print("firewall sinkron (%s): %d aturan aktif" % (st["alat"], st["jumlah"]), flush=True)
     return 0
 

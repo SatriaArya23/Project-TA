@@ -35,7 +35,6 @@ from nids.laporan import (PERINTAH_MENU, aksi_ai_telegram,          # noqa: E402
                           aksi_blokir_telegram, jawab)
 from nids.sistem import kondisi                                   # noqa: E402
 from nids.telegram import kirim_telegram, panggil_api             # noqa: E402
-from nids.tepercaya import PATH_BAWAAN, DaftarTepercaya           # noqa: E402
 
 BATAS_PER_MENIT = 20
 
@@ -74,7 +73,7 @@ def label_pengirim(obj):
     return ("telegram (%s)" % nama) if nama else "telegram"
 
 
-def tangani_callback(cb, token, chat, path_log, path_blokir, path_tepercaya, path_audit=None):
+def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None):
     msg = cb.get("message") or {}
     dari_chat = str((msg.get("chat") or {}).get("id", ""))
     if dari_chat != chat:
@@ -90,8 +89,7 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_tepercaya, pat
         return
     aksi, arg = hasil_urai
     oleh = label_pengirim(cb)
-    teks, markup, ringkas = aksi_blokir_telegram(aksi, arg, oleh, path_blokir, path_tepercaya=path_tepercaya,
-                                                 path_log=path_log)
+    teks, markup, ringkas = aksi_blokir_telegram(aksi, arg, oleh, path_blokir, path_log=path_log)
     if path_audit:
         gagal = teks.startswith("❌")
         j = ("TELEGRAM_BLOKIR_GAGAL" if aksi == "blokir" else "TELEGRAM_BUKA") if gagal else (
@@ -116,7 +114,6 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_tepercaya, pat
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--log", default="/var/lib/nids-deteksi/deteksi.db")
-    ap.add_argument("--tepercaya", default=PATH_BAWAAN)
     ap.add_argument("--diblokir", default=bk.PATH_BAWAAN)
     ap.add_argument("--ai-konfig", default=asisten_ai.PATH_BAWAAN)
     ap.add_argument("--audit-eksternal", default=audit_bersama.PATH_BAWAAN)
@@ -127,7 +124,6 @@ def main():
     if not token or not chat:
         cetak("TELEGRAM_TOKEN / TELEGRAM_CHAT_ID belum diatur; bot tidak dijalankan.")
         return 0
-    tepercaya = DaftarTepercaya(a.tepercaya) if a.tepercaya else None
     berhenti = {"ya": False}
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: berhenti.update(ya=True))
@@ -153,7 +149,7 @@ def main():
             offset = u["update_id"] + 1
             if "callback_query" in u:
                 try:
-                    tangani_callback(u["callback_query"], token, chat, a.log, a.diblokir, a.tepercaya,
+                    tangani_callback(u["callback_query"], token, chat, a.log, a.diblokir,
                                      path_audit=a.audit_eksternal)
                 except Exception as ex:
                     traceback.print_exc()
@@ -175,26 +171,22 @@ def main():
             if len(jejak) >= BATAS_PER_MENIT:
                 continue
             jejak.append(kini)
-            if tepercaya is not None:
-                tepercaya.muat_ulang(paksa=False)
             markup = None
             try:
                 oleh_tg = label_pengirim(m)
                 if p[0] in ("blokir", "buka"):
-                    teks, markup, ringkas = aksi_blokir_telegram(p[0], p[1], oleh_tg, a.diblokir,
-                                                                    path_tepercaya=a.tepercaya, path_log=a.log)
+                    teks, markup, ringkas = aksi_blokir_telegram(p[0], p[1], oleh_tg, a.diblokir, path_log=a.log)
                     gagal = teks.startswith("❌")
                     j = ("TELEGRAM_BLOKIR_GAGAL" if gagal else "TELEGRAM_BLOKIR") if p[0] == "blokir" else "TELEGRAM_BUKA"
                     audit_bersama.tulis(a.audit_eksternal, j, aktor=oleh_tg, kode=(400 if gagal else 200), ket=ringkas)
                 elif p[0] in ("ai", "modelai", "models", "analisis", "ringkasai", "tanya"):
-                    teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig,
-                                            path_blokir=a.diblokir, tepercaya=tepercaya)
+                    teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig, path_blokir=a.diblokir)
                     gagal = teks.startswith("❌")
                     audit_bersama.tulis(a.audit_eksternal, "TELEGRAM_AI_GAGAL" if gagal else "TELEGRAM_AI",
                                         aktor=oleh_tg, kode=(400 if gagal else 200),
                                         ket="/%s %s" % (p[0], (p[1] or "")[:120]))
                 else:
-                    teks = jawab(a.log, p[0], p[1], tepercaya, kondisi() if p[0] == "status" else None,
+                    teks = jawab(a.log, p[0], p[1], kondisi() if p[0] == "status" else None,
                                  diblokir=a.diblokir)
             except Exception as ex:                           # jangan sampai bot mati karena satu perintah
                 traceback.print_exc()

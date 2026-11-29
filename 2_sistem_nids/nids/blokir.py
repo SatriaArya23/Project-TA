@@ -7,7 +7,7 @@ atas persetujuan administrator melalui dashboard web maupun Telegram Bot.
   ditulis oleh dashboard (tanids) dan bot Telegram (nids) dengan izin berkas 0660 grup nids.
 * Layanan systemd terpisah (nids-blokir.path + nids-blokir.service) memantau perubahan berkas ini
   dan menyinkronkannya secara atomik ke tabel nftables `inet nids_blokir`.
-* Pengaman bawaan menolak pemblokiran loopback, jaringan privat internal, IP tepercaya,
+* Pengaman bawaan menolak pemblokiran loopback, jaringan privat internal,
   IP server sendiri, serta IP klien administrator yang sedang aktif.
 
 Hanya memakai pustaka standar.
@@ -24,8 +24,6 @@ try:
     import fcntl
 except ImportError:  # pragma: no cover - Windows (untuk unit test lokal)
     fcntl = None
-
-from . import tepercaya as daftar_tepercaya
 
 PATH_BAWAAN = "/var/lib/nids-bersama/ip_diblokir.json"
 STATUS_BAWAAN = "/var/lib/nids-bersama/ip_diblokir_status.json"
@@ -153,17 +151,8 @@ def simpan(path, entri):
         raise
 
 
-def periksa_dilindungi(net, path_tepercaya=None, ip_dilindungi=()):
-    """Tolak pemblokiran jika beririsan dengan IP tepercaya, IP server, atau IP admin aktif."""
-    if path_tepercaya and os.path.exists(path_tepercaya):
-        for e in daftar_tepercaya.baca(path_tepercaya):
-            try:
-                tp_net = ipaddress.ip_network(e["cidr"], strict=False)
-            except ValueError:
-                continue
-            if net.version == tp_net.version and net.overlaps(tp_net):
-                raise ValueError("Alamat %s beririsan dengan IP tepercaya (%s). Hapus dari IP tepercaya dulu jika ingin memblokir."
-                                 % (net, e["cidr"]))
+def periksa_dilindungi(net, ip_dilindungi=()):
+    """Tolak pemblokiran jika beririsan dengan IP server atau IP admin aktif."""
     for ip_str in (ip_dilindungi or ()):
         ip_str = (ip_str or "").strip()
         if not ip_str or ip_str == "-":
@@ -176,11 +165,11 @@ def periksa_dilindungi(net, path_tepercaya=None, ip_dilindungi=()):
             raise ValueError("Alamat %s tidak dapat diblokir karena merupakan alamat server atau IP Anda saat ini." % net)
 
 
-def tambah(path, teks, durasi="permanen", keterangan="", oleh="", path_tepercaya=None, ip_dilindungi=(), kini=None):
+def tambah(path, teks, durasi="permanen", keterangan="", oleh="", ip_dilindungi=(), kini=None):
     """Tambahkan IP/subnet ke daftar blokir dan kembalikan entri baru."""
     net = jaringan(teks)
     kode_durasi, label_durasi, detik = parse_durasi(durasi)
-    periksa_dilindungi(net, path_tepercaya=path_tepercaya, ip_dilindungi=ip_dilindungi)
+    periksa_dilindungi(net, ip_dilindungi=ip_dilindungi)
     t_now = time.time() if kini is None else float(kini)
     ked_utc = None if detik is None else datetime.fromtimestamp(t_now + detik, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     baru = {

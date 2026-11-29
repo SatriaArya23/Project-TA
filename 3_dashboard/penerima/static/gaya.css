@@ -142,9 +142,23 @@ small { font-size: .84em; }
 .wz-ikon-btn, .tema-tombol { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 5px 8px; border-radius: 4px; border: 1px solid transparent; background: none; color: var(--teks-2);
   cursor: pointer; font-size: 12px; }
-.wz-ikon-btn:hover, .tema-tombol:hover { background: var(--panel-2); color: var(--teks); border-color: var(--garis); text-decoration: none; }
+.wz-ikon-btn:hover, .tema-tombol:hover, .wz-ikon-btn.aktif { background: var(--panel-2); color: var(--teks); border-color: var(--garis); text-decoration: none; }
+.wz-ikon-btn.aktif { color: var(--aksen); border-color: var(--aksen); background: var(--aksen-lembut); }
 .wz-avatar { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
-  border-radius: 50%; background: #918432; color: #fff; font: 700 12px/1 var(--sans); text-transform: uppercase; }
+  border-radius: 50%; background: #918432; color: #fff; font: 700 12px/1 var(--sans); text-transform: uppercase;
+  overflow: hidden; flex: none; vertical-align: middle; }
+.wz-avatar.kecil { width: 20px; height: 20px; font-size: 10px; margin-right: 6px; }
+.wz-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar-emas { background: #918432; }
+.avatar-biru { background: #006bb4; }
+.avatar-hijau { background: #017d73; }
+.avatar-ungu { background: #6b4fbb; }
+.avatar-merah { background: #bd271e; }
+.avatar-gelap { background: #4b5563; }
+.profil-kepala { display: flex; align-items: center; gap: 14px; }
+.profil-avatar { width: 52px; height: 52px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font: 700 20px/1 var(--sans); text-transform: uppercase; overflow: hidden; flex: none; }
+.profil-identitas { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wz-avatar:hover { filter: brightness(1.08); text-decoration: none; }
 .wz-avatar.aktif { box-shadow: 0 0 0 2px var(--aksen); }
 .wz-top-kanan form { margin: 0; display: inline-flex; }
@@ -513,7 +527,7 @@ ul.poin li { margin: 4px 0; }
 
 .model-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .model-form-grid label { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.model-form-grid input { width: 100%; }
+.model-form-grid input, .model-form-grid select { width: 100%; }
 
 tr.baris-aktif td { background: var(--aksen-lembut); }
 .nama-popover { display: inline-block; position: relative; }

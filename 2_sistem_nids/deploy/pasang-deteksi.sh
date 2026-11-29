@@ -6,7 +6,7 @@
 #
 # --model : pakai berkas model yang sudah dilatih (versi scikit-learn harus sama dengan di server)
 # --latih : latih model di server ini dari fitur hasil 'deteksi.py putar-ulang --fitur' (disarankan)
-# Menyesuaikan ambang dari halaman Umpan balik: lihat ubah_ambang.py (model versi baru tanpa latih ulang).
+# Menyesuaikan ambang dari halaman Periksa Ulang: lihat ubah_ambang.py (model versi baru tanpa latih ulang).
 # Telegram (opsional): isi /etc/nids-deteksi/rahasia.env (izin 600) lalu restart layanan:
 #   TELEGRAM_TOKEN=...
 #   TELEGRAM_CHAT_ID=...
@@ -37,7 +37,7 @@ done
 id nids >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin nids
 install -d -o nids -g nids -m 750 "$DATA"
 install -d -o root -g nids -m 750 "$ETC"
-# folder bersama: daftar IP tepercaya, IP diblokir, katalog model, kendali rekam, dan profil AI
+# folder bersama: daftar IP diblokir, katalog model, kendali rekam, dan profil AI
 install -d -o root -g nids -m 2770 /var/lib/nids-bersama
 install -d -o root -g nids -m 2770 /var/lib/nids-bersama/model /var/lib/nids-bersama/model/masuk
 for f in /var/lib/nids-bersama/ip_diblokir.json; do
@@ -118,9 +118,6 @@ if id tanids >/dev/null 2>&1; then
     if [[ -f /etc/ta-nids-server/config.env ]] && ! grep -q '^PENERIMA_DETEKSI_DB=' /etc/ta-nids-server/config.env; then
         echo "PENERIMA_DETEKSI_DB=$DATA/deteksi.db" >> /etc/ta-nids-server/config.env
     fi
-    if [[ -f /etc/ta-nids-server/config.env ]] && ! grep -q '^PENERIMA_TEPERCAYA=' /etc/ta-nids-server/config.env; then
-        echo "PENERIMA_TEPERCAYA=/var/lib/nids-bersama/ip_tepercaya.json" >> /etc/ta-nids-server/config.env
-    fi
     if [[ -f /etc/ta-nids-server/config.env ]] && ! grep -q '^PENERIMA_BLOKIR=' /etc/ta-nids-server/config.env; then
         echo "PENERIMA_BLOKIR=/var/lib/nids-bersama/ip_diblokir.json" >> /etc/ta-nids-server/config.env
     fi
@@ -143,7 +140,7 @@ if id tanids >/dev/null 2>&1; then
         echo "PENERIMA_AUDIT_EKSTERNAL=/var/lib/nids-bersama/audit_eksternal.jsonl" >> /etc/ta-nids-server/config.env
     fi
     systemctl restart ta-nids-server.service
-    ok "dashboard ta-nids-server terhubung ke log deteksi (menu Deteksi & Umpan balik)"
+    ok "dashboard ta-nids-server terhubung ke log deteksi (menu Deteksi Anomali & Periksa Ulang)"
 else
     echo "[i] ta-nids-server belum terpasang di server ini; halaman Deteksi aktif setelah dashboard dipasang."
 fi

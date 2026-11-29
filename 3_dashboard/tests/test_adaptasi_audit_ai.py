@@ -98,7 +98,6 @@ def _siapkan_env(tmp_path):
         "DATA_DIR": str(data_dir),
         "DETEKSI_DB": det_db,
         "MODEL_DIR": str(model_dir),
-        "TEPERCAYA_PATH": str(bersama / "ip_tepercaya.json"),
         "BLOKIR_PATH": str(bersama / "ip_diblokir.json"),
         "BLOKIR_STATUS_PATH": str(bersama / "ip_diblokir_status.json"),
         "REKAM_CMD_PATH": str(bersama / "rekam_perintah.json"),

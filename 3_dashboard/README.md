@@ -2,31 +2,30 @@
 
 Bagian server dari Tugas Akhir *NIDS Berbasis Machine Learning (studi kasus PT Hotdog Water Sport)* dengan antarmuka pemantauan **ASUNA**.
 Server ini menerima berkas rekaman header paket dari perekam
-[`vps-traffic-recorder`](https://github.com/Desa012/vps-traffic-recorder), mencatat setiap pengiriman, menyajikan *dashboard* NIDS (`Dual-IF`: `IF-Flow` dan `IF-Agg`), umpan balik model, serta halaman kelola blokir IP (`nftables`).
+[`vps-traffic-recorder`](https://github.com/Desa012/vps-traffic-recorder), mencatat setiap pengiriman, menyajikan *dashboard* NIDS (`Dual-IF`: `IF-Flow` dan `IF-Agg`), evaluasi **Periksa Ulang** & adaptasi model, serta halaman kelola **Blokir IP** (`nftables`).
 
 Alamat contoh pemasangan: **https://penerima.example.com**
 
 | Fitur | Keterangan |
 |---|---|
 | Unggah | `PUT /api/v1/upload/<nama>`, HTTPS + token per instalasi, verifikasi SHA-256, tolak duplikat (409) |
-| Kendali Rekam | Kontrol `traffic-recorder` langsung dari tab Rekaman (mulai/berhenti, durasi berbatas waktu & auto-stop) |
+| **Rekaman Traffic** | Rekap per hari/jam, unduh gabungan, dan kendali `traffic-recorder` langsung dari dashboard (mulai/berhenti, durasi berbatas waktu & auto-stop) |
 | Token | Disimpan sebagai hash SHA-256; bisa dicabut kapan saja; token unggah tidak bisa membaca dan sebaliknya |
-| Audit | Log audit terpusat lintas layanan (`dashboard`, bot Telegram, worker `nids-model`), pencatatan penolakan/kegagalan, isolasi `viewer`, filter kategori/tanggal/cari, dan ekspor CSV |
-| Akses baca | Dashboard login dan API token `read`; hak akses berbasis peran (**Admin / Analis / Pemantau**) |
+| **Log Aktivitas** | Log audit terpusat lintas layanan (`dashboard`, bot Telegram, worker `nids-model`), pencatatan penolakan/kegagalan, isolasi `viewer`, filter kategori/tanggal/cari, dan ekspor CSV |
+| Akses & Pengaturan | Login RBAC (**Admin / Analis / Pemantau**), token `read` API, serta menu ikon **Pengaturan** & **Profil Akun** (avatar/profil, tambah pengguna, ubah sandi Super Admin) |
 | Statistik rekaman | Setiap berkas dihitung isinya saat diterima memakai pembaca pcap dari `2_sistem_nids` |
-| Tampilan per hari | Rekaman per jam ditampilkan per hari (WITA) + grafik; **"unduh 1 hari"** menggabungkan rekaman menjadi satu `.pcap.gz` |
-| Deteksi (`Dual-IF`) | Halaman **Deteksi**: status modul, aliran diperiksa & anomali per jam, IP teratas, saring model (`IF-Flow`, `IF-Agg`, `Dual-IF`), rincian IP, **Hampir anomali** (tombol keputusan 1-klik Anomali/Bukan anomali), notifikasi Telegram ASUNA & latensinya |
-| Model & Adaptasi | Manajemen katalog model *hot-reload* (ubah mode, aktifkan/rollback, beri nama), unggah `.joblib` tervalidasi otomatis oleh `nids-model`, serta daftar & hapus aturan adaptasi aktif |
-| Asisten Multi-AI | Dukungan multi-provider (OpenAI, Google Gemini, Anthropic Claude, OpenAI-Compatible), auto-fetch `/models`, pemilih koneksi & model bebas + kustom di web chat (`ai_chat` multi-turn), ringkasan & rincian IP |
-| Blokir IP (`nftables`) | Halaman **Blokir IP** (khusus Admin): tambah atau buka blokir IP/CIDR (maksimal `/24` IPv4 dan `/64` IPv6) lewat antrean `ip_diblokir.json` yang dieksekusi layanan `nids-blokir` dengan proteksi *anti-lockout* |
-| Umpan balik | Laporan **serangan lolos** / **alarm palsu** → pemeriksaan kuantil skor & adaptasi prototipe fitur → terapkan langsung tanpa *restart* atau tandai antrean pelatihan ulang |
+| **Deteksi Anomali** | Status modul, aliran diperiksa & anomali per jam, IP teratas, saring model (`IF-Flow`, `IF-Agg`, `Dual-IF`), rincian IP, **Hampir anomali** (tombol keputusan 1-klik Anomali/Bukan anomali), notifikasi Telegram ASUNA & latensinya |
+| **Model Deteksi** | Manajemen katalog model *hot-reload* (ubah mode, aktifkan/rollback, beri nama), unggah `.joblib` tervalidasi otomatis oleh `nids-model`, serta daftar & hapus aturan adaptasi aktif |
+| **Asisten AI** | Dukungan multi-provider (OpenAI, Google Gemini, Anthropic Claude, OpenAI-Compatible), auto-fetch `/models`, pemilih koneksi & model bebas + kustom di web chat (`ai_chat` multi-turn), ringkasan & rincian IP |
+| **Blokir IP** (`nftables`) | Tambah atau buka blokir IP/CIDR (maksimal `/24` IPv4 dan `/64` IPv6) lewat antrean `ip_diblokir.json` yang dieksekusi layanan `nids-blokir` dengan proteksi *anti-lockout* |
+| **Periksa Ulang** | Laporan **serangan lolos** / **alarm palsu** → pemeriksaan kuantil skor & adaptasi prototipe fitur → terapkan langsung tanpa *restart* atau tandai antrean pelatihan ulang |
 | Keamanan | `gunicorn` sebagai user `tanids` tanpa *root* (`127.0.0.1`), Nginx + HTTPS Let's Encrypt, CSP ketat (`default-src 'self'`), CSRF, batas percobaan login |
 
 ## Struktur
 
 ```
-penerima/        aplikasi Flask (api.py = API, web.py = dashboard rekaman, deteksi.py = halaman Deteksi &
-                 Umpan balik, db.py = SQLite, keamanan.py)
+penerima/        aplikasi Flask (api.py = API, web.py = rekaman, log aktivitas & pengaturan,
+                 deteksi.py = Deteksi Anomali, Model & Periksa Ulang, db.py = SQLite, keamanan.py)
 kelola.py        alat kelola instalasi, token, pengguna  (di server: sudo tanids-kelola ...)
 wsgi.py          titik masuk gunicorn
 deploy/          pasang.sh, unit systemd, templat nginx, pembungkus tanids-kelola

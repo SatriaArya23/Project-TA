@@ -1,16 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Dashboard hasil deteksi + loop umpan balik.
+"""Dashboard hasil deteksi + modul periksa ulang & adaptasi model.
 
 Membaca log SQLite modul deteksi (nids-deteksi, /var/lib/nids-deteksi/deteksi.db) dalam mode
-BACA-SAJA. Laporan umpan balik disimpan di basis data penerima sendiri (tabel umpan_balik).
+BACA-SAJA. Laporan periksa ulang disimpan di basis data penerima sendiri (tabel umpan_balik).
 
 Halaman:
   /deteksi                    ringkasan 24 jam / 7 hari: jenis anomali, model penanda, grafik per jam,
                               notifikasi, kondisi server, IP teratas, anomali terbaru
   /deteksi/anomali            daftar anomali (saring IP / tanggal / model); ?cari=<ip> membuka rincian IP apa pun
-  /deteksi/hampir             IP "hampir anomali": tidak ditandai, tetapi skornya di atas batas aman umpan balik
+  /deteksi/hampir             IP "hampir anomali": tidak ditandai, tetapi skornya di atas batas aman periksa ulang
                               -> titik awal mencari serangan yang lolos
-  /deteksi/tepercaya          daftar IP tepercaya (whitelist) bersama modul deteksi; ubah khusus administrator
   /deteksi/ip/<ip>            rincian satu IP sumber
   /deteksi/model              model aktif, evaluasi, riwayat versi
   /deteksi/umpan-balik        laporan "serangan lolos" / "alarm palsu" -> periksa ulang -> hasil
@@ -39,7 +38,6 @@ from nids import adaptasi  # noqa: E402
 from nids import asisten_ai  # noqa: E402
 from nids import blokir as daftar_blokir  # noqa: E402
 from nids import katalog_model  # noqa: E402
-from nids import tepercaya as daftar_tepercaya  # noqa: E402
 
 bp = Blueprint("deteksi", __name__, url_prefix="/deteksi")
 PER_HALAMAN = 50
@@ -82,11 +80,11 @@ def sekarang_us():
 
 
 def wajib_lapor():
-    wajib_hak("lapor", "Hanya administrator dan analis yang dapat mengirim umpan balik.")
+    wajib_hak("lapor", "Hanya administrator dan analis yang dapat mengirim laporan periksa ulang.")
 
 
 def wajib_putuskan():
-    wajib_hak("putuskan", "Hanya administrator yang dapat memutuskan laporan umpan balik.")
+    wajib_hak("putuskan", "Hanya administrator yang dapat memutuskan laporan periksa ulang.")
 
 
 def ip_valid(teks):
@@ -216,14 +214,6 @@ def status_bar():
         return None
 
 
-def entri_tepercaya():
-    """Isi daftar IP tepercaya (kosong bila berkas belum ada / tidak terbaca)."""
-    try:
-        return daftar_tepercaya.baca(current_app.config["TEPERCAYA_PATH"])
-    except (OSError, ValueError):
-        return []
-
-
 def blokir_siap():
     path = current_app.config.get("BLOKIR_PATH")
     if not path:
@@ -348,7 +338,7 @@ def _ip_dilindungi(db):
 @bp.app_context_processor
 def isi_template():
     return {"boleh_lapor": boleh("lapor"), "boleh_putuskan": boleh("putuskan"),
-            "boleh_tepercaya": boleh("kelola_tepercaya"), "boleh_blokir": boleh("kelola_blokir"),
+            "boleh_blokir": boleh("kelola_blokir"),
             "boleh_model": boleh("kelola_model"), "boleh_ai": boleh("kelola_ai"),
             "boleh_pakai_ai": boleh("pakai_ai"), "katalog_siap": katalog_siap,
             "ai_siap": ai_siap, "daftar_ai": daftar_ai,
@@ -504,13 +494,11 @@ def hampir():
     rentang = request.args.get("rentang") if request.args.get("rentang") in RENTANG else "24j"
     nama_rentang, hari = RENTANG[rentang]
     akhir = akhir_data(db)
-    tp = entri_tepercaya()
     aturan_aktif, _ = _aturan_adaptasi_aktif()
     kasus_selesai = [dict(x) for x in koneksi().execute(
         "SELECT src_ip, mulai_us, akhir_us FROM umpan_balik WHERE status = 'selesai'").fetchall()]
     daftar = hampir_anomali(
         db, akhir - hari * HARI,
-        abaikan=(lambda ip: daftar_tepercaya.cocok_dengan(tp, ip) is not None) if tp else None,
         aturan_adaptasi=aturan_aktif,
         kasus_selesai=kasus_selesai,
     )
@@ -654,7 +642,6 @@ def _render_ip(ip, hasil_ai=None, galat_ai=None):
     galat_pesan = galat_ai or galat_kilas
     return render_template("deteksi/ip.html", ip=ip, r=r, port=port, anom=anom, notif=notif, g_aliran=g_aliran,
                            g_anomali=g_anomali, ub=ub, skor=[skor[k] for k in ("A", "C") if k in skor],
-                           tepercaya=daftar_tepercaya.cocok_dengan(entri_tepercaya(), ip),
                            diblokir=blokir_ip(ip), durasi_opsi=daftar_blokir.DURASI_OPSI,
                            ok_pesan=ok_pesan, galat_pesan=galat_pesan,
                            hasil_ai=hasil_ai, ai_list=daftar_ai(),
@@ -686,7 +673,6 @@ def analisis_ip_ai(ip):
             current_app.config["AI_CONFIG_PATH"], db, ip_norm, profil_id=profil_id,
             model_override=model_req,
             diblokir=bool(blokir_ip(ip_norm)),
-            tepercaya=bool(daftar_tepercaya.cocok_dengan(entri_tepercaya(), ip_norm)),
             paksa_baru=paksa, **_ai_transport_kw(),
         )
         catat_audit("AI_ANALISIS_IP", aktor=p["username"], ip=ip_klien(), kode=200,
@@ -1264,55 +1250,6 @@ def ekspor_kasus():
                     headers={"Content-Disposition": 'attachment; filename="kasus_pelatihan_ulang.json"'})
 
 
-# ------------------------------------------------------------------ IP tepercaya
-@bp.route("/tepercaya", methods=["GET", "POST"])
-@wajib_login
-def tepercaya():
-    path = current_app.config["TEPERCAYA_PATH"]
-    folder = os.path.dirname(os.path.abspath(path))
-    siap = os.path.isdir(folder) and os.access(folder, os.W_OK)
-    pesan = ok = None
-    isi = {"ip": request.args.get("ip", ""), "ket": ""}
-    if request.method == "POST":
-        cek_csrf()
-        wajib_hak("kelola_tepercaya", "Hanya administrator yang dapat mengubah daftar IP tepercaya.")
-        if not siap:
-            abort(503, "Folder bersama modul deteksi belum ada (jalankan pasang-deteksi.sh).")
-        f, p = request.form, pengguna_aktif()
-        if f.get("aksi") == "hapus":
-            if daftar_tepercaya.hapus(path, f.get("cidr", "")):
-                catat_audit("TEPERCAYA_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200, ket=f.get("cidr"))
-                ok = "%s dihapus dari daftar. Lalu lintasnya kembali dinilai normal oleh model." % f.get("cidr")
-            else:
-                pesan = "Entri tidak ditemukan."
-        else:
-            isi = {"ip": f.get("ip", "")[:64], "ket": f.get("ket", "")[:120]}
-            try:
-                cidr = daftar_tepercaya.tambah(path, isi["ip"], isi["ket"], p["username"])
-            except ValueError as e:
-                catat_audit("TEPERCAYA_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket=str(e))
-                pesan = str(e)
-            else:
-                catat_audit("TEPERCAYA_TAMBAH", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s (%s)" % (cidr, isi["ket"] or "-"))
-                ok = "%s ditambahkan. Modul deteksi memakainya paling lambat 30 detik lagi." % cidr
-                isi = {"ip": "", "ket": ""}
-    entri = entri_tepercaya()
-    db = db_deteksi()
-    for e in entri:                       # aktivitas 7 hari terakhir tiap entri (dari log deteksi)
-        e["aliran"] = None
-        if db is not None:
-            try:
-                n = ipaddress.ip_network(e["cidr"], strict=False)
-                if n.num_addresses == 1:
-                    e["aliran"] = db.execute("SELECT COUNT(*) FROM aliran WHERE src_ip = ? AND waktu_selesai_us >= ?",
-                                             (str(n.network_address), sekarang_us() - 7 * HARI)).fetchone()[0]
-            except ValueError:
-                pass
-    return render_template("deteksi/tepercaya.html", entri=entri, pesan=pesan, ok=ok, isi=isi, siap=siap,
-                           prefiks=daftar_tepercaya.PREFIKS_MIN), (400 if pesan else 200)
-
-
 # ------------------------------------------------------------------ IP diblokir (firewall manual)
 def _tujuan_aman(lanjut):
     if not lanjut or not lanjut.startswith("/deteksi") or lanjut.startswith("//"):
@@ -1350,7 +1287,6 @@ def blokir():
             try:
                 baru = daftar_blokir.tambah(
                     path, isi["ip"], durasi=isi["durasi"], keterangan=isi["ket"], oleh=p["username"],
-                    path_tepercaya=current_app.config.get("TEPERCAYA_PATH"),
                     ip_dilindungi=_ip_dilindungi(db_deteksi()),
                 )
             except ValueError as e:

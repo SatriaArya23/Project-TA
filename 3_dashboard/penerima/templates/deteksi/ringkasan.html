@@ -243,7 +243,7 @@
       <dl class="detail">
         {% if s.mulai_us %}<dt>Berjalan sejak</dt><dd>{{ s.mulai_us|int|wita_us }}</dd>{% endif %}
         <dt>IP dinotifikasi</dt><dd>{{ notif[2]|angka }} dari {{ ip_anomali|angka }} IP{% if notif[0] - notif[1] %} · <span class="teks-bahaya">{{ notif[0] - notif[1] }} gagal</span>{% endif %}{% if lat_maks is not none %} (maks {{ '%.1f'|format(lat_maks)|replace('.', ',') }} s){% endif %}</dd>
-        <dt>Umpan balik</dt><dd><a href="{{ url_for('deteksi.umpan_balik') }}">{{ terbuka }} laporan terbuka</a></dd>
+        <dt>Periksa ulang</dt><dd><a href="{{ url_for('deteksi.umpan_balik') }}">{{ terbuka }} laporan terbuka</a></dd>
       </dl>
     </div>
   </section>

@@ -1,13 +1,85 @@
 {% extends "dasar.html" %}
-{% block judul %}Pengguna{% endblock %}
+{% block judul %}Pengaturan & Pengguna{% endblock %}
 {% block isi %}
 {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
+{% if ok %}<p class="berhasil">{{ ok }}</p>{% endif %}
 {% if baru %}
 <div class="kotak-sandi" role="status">
   <p>Akun <strong class="mono">{{ baru.username }}</strong> {{ baru.aksi }}. Password sementara (tampil sekali):</p>
   <p class="sandi mono">{{ baru.sandi }}</p>
 </div>
 {% endif %}
+
+<div class="panel-grid-2">
+  <section class="panel-kartu">
+    <div class="panel-kepala">
+      <h2>Ubah profil saya</h2>
+      <span class="lencana peran-{{ p.peran }}">{{ nama_peran.get(p.peran, p.peran) }}</span>
+    </div>
+    <div class="profil-kepala">
+      <div class="profil-avatar avatar-{{ p.avatar_warna or 'emas' }}">
+        {% if p.avatar_berkas %}
+        <img class="wz-avatar-img" src="{{ url_for('web.avatar_pengguna', uid=p.id, v=p.avatar_berkas) }}" alt="{{ p.username }}">
+        {% else %}
+        {{ (p.nama or p.username or 'u')[:1] }}
+        {% endif %}
+      </div>
+      <div class="profil-identitas">
+        <strong>{{ p.nama or p.username }}</strong>
+        <div class="mono kecil redup">@{{ p.username }}</div>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('web.akun') }}" enctype="multipart/form-data" class="formulir atas-jarak">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="aksi" value="profil">
+      <input type="hidden" name="lanjut" value="/pengguna">
+      <label>Nama lengkap
+        <input name="nama" value="{{ p.nama or '' }}" maxlength="80" class="penuh" placeholder="Nama tampilan Anda">
+      </label>
+      <label>Username
+        <input name="username" value="{{ p.username }}" required maxlength="32"
+               pattern="[a-z0-9][a-z0-9._\-]{2,31}" class="mono">
+      </label>
+      <div class="model-form-grid">
+        <label>Warna avatar
+          <select name="avatar_warna">
+            {% for kode, label in avatar_warna_opsi %}
+            <option value="{{ kode }}" {% if (p.avatar_warna or 'emas') == kode %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Foto profil <span class="redup">(maks 1 MB)</span>
+          <input type="file" name="foto" accept="image/png,image/jpeg,image/webp">
+        </label>
+      </div>
+      {% if p.avatar_berkas %}
+      <label class="cek-baris atas-jarak">
+        <input type="checkbox" name="hapus_foto" value="1">
+        <span>Hapus foto profil saat ini</span>
+      </label>
+      {% endif %}
+      <button type="submit" class="utama">Simpan profil</button>
+    </form>
+  </section>
+
+  <section class="panel-kartu">
+    <div class="panel-kepala">
+      <h2>Ubah password super admin</h2>
+      <span class="lencana netral mono">{{ p.username }}</span>
+    </div>
+    <form method="post" action="{{ url_for('web.akun') }}" class="formulir" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="aksi" value="sandi">
+      <input type="hidden" name="lanjut" value="/pengguna">
+      <label>Password sekarang <input type="password" name="sandi_lama" required autocomplete="current-password"></label>
+      <label>Password baru <span class="redup">(minimal {{ min_sandi }} karakter)</span>
+        <input type="password" name="sandi_baru" required minlength="{{ min_sandi }}" autocomplete="new-password"></label>
+      <label>Ulangi password baru <input type="password" name="ulang" required minlength="{{ min_sandi }}" autocomplete="new-password"></label>
+      <button type="submit" class="utama">Simpan password</button>
+    </form>
+    <p class="catatan">Mengganti password super admin otomatis mengeluarkan sesi login akun ini di perangkat lain.</p>
+  </section>
+</div>
 
 <div class="panel-grid-2">
   <section class="panel-kartu">
@@ -38,8 +110,9 @@
       <thead><tr><th></th><th>Administrator</th><th>Analis</th><th>Pemantau</th></tr></thead>
       <tbody>
         <tr><td>Melihat ringkasan, anomali, model, rekaman, audit</td><td>✓</td><td>✓</td><td>✓</td></tr>
-        <tr><td>Melaporkan serangan lolos / alarm palsu, periksa ulang</td><td>✓</td><td>✓</td><td class="redup">—</td></tr>
-        <tr><td>Menandai laporan selesai, unduh kasus pelatihan ulang</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
+        <tr><td>Mengubah profil &amp; password akun sendiri</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Melaporkan serangan lolos / alarm palsu, periksa ulang, pakai AI</td><td>✓</td><td>✓</td><td class="redup">—</td></tr>
+        <tr><td>Menandai laporan selesai, adaptasi model, blokir IP, kelola AI</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
         <tr><td>Menambah, mengubah peran, menonaktifkan pengguna</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
       </tbody>
     </table></div>
@@ -55,7 +128,12 @@
     <tbody>
     {% for r in rows %}
       <tr {% if not r.aktif %}class="kosong"{% endif %}>
-        <td class="mono">{{ r.username }}{% if r.id == pengguna.id %} <span class="redup">(Anda)</span>{% endif %}</td>
+        <td class="mono">
+          <span class="wz-avatar kecil avatar-{{ r.avatar_warna or 'emas' }}">
+            {%- if r.avatar_berkas -%}<img class="wz-avatar-img" src="{{ url_for('web.avatar_pengguna', uid=r.id, v=r.avatar_berkas) }}" alt="">{%- else -%}{{ (r.nama or r.username or 'u')[:1] }}{%- endif -%}
+          </span>
+          {{ r.username }}{% if r.id == pengguna.id %} <span class="redup">(Anda)</span>{% endif %}
+        </td>
         <td>{{ r.nama or '—' }}</td>
         <td><span class="lencana peran-{{ r.peran }}">{{ nama_peran.get(r.peran, r.peran) }}</span></td>
         <td>{% if not r.aktif %}<span class="lencana mati">nonaktif</span>
@@ -84,7 +162,7 @@
               <button type="submit" {% if r.aktif %}class="bahaya"{% endif %}>{{ 'Aktifkan' if not r.aktif else 'Nonaktifkan' }}</button>
             </form>
           </div>
-          {% else %}<a href="{{ url_for('web.akun') }}">Ganti password →</a>{% endif %}
+          {% else %}<span class="redup kecil">Kelola di panel atas</span>{% endif %}
         </td>
       </tr>
     {% endfor %}

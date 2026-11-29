@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Uji IP tepercaya, jawaban bot Telegram (nids.laporan), dan pemantau kesehatan (pantau.py)."""
+"""Uji jawaban bot Telegram (nids.laporan) dan pemantau kesehatan (pantau.py)."""
 import os
 import sys
 import time
@@ -10,9 +10,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pantau                                                     # noqa: E402
 from bot import urai                                              # noqa: E402
-from nids import tepercaya as tp                                  # noqa: E402
-from nids.detektor import Detektor                                # noqa: E402
-from nids.laporan import buka_baca, jawab, teks_hampir, teks_ip   # noqa: E402
+from nids.laporan import buka_baca, jawab, teks_hampir            # noqa: E402
 from nids.log_anomali import LogAnomali                           # noqa: E402
 
 MENIT = 60_000_000
@@ -56,63 +54,6 @@ def log_db(tmp_path):
     return path
 
 
-# ------------------------------------------------------------------ IP tepercaya
-def test_validasi_dan_berkas_tepercaya(tmp_path):
-    p = str(tmp_path / "ip_tepercaya.json")
-    assert tp.baca(p) == []
-    assert tp.tambah(p, " 192.0.2.50 ", "laptop admin", "satria") == "192.0.2.50/32"
-    assert tp.tambah(p, "198.51.100.77/24") == "198.51.100.0/24"           # dinormalkan
-    for salah in ("bukan-ip", "10.0.0.0/8", "2001:db8::/32"):
-        with pytest.raises(ValueError):
-            tp.tambah(p, salah)
-    with pytest.raises(ValueError):
-        tp.tambah(p, "192.0.2.50")                                          # duplikat
-    e = tp.baca(p)
-    assert [x["cidr"] for x in e] == ["192.0.2.50/32", "198.51.100.0/24"] and e[0]["oleh"] == "satria"
-    assert tp.cocok_dengan(e, "198.51.100.200")["cidr"] == "198.51.100.0/24"
-    assert tp.cocok_dengan(e, "203.0.113.1") is None
-    assert tp.hapus(p, "192.0.2.50/32") and not tp.hapus(p, "192.0.2.50/32")
-
-
-def test_daftar_dimuat_ulang_saat_berkas_berubah(tmp_path):
-    p = str(tmp_path / "t.json")
-    jam = [0.0]
-    d = tp.DaftarTepercaya(p, periksa_detik=30, jam=lambda: jam[0])
-    assert len(d) == 0 and d.cocok(KANTOR) is None
-    tp.tambah(p, KANTOR)
-    jam[0] = 10
-    d.muat_ulang(paksa=False)
-    assert d.cocok(KANTOR) is None                     # belum 30 detik: belum diperiksa
-    jam[0] = 31
-    d.muat_ulang(paksa=False)
-    assert d.cocok(KANTOR)["cidr"] == KANTOR + "/32"
-    with open(p, "w") as f:
-        f.write("{rusak")
-    jam[0] = 70
-    os.utime(p, ns=(time.time_ns(), time.time_ns() + 10**9))
-    d.muat_ulang(paksa=False)
-    assert d.cocok(KANTOR) is not None                 # berkas rusak: daftar lama dipertahankan
-
-
-def test_detektor_tidak_menandai_ip_tepercaya(tmp_path):
-    p = str(tmp_path / "t.json")
-    tp.tambah(p, KANTOR)
-
-    class Model:
-        jendela_detik = 300
-
-        def nilai(self, aliran):
-            return [(0.9, 0.9, "A+C")] * len(aliran)
-
-    terkirim = []
-    notif = SimpleNamespace(anomali=lambda k: terkirim.extend(k))
-    det = Detektor(Model(), None, notif, tepercaya=tp.DaftarTepercaya(p))
-    det.tampung = [aliran(KANTOR, 1), aliran(PENYERANG, 2)]
-    anomali = det.nilai()
-    assert [a[1]["Source IP"] for a in anomali] == [PENYERANG] and len(terkirim) == 1
-    assert det.jumlah_tepercaya == 1 and det.jumlah_aliran == 2
-
-
 # ------------------------------------------------------------------ bot
 def test_urai_perintah():
     assert urai("/ip@NidsBot 1.2.3.4") == ("ip", "1.2.3.4")
@@ -134,14 +75,9 @@ def test_jawaban_bot(log_db, tmp_path):
     assert "/status" in jawab(log_db, "bantuan", "") and "tidak dikenal" in jawab(log_db, "hapus", "")
     assert "belum tersedia" in jawab(str(tmp_path / "tidak-ada.db"), "status", "")
 
-    # /hampir: NYARIS (skor C 0,59, ambang 0,60) masuk; setelah dijadikan tepercaya tidak lagi
+    # /hampir: NYARIS (skor C 0,59, ambang 0,60) masuk daftar hampir anomali
     db = buka_baca(log_db)
     assert NYARIS in teks_hampir(db) and PENYERANG not in teks_hampir(db)
-    p = str(tmp_path / "t.json")
-    tp.tambah(p, NYARIS, "uji")
-    d = tp.DaftarTepercaya(p)
-    assert NYARIS not in teks_hampir(db, tepercaya=d)
-    assert "IP tepercaya" in teks_ip(db, NYARIS, tepercaya=d)
     db.close()
 
 

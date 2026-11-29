@@ -9,7 +9,7 @@
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 <div class="model-kepala">
-  <h2 class="mono">{{ ip }}{% if diblokir %} <span class="lencana mati">diblokir</span>{% endif %}{% if tepercaya %} <span class="lencana ok">tepercaya</span>{% endif %}</h2>
+  <h2 class="mono">{{ ip }}{% if diblokir %} <span class="lencana mati">diblokir</span>{% endif %}</h2>
   <div class="aksi-bar-atas">
     {% if boleh_blokir and blokir_siap() %}
       {% if diblokir %}
@@ -20,7 +20,7 @@
         <input type="hidden" name="lanjut" value="{{ request.path }}">
         <button type="submit">Buka blokir IP</button>
       </form>
-      {% elif not tepercaya %}
+      {% else %}
       <form method="post" action="{{ url_for('deteksi.blokir') }}" class="aksi-kilat">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="aksi" value="tambah">
@@ -33,12 +33,6 @@
         <button type="submit" class="bahaya">Blokir IP</button>
       </form>
       {% endif %}
-    {% endif %}
-    {% if tepercaya %}
-    <span class="redup kecil">{{ tepercaya.cidr }}{% if tepercaya.keterangan %} · {{ tepercaya.keterangan }}{% endif %}</span>
-    <a class="tombol" href="{{ url_for('deteksi.tepercaya') }}">Kelola tepercaya</a>
-    {% elif boleh_tepercaya and not diblokir %}
-    <a class="tombol" href="{{ url_for('deteksi.tepercaya', ip=ip) }}">Tandai tepercaya</a>
     {% endif %}
     {% if boleh_lapor %}
     <a class="tombol" href="{{ url_for('deteksi.umpan_balik', jenis='lolos', ip=ip, mulai=isi_mulai, akhir=isi_akhir) }}">Laporkan serangan lolos</a>
@@ -134,7 +128,7 @@
 
   <section class="wz-card">
     <div class="wz-card-head">
-      <h2>Riwayat umpan balik</h2>
+      <h2>Riwayat periksa ulang</h2>
     </div>
     {% for u in ub %}
       <p><a href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=u.id) }}">#{{ u.id }}</a>

@@ -5,7 +5,7 @@ import re
 import secrets
 from urllib.parse import urlsplit
 
-from flask import (Blueprint, Response, abort, current_app, redirect, render_template, request, send_file,
+from flask import (Blueprint, Response, abort, current_app, g, redirect, render_template, request, send_file,
                    session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -251,12 +251,12 @@ def unduh_hari(instalasi, tanggal):
 
 KATEGORI_AUDIT = [
     ("semua", "Semua kejadian", ()),
-    ("deteksi", "Deteksi & adaptasi", ("UMPAN_BALIK", "ADAPTASI_", "TEPERCAYA_", "UNDUH_KASUS")),
+    ("deteksi", "Deteksi & adaptasi", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
     ("blokir", "Blokir & firewall", ("BLOKIR_", "TELEGRAM_BLOKIR", "TELEGRAM_BUKA")),
     ("ai", "Asisten AI", ("AI_", "TELEGRAM_AI")),
     ("model", "Manajemen model", ("MODEL_",)),
     ("rekaman", "Rekaman & API", ("UPLOAD_", "UNDUH", "REKAM_")),
-    ("pengguna", "Login & pengguna", ("LOGIN_", "PENGGUNA_", "GANTI_SANDI", "AKSES_DITOLAK")),
+    ("pengguna", "Login & pengguna", ("LOGIN_", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "AKSES_DITOLAK")),
 ]
 _AUDIT_KAT_MAP = {k: awalan for k, _, awalan in KATEGORI_AUDIT}
 
@@ -330,9 +330,49 @@ def audit():
                            kategori_opsi=KATEGORI_AUDIT, kategori=kat, tanggal=tanggal_s, cari=cari)
 
 
-# ----------------------------------------------------------------------- akun & pengguna
+# ----------------------------------------------------------------------- akun, profil & pengaturan pengguna
 POLA_USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 MIN_SANDI = 10
+AVATAR_WARNA = [
+    ("emas", "Emas"),
+    ("biru", "Biru"),
+    ("hijau", "Hijau"),
+    ("ungu", "Ungu"),
+    ("merah", "Merah"),
+    ("gelap", "Grafit"),
+]
+_AVATAR_WARNA_VALID = {k for k, _ in AVATAR_WARNA}
+_AVATAR_MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
+MAKS_AVATAR_BYTES = 1024 * 1024
+
+
+def _deteksi_gambar(data):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png", "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg", "image/jpeg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    return None, None
+
+
+def _dir_avatar():
+    return os.path.join(current_app.config["DATA_DIR"], "avatar")
+
+
+def _hapus_berkas_avatar(nama_berkas):
+    if not nama_berkas:
+        return
+    p = os.path.join(_dir_avatar(), os.path.basename(nama_berkas))
+    if os.path.isfile(p):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+
+
+def _tujuan_akun(lanjut):
+    return url_for("web.pengguna") if lanjut == "/pengguna" and boleh("kelola_pengguna") else None
 
 
 def sandi_sementara():
@@ -351,32 +391,137 @@ def cek_sandi_baru(p, baru, ulang):
     return None
 
 
+def _proses_ubah_profil(p, f, berkas_foto):
+    """Perbarui nama lengkap, username, warna avatar, dan/atau foto profil akun aktif."""
+    username_baru = (f.get("username") or p["username"]).strip().lower()[:32]
+    nama_baru = (f.get("nama") or "").strip()[:80]
+    warna_req = (f.get("avatar_warna") or p["avatar_warna"] or "emas").strip().lower()
+    if warna_req not in _AVATAR_WARNA_VALID:
+        warna_req = "emas"
+
+    if not POLA_USERNAME.match(username_baru):
+        return None, "Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung."
+
+    db = koneksi()
+    if username_baru != p["username"]:
+        sudah = db.execute("SELECT 1 FROM pengguna WHERE username = ? AND id != ?", (username_baru, p["id"])).fetchone()
+        if sudah:
+            return None, "Username '%s' sudah dipakai." % username_baru
+
+    avatar_berkas_baru = p["avatar_berkas"]
+    if f.get("hapus_foto") == "1" and avatar_berkas_baru:
+        _hapus_berkas_avatar(avatar_berkas_baru)
+        avatar_berkas_baru = None
+
+    if berkas_foto and berkas_foto.filename:
+        data = berkas_foto.read(MAKS_AVATAR_BYTES + 1)
+        if len(data) > MAKS_AVATAR_BYTES:
+            return None, "Ukuran foto profil maksimal 1 MB."
+        ext, _ = _deteksi_gambar(data)
+        if not ext:
+            return None, "Format foto profil harus PNG, JPG, atau WEBP yang valid."
+        folder = _dir_avatar()
+        os.makedirs(folder, exist_ok=True)
+        nama_file = "u%d_%s.%s" % (p["id"], secrets.token_hex(4), ext)
+        path_baru = os.path.join(folder, nama_file)
+        with open(path_baru, "wb") as out:
+            out.write(data)
+        _hapus_berkas_avatar(avatar_berkas_baru)
+        avatar_berkas_baru = nama_file
+
+    username_lama = p["username"]
+    db.execute(
+        "UPDATE pengguna SET username = ?, nama = ?, avatar_warna = ?, avatar_berkas = ? WHERE id = ?",
+        (username_baru, nama_baru or None, warna_req, avatar_berkas_baru, p["id"]),
+    )
+    if username_baru != username_lama:
+        db.execute("UPDATE ai_chat SET username = ? WHERE username = ?", (username_baru, username_lama))
+    db.commit()
+    g.pop("pengguna", None)
+    rincian = []
+    if username_baru != username_lama:
+        rincian.append("username %s->%s" % (username_lama, username_baru))
+    if nama_baru != (p["nama"] or ""):
+        rincian.append("nama diperbarui")
+    if avatar_berkas_baru != p["avatar_berkas"]:
+        rincian.append("foto profil diperbarui" if avatar_berkas_baru else "foto profil dihapus")
+    if warna_req != (p["avatar_warna"] or "emas"):
+        rincian.append("warna=%s" % warna_req)
+    catat_audit("PROFIL_UBAH", aktor=username_baru, ip=ip_klien(), kode=200,
+                ket=", ".join(rincian) or "profil disimpan")
+    return "Profil akun berhasil diperbarui.", None
+
+
+@bp.get("/avatar/<int:uid>")
+@wajib_login
+def avatar_pengguna(uid):
+    r = koneksi().execute("SELECT avatar_berkas FROM pengguna WHERE id = ? AND aktif = 1", (uid,)).fetchone()
+    if r is None or not r["avatar_berkas"]:
+        abort(404)
+    nama = os.path.basename(r["avatar_berkas"])
+    path = os.path.join(_dir_avatar(), nama)
+    if not os.path.isfile(path):
+        abort(404)
+    ext = nama.rsplit(".", 1)[-1].lower()
+    mime = _AVATAR_MIME.get(ext)
+    if not mime:
+        abort(404)
+    return send_file(path, mimetype=mime, max_age=3600)
+
+
 @bp.route("/akun", methods=["GET", "POST"])
 @wajib_login
 def akun():
-    """Akun sendiri: ganti password (wajib bila masih memakai password sementara dari administrator)."""
+    """Profil & keamanan akun sendiri: ubah profil/foto dan ganti password."""
     p = pengguna_aktif()
-    pesan = ok = None
+    pesan_sandi = pesan_profil = ok = None
     if request.method == "POST":
         cek_csrf()
         f = request.form
-        if not check_password_hash(p["hash_sandi"], f.get("sandi_lama", "")):
-            pesan = "Password sekarang salah."
-        else:
-            pesan = cek_sandi_baru(p, f.get("sandi_baru", ""), f.get("ulang", ""))
-        if pesan is None:
-            h = generate_password_hash(f["sandi_baru"])
-            db = koneksi()
-            db.execute("UPDATE pengguna SET hash_sandi = ?, wajib_ganti_sandi = 0 WHERE id = ?", (h, p["id"]))
-            db.commit()
-            session["sv"] = sidik_sandi(h)                 # sesi ini tetap masuk, sesi lain keluar
-            catat_audit("GANTI_SANDI", aktor=p["username"], ip=ip_klien(), kode=200)
+        aksi = (f.get("aksi") or "sandi").strip()
+        kembali = None if p["wajib_ganti_sandi"] else _tujuan_akun(f.get("lanjut", "").strip())
+
+        if aksi == "profil":
             if p["wajib_ganti_sandi"]:
-                return redirect(url_for("deteksi.ringkasan"))
-            ok = "Password berhasil diganti. Sesi di perangkat lain otomatis keluar."
-            p = db.execute("SELECT * FROM pengguna WHERE id = ?", (p["id"],)).fetchone()
-    return (render_template("akun.html", p=p, pesan=pesan, ok=ok, min_sandi=MIN_SANDI, ket_peran=KET_PERAN),
-            400 if pesan else 200)
+                pesan_profil = "Ganti password sementara terlebih dahulu sebelum mengubah profil."
+            else:
+                ok_p, err_p = _proses_ubah_profil(p, f, request.files.get("foto"))
+                if err_p:
+                    pesan_profil = err_p
+                else:
+                    ok = ok_p
+                    p = pengguna_aktif()
+                    if kembali:
+                        session["_kilas_ok"] = ok
+                        return redirect(kembali)
+        else:
+            if not check_password_hash(p["hash_sandi"], f.get("sandi_lama", "")):
+                pesan_sandi = "Password sekarang salah."
+            else:
+                pesan_sandi = cek_sandi_baru(p, f.get("sandi_baru", ""), f.get("ulang", ""))
+            if pesan_sandi is None:
+                h = generate_password_hash(f["sandi_baru"])
+                db = koneksi()
+                db.execute("UPDATE pengguna SET hash_sandi = ?, wajib_ganti_sandi = 0 WHERE id = ?", (h, p["id"]))
+                db.commit()
+                session["sv"] = sidik_sandi(h)                 # sesi ini tetap masuk, sesi lain keluar
+                catat_audit("GANTI_SANDI", aktor=p["username"], ip=ip_klien(), kode=200)
+                if p["wajib_ganti_sandi"]:
+                    return redirect(url_for("deteksi.ringkasan"))
+                ok = "Password berhasil diganti. Sesi di perangkat lain otomatis keluar."
+                if kembali:
+                    session["_kilas_ok"] = ok
+                    return redirect(kembali)
+                p = db.execute("SELECT * FROM pengguna WHERE id = ?", (p["id"],)).fetchone()
+
+        if kembali and (pesan_profil or pesan_sandi):
+            session["_kilas_galat"] = pesan_profil or pesan_sandi
+            return redirect(kembali)
+
+    pesan_total = pesan_profil or pesan_sandi
+    return (render_template("akun.html", p=p, pesan=pesan_sandi, pesan_profil=pesan_profil, ok=ok,
+                            min_sandi=MIN_SANDI, ket_peran=KET_PERAN, avatar_warna_opsi=AVATAR_WARNA),
+            400 if pesan_total else 200)
 
 
 def daftar_pengguna():
@@ -384,9 +529,12 @@ def daftar_pengguna():
                              "WHEN 'analis' THEN 1 ELSE 2 END, username").fetchall()
 
 
-def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None):
-    return render_template("pengguna.html", rows=daftar_pengguna(), pesan=pesan, baru=baru, isi=isi or {},
-                           ket_peran=KET_PERAN), kode
+def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None, ok=None):
+    ok_kilas = session.pop("_kilas_ok", None)
+    galat_kilas = session.pop("_kilas_galat", None)
+    return render_template("pengguna.html", rows=daftar_pengguna(), pesan=pesan or galat_kilas, ok=ok or ok_kilas,
+                           baru=baru, isi=isi or {}, ket_peran=KET_PERAN, min_sandi=MIN_SANDI,
+                           avatar_warna_opsi=AVATAR_WARNA, p=pengguna_aktif()), kode
 
 
 @bp.route("/pengguna", methods=["GET", "POST"])

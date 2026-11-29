@@ -33,7 +33,6 @@ from nids.log_anomali import LogAnomali, sekarang_us   # noqa: E402
 from nids.model import ModelDeteksi           # noqa: E402
 from nids.pcap import baca_pcap               # noqa: E402
 from nids.telegram import Notifikasi          # noqa: E402
-from nids.tepercaya import PATH_BAWAAN as TEPERCAYA_BAWAAN, DaftarTepercaya   # noqa: E402
 
 
 def kumpulkan(masukan):
@@ -78,8 +77,7 @@ def langsung(a):
     chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip() or None
     notif = Notifikasi(token, chat, path_log=a.log, jeda_detik=a.jeda_notifikasi, nama_server=a.nama_server,
                        jendela_detik=model.jendela_detik, min_aliran=a.min_aliran_notifikasi)
-    tepercaya = DaftarTepercaya(a.tepercaya) if a.tepercaya else None
-    det = Detektor(model, log, notif, jeda_batch_detik=a.jeda_batch, tepercaya=tepercaya,
+    det = Detektor(model, log, notif, jeda_batch_detik=a.jeda_batch,
                    katalog=pengawas, berkas_model=berkas_aktif)
     log.status(mulai_us=sekarang_us(), berhenti="tidak", nama_server=a.nama_server, antarmuka=a.antarmuka,
                telegram="aktif" if notif.aktif else "tidak aktif", jeda_notifikasi=a.jeda_notifikasi,
@@ -88,10 +86,9 @@ def langsung(a):
 
     saring = a.saring or "tcp or udp"
     cmd = ["tcpdump", "-n", "-p", "-U", "-i", a.antarmuka, "-s", str(a.snaplen), "-w", "-", saring]
-    cetak("mulai: model %s (%s, mode %s) | jendela %d s | Telegram %s | IP tepercaya %s | %s" % (
+    cetak("mulai: model %s (%s, mode %s) | jendela %d s | Telegram %s | %s" % (
         berkas_aktif, det.model.versi, det.model.mode, model.jendela_detik,
-        "aktif" if notif.aktif else "TIDAK aktif",
-        len(tepercaya) if tepercaya is not None else "-", " ".join(cmd)))
+        "aktif" if notif.aktif else "TIDAK aktif", " ".join(cmd)))
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=1 << 16)
 
     antrian, berhenti = queue.Queue(maxsize=200_000), threading.Event()
@@ -127,7 +124,7 @@ def langsung(a):
             log.status(terakhir_us=kini, paket=det.pipa.jumlah_paket, aliran=det.jumlah_aliran,
                        anomali=det.jumlah_anomali, antrian=antrian.qsize(), aliran_aktif=len(det.pipa.penyusun.aktif),
                        aliran_keluar=det.jumlah_keluar, anomali_tidak_dikirim=notif.tidak_dikirim,
-                       anomali_tepercaya=det.jumlah_tepercaya, model_versi=det.model.versi, model_mode=det.model.mode)
+                       model_versi=det.model.versi, model_mode=det.model.mode)
         if kini - t_retensi >= 86400_000_000:
             t_retensi = kini
             log.buang_lama(a.retensi_hari, a.retensi_aliran_hari)
@@ -215,8 +212,6 @@ def main():
     s.add_argument("--jeda-batch", type=float, default=1.0, help="detik maksimum aliran menunggu dinilai")
     s.add_argument("--retensi-hari", type=int, default=90, help="lama menyimpan anomali & notifikasi")
     s.add_argument("--retensi-aliran-hari", type=int, default=30, help="lama menyimpan skor semua aliran")
-    s.add_argument("--tepercaya", default=TEPERCAYA_BAWAAN,
-                   help="berkas daftar IP tepercaya (ditulis dashboard); '' = tanpa daftar")
     s.add_argument("--katalog-dir", default=KATALOG_BAWAAN,
                    help="folder katalog model bersama (hot-reload dari dashboard); '' = nonaktif")
     s.set_defaults(f=langsung)

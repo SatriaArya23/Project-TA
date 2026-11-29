@@ -31,7 +31,7 @@ Solusi yang diterapkan adalah **arsitektur paralel `Dual-IF` dengan gerbang logi
 - **`IF-Flow` (68 fitur aliran gaya CICFlowMeter):** mendeteksi anomali karakteristik paket dan laju pada satu sesi komunikasi dua arah (misalnya *DoS / HTTP flood*).
 - **`IF-Agg` (7 fitur agregasi jendela 300 detik):** mendeteksi anomali kolektif berdasarkan perilaku IP sumber dan subnet `/24` maupun `/64` (jumlah aliran, port unik, rasio koneksi gagal, aliran ke SSH, serta aktivitas terdistribusi per subnet).
 - **Transformasi & Pembersihan Baseline:** seluruh fitur dinormalisasi dengan transformasi *signed* log (`sgn(x) * ln(1 + |x|)`) sebelum standardisasi, serta data latih lokal dibersihkan dari IP/subnet pemindai intens agar batas normal tidak melebar.
-- **Lapisan Adaptasi Berbasis Vektor Fitur (`adaptasi.py`):** vektor standar aliran anomali & mendekati ambang disimpan ke tabel `aliran_fitur`. Saat admin menetapkan kejadian *Hampir anomali* / *Umpan balik* sebagai **Anomali** atau **Bukan anomali**, sistem mengekstrak prototipe *centroid* + radius jarak RMS dan memuatnya ulang ke `nids-deteksi` secara *hot-reload* tanpa *restart*, sehingga pola serupa di masa depan (termasuk dari IP berbeda) langsung dikenali secara tepat dan tidak lagi jatuh ke daftar *hampir anomali*.
+- **Lapisan Adaptasi Berbasis Vektor Fitur (`adaptasi.py`):** vektor standar aliran anomali & mendekati ambang disimpan ke tabel `aliran_fitur`. Saat admin menetapkan kejadian *Hampir anomali* / *Periksa Ulang* sebagai **Anomali** atau **Bukan anomali**, sistem mengekstrak prototipe *centroid* + radius jarak RMS dan memuatnya ulang ke `nids-deteksi` secara *hot-reload* tanpa *restart*, sehingga pola serupa di masa depan (termasuk dari IP berbeda) langsung dikenali secara tepat dan tidak lagi jatuh ke daftar *hampir anomali*.
 
 ---
 
@@ -48,15 +48,13 @@ flowchart TB
         FEAT --> INF["3. Inferensi Dual-IF + Lapisan Adaptasi (IF-Flow OR IF-Agg + Prototipe RMS)"]
         INF --> DEC{"Skor melewati ambang?"}
         DEC -- "Tidak" --> LOGN["Catat Ringkasan, Skor & Vektor Batas (deteksi.db + aliran_fitur)"]
-        DEC -- "Ya" --> WL{"IP di Daftar Tepercaya?"}
-        WL -- "Ya (Whitelist)" --> LOGN
-        WL -- "Tidak" --> LOGA["4. Catat Log Anomali + Vektor SQLite WAL (deteksi.db)"]
+        DEC -- "Ya" --> LOGA["4. Catat Log Anomali + Vektor SQLite WAL (deteksi.db)"]
         LOGA --> TG["5. Bot Telegram ASUNA (>=3 anomali/5 mnt atau kesepakatan Dual-IF)"]
         LOGA --> DASH["6. Dashboard Web ASUNA (Flask + Gunicorn + HTTPS + RBAC)"]
     end
 
     subgraph Z3["Kendali Admin, Adaptasi Online, Multi-AI & Audit"]
-        DASH -- "Putuskan Hampir Anomali / Umpan Balik" --> ADP["7. Adaptasi Prototipe & Evaluasi Kuantil (adaptasi.py + umpan_balik.py)"]
+        DASH -- "Putuskan Hampir Anomali / Periksa Ulang" --> ADP["7. Adaptasi Prototipe & Evaluasi Kuantil (adaptasi.py + umpan_balik.py)"]
         ADP -- "Hot-reload aturan/ambang/mode" --> KAT["Katalog Model Bersama (katalog_model.py)"]
         KAT -. "Muat ulang <=5 detik (tanpa restart)" .-> INF
         DASH -- "Mulai / Berhenti Rekam" --> RKM["Kendali Perekam (nids-rekam-kendali)"]
@@ -67,13 +65,13 @@ flowchart TB
         DASH -- "Blokir / Buka IP" --> QBLK["Antrean ip_diblokir.json (validasi anti-lockout)"]
         TG -- "Perintah /blokir /buka /diblokir" --> QBLK
         QBLK --> NFT["Layanan nids-blokir -> Firewall nftables (inet nids_blokir)"]
-        TG -. "Audit eksternal" .-> AUD["Audit Terpusat (/audit + Filter & Ekspor CSV)"]
+        TG -. "Audit eksternal" .-> AUD["Log Aktivitas Terpusat (/audit + Filter & Ekspor CSV)"]
         DASH --> AUD
     end
 
     subgraph Z2["Zona 2: Laptop Peneliti (Offline)"]
         REC -. "Unduh arsip header + CIC-IDS2017" .-> TRN["Putar Ulang Pipa Identik, Pembersihan Baseline & Latih IF-Flow / IF-Agg"]
-        ADP -. "Ekspor kasus umpan balik JSON" .-> TRN
+        ADP -. "Ekspor kasus periksa ulang JSON" .-> TRN
         TRN --> VAL["Validasi Metrik (CIC-IDS2017 & Simulasi VPS Uji)"]
         VAL --> PKG["Paket model.joblib Versi Baru"]
         PKG -- "Unggah via Dashboard -> Validasi nids-model" --> KAT
@@ -119,9 +117,9 @@ flowchart TB
 
 ## Fitur Utama
 
-- **Mesin Deteksi Real-Time & Adaptasi Online (`nids-deteksi`):** penangkapan header paket `tcpdump` tanpa hak *root* (`CAP_NET_RAW`), *micro-batching* (≤ 1 detik), filter lalu lintas keluar server, pengecualian IP tepercaya (`ip_tepercaya.json`), penyimpanan vektor fitur ternormalisasi (`aliran_fitur`), serta **lapisan adaptasi jarak vektor RMS (`adaptasi.py`)** dengan pemuatan ulang otomatis ≤ 5 detik tanpa *restart*.
-- **Dashboard Web ASUNA (`ta-nids-server`):** aplikasi Flask + Gunicorn + Nginx HTTPS dengan mode terang/gelap, grafik SVG sisi server, ringkasan 24 jam / 7 hari, daftar anomali & **Hampir Anomali** (lengkap dengan tombol keputusan langsung **Anomali** / **Bukan anomali**), pencarian riwayat per IP, IP tepercaya, serta manajemen pengguna berbasis peran (**Admin / Analis / Pemantau**).
-- **Manajemen Katalog Model & Kendali Perekaman:** admin dapat beralih mode deteksi (`Dual-IF`, `IF-Flow saja`, `IF-Agg saja`), mengubah/melakukan *rollback* versi model secara *hot-reload*, mengunggah berkas `.joblib` baru yang divalidasi otomatis oleh layanan terisolasi `nids-model`, mengelola aturan adaptasi aktif, serta mengendalikan perekaman *traffic* (`nids-rekam-kendali`) dari tab Rekaman.
+- **Mesin Deteksi Real-Time & Adaptasi Online (`nids-deteksi`):** penangkapan header paket `tcpdump` tanpa hak *root* (`CAP_NET_RAW`), *micro-batching* (≤ 1 detik), filter lalu lintas keluar server, penyimpanan vektor fitur ternormalisasi (`aliran_fitur`), serta **lapisan adaptasi jarak vektor RMS (`adaptasi.py`)** dengan pemuatan ulang otomatis ≤ 5 detik tanpa *restart*.
+- **Dashboard Web ASUNA (`ta-nids-server`):** aplikasi Flask + Gunicorn + Nginx HTTPS dengan 8 menu utama (**Ringkasan**, **Deteksi Anomali**, **Model Deteksi**, **Periksa Ulang**, **Asisten AI**, **Blokir IP**, **Rekaman Traffic**, **Log Aktivitas**), ikon **Pengaturan** & **Profil Akun** (ubah profil/avatar, kelola pengguna, sandi Super Admin), grafik SVG sisi server, mode terang/gelap, serta RBAC 3 peran (**Admin / Analis / Pemantau**).
+- **Manajemen Katalog Model & Kendali Perekaman:** admin dapat beralih mode deteksi (`Dual-IF`, `IF-Flow saja`, `IF-Agg saja`), mengubah/melakukan *rollback* versi model secara *hot-reload*, mengunggah berkas `.joblib` baru yang divalidasi otomatis oleh layanan terisolasi `nids-model`, mengelola aturan adaptasi aktif, serta mengendalikan perekaman *traffic* (`nids-rekam-kendali`) dari tab **Rekaman Traffic**.
 - **Asisten Multi-AI Dinamis & Obrolan Multi-Turn:** mendukung banyak koneksi AI sekaligus (**OpenAI**, **Google Gemini**, **Anthropic Claude**, dan **OpenAI-Compatible** seperti Groq/OpenRouter/DeepSeek/Ollama), penemuan daftar model otomatis via `/models`, pemilihan koneksi + model secara bebas (termasuk model *reasoning* dan ID model kustom) pada obrolan *multi-turn* (`ai_chat`), ringkasan, IP, dan Telegram, dengan prinsip *on-demand* hanya mengirim statistik agregat tanpa *payload* paket.
 - **Pemblokiran IP Manual Terproteksi (`nids-blokir`):** administrator dapat memblokir maupun membuka blokir IP atau rentang jaringan (maksimal `/24` IPv4 dan `/64` IPv6) lewat dashboard maupun bot Telegram (`/blokir`, `/buka`, `/diblokir`) melalui firewall kernel `nftables` (`inet nids_blokir`), lengkap dengan validasi **anti-lockout**.
 - **Audit Lintas Layanan & Ekspor CSV:** pencatatan peristiwa terpusat di `/audit` yang mengagregasikan aksi web, bot Telegram, serta worker `nids-model` melalui antrean atomik `audit_eksternal.jsonl`, mencatat penolakan akses (`403`) & kegagalan operasi, isolasi ruang lingkup `viewer`, filter kategori/tanggal/pencarian, serta ekspor CSV.
@@ -134,7 +132,7 @@ flowchart TB
 ```text
 Project-TA/
 ├── 1_perekam_traffic/        # Perekam header paket per jam (payload dinolkan, gzip, unggah HTTPS + SHA-256)
-├── 2_sistem_nids/            # Mesin deteksi Dual-IF + adaptasi, bot Telegram, pemantau, blokir nftables (37 uji)
+├── 2_sistem_nids/            # Mesin deteksi Dual-IF + adaptasi, bot Telegram, pemantau, blokir nftables (34 uji)
 │   ├── nids/                 # pcap, aliran (68), agregasi (7), model, adaptasi, katalog_model, asisten_ai,
 │   │                         # audit_bersama, rekam_kendali, umpan_balik, log_anomali, blokir, laporan
 │   ├── deteksi.py            # Program utama (mode langsung & putar-ulang identik)
@@ -144,7 +142,7 @@ Project-TA/
 │   ├── rekam_kendali.py      # Worker kendali layanan perekaman dari dashboard
 │   ├── blokir.py             # Layanan sinkronisasi antrean IP ke firewall nftables
 │   ├── bot.py & pantau.py    # Bot Telegram ASUNA & pemantau kesehatan systemd
-│   └── tests/                # Unit test deteksi, adaptasi, katalog, AI dinamis, blokir, & umpan balik
+│   └── tests/                # Unit test deteksi, adaptasi, katalog, AI dinamis, blokir, & periksa ulang
 ├── 3_dashboard/              # Dashboard web ASUNA (Flask, RBAC, adaptasi, Multi-AI chat, audit CSV, 56 uji)
 ├── 4_notebook/               # Notebook Jupyter 00–07 (dataset, preprocessing, training, evaluasi, penalaan)
 ├── 5_simulasi_serangan/      # Simulator serangan terkendali & evaluator metrik + 4 uji
@@ -158,13 +156,13 @@ Project-TA/
 
 ## Pengujian Otomatis
 
-Seluruh **97 pengujian otomatis** berjalan secara lokal tanpa koneksi ke server maupun panggilan API AI nyata (*mock transport*):
+Seluruh **94 pengujian otomatis** berjalan secara lokal tanpa koneksi ke server maupun panggilan API AI nyata (*mock transport*):
 
 ```bash
-# 1. Modul deteksi NIDS, adaptasi fitur, katalog model, AI dinamis, bot, & blokir IP (37 uji)
+# 1. Modul deteksi NIDS, adaptasi fitur, katalog model, AI dinamis, bot, & blokir IP (34 uji)
 python -m pytest -q 2_sistem_nids/tests
 
-# 2. Dashboard web ASUNA, adaptasi hampir anomali, Multi-AI chat, audit CSV, RBAC & keamanan (56 uji)
+# 2. Dashboard web ASUNA, adaptasi hampir anomali, Multi-AI chat, Log Aktivitas CSV, RBAC & keamanan (56 uji)
 python -m pytest -q 3_dashboard/tests
 
 # 3. Simulator serangan lokal & perhitungan metrik evaluasi (4 uji)

@@ -20,7 +20,7 @@ Di server, layanan terpasang sebagai `nids-deteksi`, `nids-bot`, `nids-pantau.ti
 | `deteksi.py langsung` | Deteksi *real-time* di server (dijalankan otomatis oleh layanan `nids-deteksi`) |
 | `deteksi.py putar-ulang` | Memproses rekaman dengan pipa yang sama: membuat tabel fitur (`--fitur`) atau menguji model (`--model --log`) |
 | `latih_model.py` | Melatih `IF-Flow` dan `IF-Agg` (arsitektur `Dual-IF`) dari tabel fitur, dengan pembersihan sumber serangan intens |
-| `ubah_ambang.py` | Menerapkan usulan ambang dari halaman Umpan balik sebagai versi model baru (tanpa latih ulang) |
+| `ubah_ambang.py` | Menerapkan usulan ambang dari halaman **Periksa Ulang** sebagai versi model baru (tanpa latih ulang) |
 | `impor_model.py` | Worker terisolasi (`nids-model`) untuk memvalidasi & menguji asap unggahan `.joblib` sebelum didaftarkan ke katalog |
 | `rekam_kendali.py` | Worker terisolasi (`nids-rekam-kendali`) untuk memulai/menghentikan `traffic-recorder` & auto-stop sesuai durasi |
 | `blokir.py` | Menyinkronkan daftar antrean `ip_diblokir.json` ke tabel firewall kernel `nftables` (`inet nids_blokir`) |
@@ -28,7 +28,7 @@ Di server, layanan terpasang sebagai `nids-deteksi`, `nids-bot`, `nids-pantau.ti
 
 ```powershell
 cd 2_sistem_nids
-python -m pytest -q tests                                                    # 37 uji otomatis
+python -m pytest -q tests                                                    # 34 uji otomatis
 $R = "..\..\05_Data_Eksperimen\Server-Uji"
 python deteksi.py putar-ulang "$R\rekaman" --fitur "$R\hasil\fitur.parquet"   # rekaman -> tabel fitur
 python latih_model.py "$R\hasil\fitur.parquet" --keluar "$R\hasil\model.joblib"
@@ -62,18 +62,19 @@ sudo bash deploy/pasang-deteksi.sh --nama-server "VPS Uji" --latih fitur.parquet
 * **Notifikasi Telegram ASUNA** dikirim bila satu IP sumber menghasilkan **≥ 3 aliran anomali dalam 5 menit** (`MIN_ALIRAN_NOTIF`), atau kedua model (`IF-Flow` dan `IF-Agg` sebagai **`Dual-IF`**) sepakat, dengan jeda 10 menit per IP.
 * Pemblokiran IP tidak dijalankan otomatis untuk mencegah *self-lockout* maupun pemblokiran pengunjung sah; pemblokiran aktif atas perintah eksplisit admin via dashboard maupun perintah `/blokir` pada bot Telegram.
 
-## Loop umpan balik
+## Loop Periksa Ulang & Adaptasi
 
 ```text
- dashboard ASUNA: admin melaporkan "serangan lolos" / "alarm palsu"
+ dashboard ASUNA: admin memeriksa "Hampir anomali" / "Periksa Ulang"
       │
- 1. periksa ulang di modul deteksi (nids/umpan_balik.py): skor aliran IP itu dinilai ulang
-    dengan ambang yang diturunkan (batas aman: contamination IF-Flow ≤ 1%, IF-Agg ≤ 5%)
-      │ terdeteksi                               │ tidak terdeteksi / alarm palsu
+ 1. evaluasi di modul deteksi (nids/umpan_balik.py & nids/adaptasi.py):
+    - hitung ulang skor dgn batas aman (contamination IF-Flow <= 1%, IF-Agg <= 5%), ATAU
+    - ekstrak prototipe fitur untuk adaptasi online (Anomali / Bukan anomali)
+      │ terapkan di server                       │ tidak terdeteksi / butuh latih ulang
       ▼                                          ▼
- ubah_ambang.py → model versi baru        2. antrean pelatihan ulang → latih_model.py --umpan-balik
- (hutan sama, hanya ambang)                  (lolos: dikeluarkan dari data latih & jadi validasi;
-                                              palsu: dipertahankan sebagai normal)
+ katalog_model.py / ubah_ambang.py         2. antrean pelatihan ulang → latih_model.py --umpan-balik
+ (hot-reload aturan/ambang <= 5 dtk)          (lolos: dikeluarkan dari data latih & jadi validasi;
+                                               palsu: dipertahankan sebagai normal)
 ```
 
 ## Aturan pembentukan aliran (mengikuti CICFlowMeter)

@@ -566,7 +566,7 @@ def uji_profil(path, pid, model_override=None, transport=_http_req):
 
 
 # ------------------------------------------------------------------ pengumpul konteks log (tanpa payload!)
-def kumpulkan_konteks_ip(db, ip, diblokir=None, tepercaya=None):
+def kumpulkan_konteks_ip(db, ip, diblokir=None):
     r = db.execute("SELECT COUNT(*) AS aliran, SUM(oleh != '') AS ditandai, COUNT(DISTINCT dst_port) AS port, "
                    "MIN(waktu_selesai_us) AS awal, MAX(waktu_selesai_us) AS akhir FROM aliran WHERE src_ip = ?",
                    (ip,)).fetchone()
@@ -609,7 +609,6 @@ def kumpulkan_konteks_ip(db, ip, diblokir=None, tepercaya=None):
         "jumlah_port_tujuan_unik": int(r["port"] or 0),
         "rentang_aktivitas_jam": durasi_jam,
         "status_diblokir": bool(diblokir),
-        "status_ip_tepercaya": bool(tepercaya),
         "port_terbanyak": ports,
         "skor_tertinggi": list(skor_puncak.values()),
         "dugaan_kategori_anomali": dug_hitung,
@@ -683,9 +682,9 @@ def _jalankan_tercache(path_konfig, jenis, konteks, prompt_user, profil_id=None,
     return hasil
 
 
-def analisis_ip(path_konfig, db, ip, profil_id=None, model_override=None, diblokir=None, tepercaya=None,
+def analisis_ip(path_konfig, db, ip, profil_id=None, model_override=None, diblokir=None,
                 paksa_baru=False, transport=_http_req):
-    konteks = kumpulkan_konteks_ip(db, ip, diblokir=diblokir, tepercaya=tepercaya)
+    konteks = kumpulkan_konteks_ip(db, ip, diblokir=diblokir)
     if konteks is None:
         raise ValueError("Alamat IP %s belum memiliki catatan aliran pada log deteksi." % ip)
     prompt = (
@@ -694,7 +693,7 @@ def analisis_ip(path_konfig, db, ip, profil_id=None, model_override=None, diblok
         + "\n\nBerikan jawaban ringkas dengan 3 bagian jelas:\n"
         "1. Indikasi Perilaku (pola serangan atau kemungkinan lalu lintas normal/false positive)\n"
         "2. Tingkat Risiko (Rendah / Sedang / Tinggi beserta alasan singkat dari skor & port)\n"
-        "3. Rekomendasi Tindakan untuk Administrator (blokir sementara/permanen, pantau, jadikan IP tepercaya, atau lapor alarm palsu)."
+        "3. Rekomendasi Tindakan untuk Administrator (blokir sementara/permanen, pantau, atau evaluasi sebagai bukan anomali melalui Periksa Ulang)."
     )
     return _jalankan_tercache(path_konfig, "ip:" + ip, konteks, prompt, profil_id=profil_id,
                               model_override=model_override, paksa_baru=paksa_baru, transport=transport)

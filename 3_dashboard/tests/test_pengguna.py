@@ -34,8 +34,9 @@ def test_admin_menambah_bawahan_dan_hak_akses(app, db_deteksi):
     adm = app.test_client()
     masuk(adm, "satria", "sandi-admin-123")
     h = adm.get("/pengguna").get_data(as_text=True)
-    assert "Tambah pengguna" in h and "Hak akses tiap peran" in h and 'style="' not in h
-    assert ">Pengguna</span>" in adm.get("/deteksi").get_data(as_text=True)      # menu khusus admin
+    assert "Tambah pengguna" in h and "Hak akses tiap peran" in h and "Ubah password super admin" in h and 'style="' not in h
+    h_det = adm.get("/deteksi").get_data(as_text=True)
+    assert 'aria-label="Pengaturan"' in h_det and ">Pengguna</span>" not in h_det      # ikon Setting khusus admin
 
     r, sandi = buat(adm, "budi.s", "analis", "Budi Santoso")
     assert r.status_code == 200 and sandi and len(sandi) >= 12
@@ -55,7 +56,7 @@ def test_admin_menambah_bawahan_dan_hak_akses(app, db_deteksi):
 
     # analis: boleh melapor & periksa ulang, tidak boleh memutuskan atau mengelola pengguna
     h = an.get("/deteksi/umpan-balik").get_data(as_text=True)
-    assert "Laporan baru" in h and ">Pengguna</span>" not in h
+    assert "Laporan baru" in h and 'aria-label="Pengaturan"' not in h and ">Pengguna</span>" not in h
     r = lapor(an, "lolos", NYARIS, T0 + 209 * MENIT, T0 + 216 * MENIT)
     assert r.status_code == 302
     ub = r.headers["Location"].rsplit("/", 1)[1]
@@ -161,3 +162,70 @@ def test_sesi_berakhir_setelah_diam_dan_batas_maksimal(app, monkeypatch):
     r = masuk(c2, "satria", "sandi-admin-123")
     kuki = [h for h in r.headers.getlist("Set-Cookie") if h.startswith("tanids_sesi=")]
     assert kuki and "Expires" not in kuki[0] and "Max-Age" not in kuki[0]
+
+
+def test_pengaturan_ubah_profil_avatar_dan_sandi_super_admin(app):
+    import io
+
+    adm = app.test_client()
+    lain = app.test_client()
+    masuk(adm, "satria", "sandi-admin-123")
+    masuk(lain, "satria", "sandi-admin-123")
+    uid = id_pengguna(app, "satria")
+
+    # 1) Tolak berkas foto bukan gambar asli
+    r_bad = adm.post("/akun", data={
+        "csrf": csrf(adm, "/pengguna"),
+        "aksi": "profil",
+        "username": "satria",
+        "nama": "Satria",
+        "avatar_warna": "biru",
+        "foto": (io.BytesIO(b"bukan gambar svg/html"), "jahat.png"),
+    }, content_type="multipart/form-data")
+    assert r_bad.status_code == 400 and "PNG, JPG, atau WEBP" in r_bad.get_data(as_text=True)
+
+    # 2) Ubah nama, username, warna avatar & unggah PNG valid lewat Setting (/pengguna)
+    png_1x1 = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+               b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+               b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82")
+    r_ok = adm.post("/akun", data={
+        "csrf": csrf(adm, "/pengguna"),
+        "aksi": "profil",
+        "lanjut": "/pengguna",
+        "username": "super.admin",
+        "nama": "Super Admin",
+        "avatar_warna": "biru",
+        "foto": (io.BytesIO(png_1x1), "foto.png"),
+    }, content_type="multipart/form-data", follow_redirects=True)
+    html_p = r_ok.get_data(as_text=True)
+    assert r_ok.status_code == 200 and "Profil akun berhasil diperbarui" in html_p
+    assert "@super.admin" in html_p and "Super Admin" in html_p and "/avatar/%d" % uid in html_p
+    assert 'style="' not in html_p
+
+    r_img = adm.get("/avatar/%d" % uid)
+    assert r_img.status_code == 200 and r_img.mimetype == "image/png" and r_img.data == png_1x1
+
+    # 3) Ubah password super admin langsung dari kartu Setting -> kembali ke /pengguna & sesi lain keluar
+    r_pwd = adm.post("/akun", data={
+        "csrf": csrf(adm, "/pengguna"),
+        "aksi": "sandi",
+        "lanjut": "/pengguna",
+        "sandi_lama": "sandi-admin-123",
+        "sandi_baru": "sandi-super-baru-99",
+        "ulang": "sandi-super-baru-99",
+    }, follow_redirects=True)
+    assert r_pwd.status_code == 200 and "berhasil diganti" in r_pwd.get_data(as_text=True)
+    assert adm.get("/pengguna").status_code == 200
+    assert lain.get("/audit").status_code == 302
+
+    # 4) Hapus foto profil kembali ke inisial + cek jejak audit PROFIL_UBAH
+    r_del = adm.post("/akun", data={
+        "csrf": csrf(adm, "/akun"),
+        "aksi": "profil",
+        "username": "super.admin",
+        "nama": "Super Admin",
+        "avatar_warna": "hijau",
+        "hapus_foto": "1",
+    })
+    assert r_del.status_code == 200 and adm.get("/avatar/%d" % uid).status_code == 404
+    assert "PROFIL_UBAH" in adm.get("/audit").get_data(as_text=True)

@@ -10,9 +10,6 @@ lalu lintas saat terjadi banjir paket, dengan tambahan latensi paling lama `jeda
 Yang dinilai hanya aliran yang DIMULAI DARI LUAR (lalu lintas masuk ke server). Aliran yang dimulai server
 sendiri (DNS, sinkronisasi waktu, unduhan pembaruan) tidak dinilai, karena fokus sistem adalah serangan
 terhadap server. Alamat server diambil dari model (server_ip saat pelatihan) atau parameter `server_ip`.
-
-Aliran dari IP tepercaya (nids.tepercaya, diatur administrator di dashboard) tetap dinilai dan dicatat,
-tetapi tidak ditandai anomali sehingga juga tidak memicu notifikasi.
 """
 import os
 
@@ -22,7 +19,7 @@ from .pipa import Pipa
 
 class Detektor:
     def __init__(self, model, log=None, notifikasi=None, ukuran_batch=256, jeda_batch_detik=1.0,
-                 waktu_log="sekarang", server_ip=None, tepercaya=None, katalog=None, berkas_model=None):
+                 waktu_log="sekarang", server_ip=None, katalog=None, berkas_model=None):
         """waktu_log='sekarang' (deteksi langsung: t_log = jam dinding) atau 'selesai'
         (putar ulang: t_log = waktu aliran selesai disusun menurut rekaman)."""
         self.model, self.log, self.notifikasi = model, log, notifikasi
@@ -32,10 +29,9 @@ class Detektor:
         info = getattr(model, "info", None) or {}
         self.server_ip = set(server_ip if server_ip is not None else info.get("server_ip") or [])
         self.tampung, self.t_tampung = [], None
-        self.tepercaya = tepercaya                   # DaftarTepercaya atau None
         self.katalog = katalog                       # PengawasModel atau None (hot-reload model/mode/ambang)
         self._berkas_model = os.path.abspath(berkas_model) if berkas_model else None
-        self.jumlah_aliran = self.jumlah_anomali = self.jumlah_keluar = self.jumlah_tepercaya = 0
+        self.jumlah_aliran = self.jumlah_anomali = self.jumlah_keluar = 0
         self._sapu_terakhir = None
         if log is not None and hasattr(model, "ringkas"):
             log.catat_model(model.ringkas())
@@ -108,12 +104,6 @@ class Detektor:
             hasil = list(self.model.nilai(aliran))
             vektor = None
         self.jumlah_aliran += len(aliran)
-        if self.tepercaya is not None:
-            self.tepercaya.muat_ulang(paksa=False)
-            for i, (f, h) in enumerate(zip(aliran, hasil)):
-                if h[2] and self.tepercaya.cocok(f["Source IP"]):
-                    hasil[i] = (h[0], h[1], "")          # skor tetap dicatat, tidak ditandai anomali
-                    self.jumlah_tepercaya += 1
         anomali = []
         if self.log is not None:
             anomali = self.log.catat(aliran, hasil, self.model,

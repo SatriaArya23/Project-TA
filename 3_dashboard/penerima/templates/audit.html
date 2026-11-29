@@ -1,9 +1,9 @@
 {% extends "dasar.html" %}
-{% block judul %}Catatan audit{% endblock %}
+{% block judul %}Log Aktivitas{% endblock %}
 {% block isi %}
 <section class="panel-kartu">
   <div class="panel-kepala">
-    <h1>Catatan audit <span class="lencana netral">{{ total|angka }} kejadian</span></h1>
+    <h1>Log Aktivitas <span class="lencana netral">{{ total|angka }} kejadian</span></h1>
     <a class="tombol" href="{{ url_for('web.audit', kategori=kategori, tanggal=tanggal, cari=cari, format='csv') }}">Unduh CSV</a>
   </div>
   <form method="get" class="saring">
@@ -41,7 +41,7 @@
         {% set kls = 'model' %}
       {% elif a.jenis.startswith('TELEGRAM_') or a.jenis.startswith('BLOKIR_') or a.jenis.startswith('REKAM_') %}
         {% set kls = 'waspada' %}
-      {% elif a.jenis.startswith('AI_') or a.jenis == 'UMPAN_BALIK' or a.jenis == 'LOGIN_OK' or a.jenis.startswith('PENGGUNA_') or a.jenis == 'TEPERCAYA_TAMBAH' %}
+      {% elif a.jenis.startswith('AI_') or a.jenis == 'UMPAN_BALIK' or a.jenis == 'LOGIN_OK' or a.jenis.startswith('PENGGUNA_') or a.jenis == 'PROFIL_UBAH' or a.jenis == 'TEPERCAYA_TAMBAH' %}
         {% set kls = 'ok' %}
       {% else %}
         {% set kls = 'netral' %}

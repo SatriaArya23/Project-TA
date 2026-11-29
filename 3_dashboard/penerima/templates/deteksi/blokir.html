@@ -1,5 +1,5 @@
 {% extends "dasar.html" %}
-{% block judul %}IP diblokir{% endblock %}
+{% block judul %}Blokir IP{% endblock %}
 {% block isi %}
 {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
 {% if ok %}<p class="berhasil">{{ ok }}</p>{% endif %}
@@ -46,7 +46,7 @@
     </div>
     <ul class="poin">
       <li>Pemblokiran dilakukan <strong>secara manual oleh administrator</strong> (bukan pemblokiran otomatis oleh model ML) melalui tabel terisolasi <code>inet nids_blokir</code>.</li>
-      <li>IP dalam <strong>Daftar IP tepercaya</strong>, alamat server sendiri, jaringan privat, dan IP yang sedang Anda gunakan otomatis ditolak agar tidak terkunci dari sistem.</li>
+      <li>Alamat server sendiri, jaringan privat internal, dan IP yang sedang Anda gunakan otomatis ditolak agar tidak terkunci dari sistem.</li>
       <li>Blokir berdurasi (1 jam, 24 jam, 7 hari) dicabut otomatis oleh sistem saat masa berlaku habis; Anda juga dapat membuka blokir kapan saja.</li>
       {% if fw_status and fw_status.terakhir_utc %}
       <li>Sinkron firewall terakhir: <strong>{{ fw_status.terakhir_utc|wita }}</strong>{% if fw_status.galat %} · <span class="teks-bahaya">{{ fw_status.galat }}</span>{% endif %}</li>
