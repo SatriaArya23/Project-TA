@@ -346,37 +346,227 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
 
 
 BANTUAN = "\n".join([
-    "🤖 <b>Perintah bot ASUNA NIDS</b>",
+    "🤖 <b>Perintah Bot ASUNA NIDS</b>",
     "",
-    "/status — modul deteksi berjalan? ringkasan 24 jam, kondisi server",
-    "/ringkasan — anomali 24 jam terakhir per jenis + IP teratas (<code>/ringkasan 7h</code> = 7 hari)",
+    "<b>Pemantauan</b>",
+    "/status — status deteksi &amp; kondisi server",
+    "/ringkasan [7h] — ringkasan anomali 24 jam / 7 hari",
     "/ip &lt;alamat&gt; — rincian satu IP sumber",
-    "/hampir — IP yang hampir ditandai anomali (<code>/hampir 7h</code>)",
-    "/diblokir — daftar IP yang sedang diblokir di firewall",
-    "/blokir &lt;ip&gt; [1j|24j|7h|permanen] [alasan] — blokir IP secara manual",
+    "/hampir [7h] — daftar IP hampir anomali",
+    "",
+    "<b>Firewall</b>",
+    "/diblokir — daftar IP yang sedang diblokir",
+    "/blokir &lt;ip&gt; [1j|24j|7h|permanen] [alasan] — blokir IP",
     "/buka &lt;ip&gt; — buka blokir IP",
     "",
-    "<b>Asisten Analisis AI (on-demand)</b>",
-    "/analisis &lt;ip&gt; [koneksi] [model] — analisis AI untuk satu IP sumber",
-    "/ringkasai [7h] [koneksi] [model] — ringkasan eksekutif keamanan 24 jam / 7 hari oleh AI",
-    "/tanya &lt;pertanyaan&gt; — tanya AI berdasarkan log 24 jam terakhir",
-    "/ai [koneksi] [model] — lihat daftar koneksi AI atau ganti provider &amp; model aktif",
-    "/modelai &lt;nama_model&gt; — ganti model AI aktif pada koneksi sekarang",
-    "/models [koneksi] — lihat daftar model dinamis dari API provider",
-    "/bantuan — daftar perintah ini",
+    "<b>Asisten AI</b>",
+    "/ai — buka menu tombol pilih koneksi &amp; model AI",
+    "/tanya &lt;pertanyaan&gt; — tanya AI tentang keamanan server",
+    "/analisis &lt;ip&gt; [koneksi] [model] — analisis AI untuk satu IP",
+    "/ringkasai [7h] [koneksi] [model] — ringkasan eksekutif AI",
+    "/models — buka tombol pilih model dinamis dari API",
+    "/modelai &lt;nama_model&gt; — ganti model aktif lewat teks",
+    "/bantuan — tampilkan panduan ini",
 ])
 
-PERINTAH_MENU = [("status", "Status modul deteksi & server"), ("ringkasan", "Ringkasan anomali 24 jam"),
-                 ("ip", "Rincian satu IP sumber, mis. /ip 1.2.3.4"), ("hampir", "IP yang hampir ditandai anomali"),
-                 ("diblokir", "Daftar IP yang sedang diblokir"), ("blokir", "Blokir IP, mis. /blokir 1.2.3.4 1j"),
-                 ("buka", "Buka blokir IP, mis. /buka 1.2.3.4"),
-                 ("analisis", "Analisis AI satu IP, mis. /analisis 1.2.3.4"),
-                 ("ringkasai", "Ringkasan keamanan 24 jam oleh AI"),
-                 ("tanya", "Tanya AI tentang kondisi keamanan server"),
-                 ("ai", "Lihat / ganti koneksi & model AI aktif"),
-                 ("modelai", "Ganti model AI pada provider sekarang"),
-                 ("models", "Lihat daftar model dinamis dari API AI"),
-                 ("bantuan", "Daftar perintah")]
+PERINTAH_MENU = [
+    ("status", "Status deteksi & server"),
+    ("ringkasan", "Ringkasan anomali 24 jam"),
+    ("ip", "Rincian satu alamat IP"),
+    ("hampir", "Daftar IP hampir anomali"),
+    ("diblokir", "Daftar IP diblokir"),
+    ("tanya", "Tanya Asisten AI"),
+    ("ai", "Pilih provider & model AI"),
+    ("bantuan", "Panduan semua perintah"),
+]
+
+AI_MODEL_PER_HAL = 8
+
+
+def _potong_label(teks, maks=24):
+    t = str(teks or "").strip()
+    return (t[:maks - 1] + "…") if len(t) > maks else t
+
+
+def _baris_dua(tombol):
+    return [tombol[i:i + 2] for i in range(0, len(tombol), 2)]
+
+
+def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, catatan="",
+                      segarkan=False, transport=None):
+    """Susun pesan + inline keyboard interaktif untuk memilih provider & model AI 1-tap."""
+    kw_tr = {"transport": transport} if transport is not None else {}
+    d = asisten_ai.daftar_aman(path_ai)
+    profil = d["profil"]
+    if not profil:
+        return ("🧠 <b>Asisten AI belum dikonfigurasi.</b>\n"
+                "Tambahkan API Key OpenAI / Gemini / Claude di tab <i>Asisten AI</i> pada dashboard ASUNA."), None
+
+    aktif = next((p for p in profil if p["aktif"]), profil[0])
+    if segarkan and not aktif.get("dari_env"):
+        try:
+            asisten_ai.segarkan_model(path_ai, aktif["id"], **kw_tr)
+            d = asisten_ai.daftar_aman(path_ai)
+            profil = d["profil"]
+            aktif = next((p for p in profil if p["aktif"]), profil[0])
+        except (ValueError, RuntimeError):
+            pass
+
+    models = list(aktif.get("models") or [aktif["model"]])
+
+    if tampilan == "list":
+        total_hal = max(1, (len(models) + AI_MODEL_PER_HAL - 1) // AI_MODEL_PER_HAL)
+        hal = max(0, min(int(hal), total_hal - 1))
+        mulai = hal * AI_MODEL_PER_HAL
+        potongan = models[mulai:mulai + AI_MODEL_PER_HAL]
+
+        baris = ["🤖 <b>Pilih Model · %s</b>" % e(aktif["nama"]),
+                 "Aktif: <code>%s</code> · Hal %d/%d" % (e(aktif["model"]), hal + 1, total_hal)]
+        if catatan:
+            baris += ["", catatan]
+        baris += ["", "Tap model yang ingin digunakan:"]
+
+        tombol_m = []
+        for idx_lokal, m in enumerate(potongan):
+            idx_global = mulai + idx_lokal
+            pref = "✅ " if m == aktif["model"] else ""
+            tombol_m.append({
+                "text": pref + _potong_label(m, 26),
+                "callback_data": "ai:m:%d:%d" % (idx_global, hal),
+            })
+        kb = _baris_dua(tombol_m)
+
+        if total_hal > 1:
+            nav = []
+            if hal > 0:
+                nav.append({"text": "◀ Sebelumnya", "callback_data": "ai:list:%d" % (hal - 1)})
+            nav.append({"text": "%d / %d" % (hal + 1, total_hal), "callback_data": "ai:noop"})
+            if hal + 1 < total_hal:
+                nav.append({"text": "Berikutnya ▶", "callback_data": "ai:list:%d" % (hal + 1)})
+            kb.append(nav)
+
+        bawah = [{"text": "⬅️ Kembali", "callback_data": "ai:menu"}]
+        if not aktif.get("dari_env"):
+            bawah.append({"text": "🔄 Muat Ulang", "callback_data": "ai:sync:list"})
+        kb.append(bawah)
+        return "\n".join(baris), {"inline_keyboard": kb}
+
+    baris = ["🧠 <b>Asisten AI</b>"]
+    if catatan:
+        baris += ["", catatan]
+    baris += [
+        "",
+        "• Koneksi aktif: <b>%s</b> (%s)" % (e(aktif["nama"]), e(aktif["provider_label"])),
+        "• Model aktif: <code>%s</code>" % e(aktif["model"]),
+        "• Model tersedia: %d model" % len(models),
+        "",
+        "Pilih koneksi atau tap <b>Ganti Model</b> di bawah:",
+    ]
+
+    tombol_p = []
+    for i, p in enumerate(profil):
+        pref = "✅ " if p["aktif"] else ""
+        tombol_p.append({
+            "text": pref + _potong_label(p["nama"], 24),
+            "callback_data": "ai:p:%d" % i,
+        })
+    kb = _baris_dua(tombol_p)
+    aksi_baris = [{"text": "🤖 Ganti Model", "callback_data": "ai:list:0"}]
+    if not aktif.get("dari_env"):
+        aksi_baris.append({"text": "🔄 Muat Ulang", "callback_data": "ai:sync:menu"})
+    kb.append(aksi_baris)
+    return "\n".join(baris), {"inline_keyboard": kb}
+
+
+def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport=None):
+    """Tangani klik tombol inline `ai:...`. Kembalikan (teks, markup, toast_popup, audit_ket)."""
+    kw_tr = {"transport": transport} if transport is not None else {}
+    bagian = (data_cb or "").strip().split(":")
+    if len(bagian) < 2 or bagian[0] != "ai":
+        return None, None, "Tombol tidak dikenal", None
+
+    sub = bagian[1]
+    if sub == "noop":
+        return None, None, "Gunakan tombol panah untuk berpindah halaman", None
+
+    if sub == "menu":
+        teks, markup = panel_ai_telegram(path_ai, tampilan="menu", transport=transport)
+        return teks, markup, "Menu Asisten AI", None
+
+    if sub == "list":
+        try:
+            hal = int(bagian[2]) if len(bagian) > 2 else 0
+        except ValueError:
+            hal = 0
+        teks, markup = panel_ai_telegram(path_ai, tampilan="list", hal=hal, transport=transport)
+        return teks, markup, "Pilih model AI", None
+
+    d = asisten_ai.daftar_aman(path_ai)
+    profil = d["profil"]
+    if not profil:
+        teks, markup = panel_ai_telegram(path_ai, tampilan="menu", transport=transport)
+        return teks, markup, "Belum ada koneksi AI", None
+
+    if sub == "p":
+        try:
+            idx = int(bagian[2])
+            target = profil[idx]
+        except (IndexError, ValueError):
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", transport=transport)
+            return teks, markup, "Daftar koneksi berubah, memuat ulang…", None
+        if target.get("dari_env"):
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", transport=transport)
+            return teks, markup, "Koneksi env server sudah aktif", None
+        try:
+            p = asisten_ai.aktifkan_profil(path_ai, target["id"])
+        except ValueError as ex:
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan="❌ %s" % e(str(ex)), transport=transport)
+            return teks, markup, str(ex)[:150], "gagal: %s" % ex
+        cat = "✅ Koneksi aktif diganti ke <b>%s</b> (<code>%s</code>)." % (e(p["nama"]), e(p["model"]))
+        teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan=cat, transport=transport)
+        return teks, markup, "Koneksi aktif: %s" % p["nama"], "ganti koneksi -> %s (%s)" % (p["nama"], p["model"])
+
+    aktif = next((p for p in profil if p["aktif"]), profil[0])
+
+    if sub == "m":
+        if aktif.get("dari_env"):
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu",
+                                             catatan="ℹ️ Koneksi env server tidak dapat diubah lewat bot; tambahkan koneksi di dashboard.",
+                                             transport=transport)
+            return teks, markup, "Koneksi env tidak bisa diubah lewat bot", None
+        models = list(aktif.get("models") or [aktif["model"]])
+        try:
+            idx = int(bagian[2])
+            model_baru = models[idx]
+        except (IndexError, ValueError):
+            teks, markup = panel_ai_telegram(path_ai, tampilan="list", hal=0, transport=transport)
+            return teks, markup, "Daftar model berubah, memuat ulang…", None
+        try:
+            p = asisten_ai.aktifkan_profil(path_ai, aktif["id"], model_default=model_baru)
+        except ValueError as ex:
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan="❌ %s" % e(str(ex)), transport=transport)
+            return teks, markup, str(ex)[:150], "gagal: %s" % ex
+        cat = "✅ Model aktif diubah ke <code>%s</code>." % e(p["model"])
+        teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan=cat, transport=transport)
+        return teks, markup, "Model aktif: %s" % p["model"], "ganti model -> %s (%s)" % (p["nama"], p["model"])
+
+    if sub == "sync":
+        view = "list" if (len(bagian) > 2 and bagian[2] == "list") else "menu"
+        if aktif.get("dari_env"):
+            teks, markup = panel_ai_telegram(path_ai, tampilan=view, transport=transport)
+            return teks, markup, "Koneksi env memakai daftar model bawaan", None
+        try:
+            seg = asisten_ai.segarkan_model(path_ai, aktif["id"], **kw_tr)
+            jml = len(seg.get("models") or [])
+            cat = "🔄 Daftar model diperbarui (%d model tersedia)." % jml
+            teks, markup = panel_ai_telegram(path_ai, tampilan=view, hal=0, catatan=cat, transport=transport)
+            return teks, markup, "%d model dimuat ulang" % jml, "segarkan model %s (%d)" % (seg["nama"], jml)
+        except (ValueError, RuntimeError) as ex:
+            cat = "❌ Gagal memuat ulang model: %s" % e(str(ex))
+            teks, markup = panel_ai_telegram(path_ai, tampilan=view, hal=0, catatan=cat, transport=transport)
+            return teks, markup, "Gagal memuat ulang model", "gagal sync: %s" % ex
+
+    return None, None, "Tombol tidak dikenal", None
 
 
 def _format_balasan_ai(judul, res):
@@ -418,9 +608,16 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
 
     if perintah == "ai":
         if arg:
-            toks = arg.split(None, 1)
+            data = asisten_ai.baca(path_ai)
+            cocok_penuh = asisten_ai.cari_profil(data, arg)
+            if cocok_penuh is not None:
+                kunci_p, model_def = cocok_penuh["id"], None
+            else:
+                toks = arg.split(None, 1)
+                kunci_p = toks[0]
+                model_def = toks[1].strip() if len(toks) > 1 else None
             try:
-                p = asisten_ai.aktifkan_profil(path_ai, toks[0], model_default=(toks[1].strip() if len(toks) > 1 else None))
+                p = asisten_ai.aktifkan_profil(path_ai, kunci_p, model_default=model_def)
             except ValueError as ex:
                 return "❌ %s" % e(str(ex))
             return "✅ Koneksi AI aktif diubah ke <b>%s</b> (model: <code>%s</code>)." % (e(p["nama"]), e(p["model"]))

@@ -1,67 +1,106 @@
 {% extends "dasar.html" %}
 {% block judul %}Log Aktivitas{% endblock %}
 {% block isi %}
-<section class="panel-kartu">
-  <div class="panel-kepala">
-    <h1>Log Aktivitas <span class="lencana netral">{{ total|angka }} kejadian</span></h1>
-    <a class="tombol" href="{{ url_for('web.audit', kategori=kategori, tanggal=tanggal, cari=cari, format='csv') }}">Unduh CSV</a>
+<dl class="wz-strip">
+  <div class="wz-strip-item">
+    <dt>Aksi operasional</dt>
+    <dd>{{ ringkas_audit.aksi|angka }} <span class="redup kecil">({{ ringkas_audit.semua|angka }} total)</span></dd>
   </div>
-  <form method="get" class="saring">
-    <label>Kategori
+  <div class="wz-strip-item">
+    <dt>Firewall &amp; model</dt>
+    <dd>{{ ringkas_audit.keamanan|angka }}</dd>
+  </div>
+  <div class="wz-strip-item">
+    <dt>Aktivitas Asisten AI</dt>
+    <dd>{{ ringkas_audit.ai|angka }}</dd>
+  </div>
+  <div class="wz-strip-item">
+    <dt>Gagal / ditolak</dt>
+    <dd class="{{ 'teks-bahaya' if ringkas_audit.peringatan else '' }}">{{ ringkas_audit.peringatan|angka }}</dd>
+  </div>
+</dl>
+
+<section class="wz-card">
+  <div class="wz-card-head">
+    <h2>Jejak Audit Operasional</h2>
+    <div class="aksi-baris">
+      <span class="wz-tag">{{ total|angka }} kejadian</span>
+      <a class="tombol" href="{{ url_for('web.audit', kategori=kategori, tanggal=tanggal, cari=cari, format='csv') }}">Unduh CSV</a>
+    </div>
+  </div>
+  <form method="get" class="audit-saring">
+    <label>
+      <span class="lbl-judul">Kategori</span>
       <select name="kategori">
         {% for kode, label, _ in kategori_opsi %}
         <option value="{{ kode }}" {% if kategori == kode %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>Tanggal (WITA)
+    <label>
+      <span class="lbl-judul">Tanggal (WITA)</span>
       <input type="date" name="tanggal" value="{{ tanggal or '' }}">
     </label>
-    <label>Cari
-      <input type="search" name="cari" value="{{ cari or '' }}" placeholder="Aktor, IP, jenis, keterangan…">
+    <label>
+      <span class="lbl-judul">Cari</span>
+      <input type="search" name="cari" value="{{ cari or '' }}" placeholder="Pelaku, IP, aktivitas, keterangan…">
     </label>
-    <button type="submit">Saring</button>
-    {% if kategori != 'semua' or tanggal or cari %}
-    <a class="tombol" href="{{ url_for('web.audit') }}">Reset</a>
-    {% endif %}
-  </form>
-</section>
-
-<section class="panel-kartu">
-  <div class="gulir"><table>
-    <thead><tr>
-      <th>Waktu (WITA)</th><th>Kejadian</th><th>Instalasi</th><th>Aktor</th>
-      <th>IP</th><th>Berkas</th><th class="kanan">Ukuran</th><th class="kanan">Kode</th><th>Keterangan</th>
-    </tr></thead>
-    <tbody>
-    {% for a in rows %}
-      {% if 'GAGAL' in a.jenis or 'DITOLAK' in a.jenis %}
-        {% set kls = 'mati' %}
-      {% elif a.jenis.startswith('ADAPTASI_') or a.jenis.startswith('MODEL_') %}
-        {% set kls = 'model' %}
-      {% elif a.jenis.startswith('TELEGRAM_') or a.jenis.startswith('BLOKIR_') or a.jenis.startswith('REKAM_') %}
-        {% set kls = 'waspada' %}
-      {% elif a.jenis.startswith('AI_') or a.jenis == 'UMPAN_BALIK' or a.jenis == 'LOGIN_OK' or a.jenis.startswith('PENGGUNA_') or a.jenis == 'PROFIL_UBAH' or a.jenis == 'TEPERCAYA_TAMBAH' %}
-        {% set kls = 'ok' %}
-      {% else %}
-        {% set kls = 'netral' %}
+    <div class="aksi-baris">
+      <button type="submit" class="utama sedang">Saring</button>
+      {% if kategori != 'aksi' or tanggal or cari %}
+      <a class="tombol" href="{{ url_for('web.audit') }}">Reset</a>
       {% endif %}
-      <tr>
-        <td class="nowrap">{{ a.waktu_utc|wita }}</td>
-        <td><span class="lencana {{ kls }}">{{ a.jenis }}</span></td>
-        <td>{{ a.instalasi or '—' }}</td>
-        <td>{{ a.aktor or '—' }}</td>
-        <td class="mono">{{ a.ip or '—' }}</td>
-        <td class="mono">{{ a.nama_berkas or '—' }}</td>
-        <td class="kanan">{{ a.ukuran|ukuran if a.ukuran is not none else '—' }}</td>
-        <td class="kanan">{% if a.kode_http is not none %}<span class="lencana {{ 'mati' if a.kode_http >= 400 else 'netral' }}">{{ a.kode_http }}</span>{% else %}—{% endif %}</td>
-        <td class="teks-bungkus">{{ a.keterangan or '—' }}</td>
-      </tr>
-    {% else %}
-      <tr class="kosong"><td colspan="9">Belum ada catatan yang cocok dengan filter.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
+    </div>
+  </form>
+  <div class="wz-inner-table atas-jarak">
+    <table>
+      <thead>
+        <tr>
+          <th>Waktu (WITA)</th>
+          <th>Aktivitas</th>
+          <th>Sumber</th>
+          <th>Pelaku</th>
+          <th>Status</th>
+          <th>Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for a in rows %}
+        <tr>
+          <td class="nowrap">{{ a.waktu_utc|wita }}</td>
+          <td>
+            <div><span class="lencana {{ a.kls }}">{{ a.label }}</span></div>
+            <div class="mono kecil redup">{{ a.jenis }}</div>
+          </td>
+          <td><span class="wz-tag">{{ a.sumber }}</span></td>
+          <td>
+            <div class="tebal">{{ a.aktor or 'Sistem' }}</div>
+            {% if a.ip %}<div class="mono kecil redup">{{ a.ip }}</div>{% endif %}
+          </td>
+          <td>
+            {% if a.kode_http is not none %}
+              <span class="lencana {{ 'mati' if a.kode_http >= 400 else 'ok' }}">{{ 'Gagal' if a.kode_http >= 400 else 'Berhasil' }}</span>
+            {% else %}
+              <span class="redup">—</span>
+            {% endif %}
+          </td>
+          <td class="teks-bungkus">
+            {% if a.keterangan %}<div>{{ a.keterangan }}</div>{% endif %}
+            {% if a.nama_berkas or a.instalasi %}
+            <div class="mono kecil redup">
+              {% if a.instalasi %}{{ a.instalasi }}{% endif %}{% if a.instalasi and a.nama_berkas %} · {% endif %}{% if a.nama_berkas %}{{ a.nama_berkas }}{% endif %}{% if a.ukuran is not none %} ({{ a.ukuran|ukuran }}){% endif %}
+            </div>
+            {% elif not a.keterangan %}
+            <span class="redup">—</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr class="kosong"><td colspan="6">Belum ada catatan audit yang cocok dengan filter.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% include "_halaman.html" with context %}
 </section>
 {% endblock %}

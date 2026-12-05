@@ -336,3 +336,67 @@ def test_adaptasi_model_anomali_dan_normal_serta_guard(tmp_path):
     v_del = katalog_model.hapus_adaptasi(kat, v_atk["adaptasi"][0]["id"], oleh="satria")
     assert v_del is not None and len(v_del["adaptasi"]) == 1
     log.tutup()
+
+
+def test_telegram_menu_ringkas_dan_pemilih_ai_inline(tmp_path, monkeypatch):
+    import bot
+    from nids.laporan import PERINTAH_MENU, aksi_ai_callback_telegram, panel_ai_telegram
+
+    # Menu Telegram ringkas (<= 8 perintah inti, deskripsi rapi tanpa contoh panjang)
+    assert len(PERINTAH_MENU) == 8
+    nama_cmd = [c for c, _ in PERINTAH_MENU]
+    assert "ai" in nama_cmd and "tanya" in nama_cmd and "status" in nama_cmd
+    assert all(len(d) <= 40 for _, d in PERINTAH_MENU)
+
+    p_ai = str(tmp_path / "ai_inline.json")
+    models_openai = ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "gpt-4.1-mini", "o4-mini", "o3-mini",
+                     "gpt-5", "gpt-5-mini", "gpt-4-turbo", "chatgpt-4o-latest"]
+
+    def fake_tr(url, payload, headers, method="GET"):
+        if "openai" in url:
+            return {"data": [{"id": m} for m in models_openai]}
+        return {"models": [{"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+                           {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"]}]}
+
+    asisten_ai.tambah_profil(p_ai, "OpenAI Utama", "openai", model="gpt-4.1",
+                             api_key="sk-inline-11112222", oleh="satria", jadikan_aktif=True, transport=fake_tr)
+    asisten_ai.tambah_profil(p_ai, "Gemini Kantor", "gemini", model="gemini-2.5-flash",
+                             api_key="AIzaInline1234", oleh="satria", transport=fake_tr)
+
+    # 1) Panel /ai menampilkan status + tombol koneksi + Ganti Model (semua callback_data <= 64 byte)
+    t_menu, mk_menu = panel_ai_telegram(p_ai, tampilan="menu")
+    assert "OpenAI Utama" in t_menu and "gpt-4.1" in t_menu
+    semua_cb = [b["callback_data"] for row in mk_menu["inline_keyboard"] for b in row]
+    assert "ai:list:0" in semua_cb and "ai:p:1" in semua_cb and all(len(c) <= 64 for c in semua_cb)
+
+    # 2) Klik Ganti Model -> halaman 1 (8 tombol) & halaman 2 (sisa model)
+    t_l0, mk_l0, _, _ = aksi_ai_callback_telegram("ai:list:0", path_ai=p_ai)
+    assert "Hal 1/2" in t_l0
+    cb_l0 = [b["callback_data"] for row in mk_l0["inline_keyboard"] for b in row]
+    assert "ai:list:1" in cb_l0 and "ai:menu" in cb_l0
+
+    # 3) Klik tombol model gpt-4o -> langsung mengubah model aktif tanpa ketik manual
+    daftar_m = asisten_ai.daftar_aman(p_ai)["profil"][0]["models"]
+    idx_4o = daftar_m.index("gpt-4o")
+    t_ok, mk_ok, toast, audit_ket = aksi_ai_callback_telegram("ai:m:%d:0" % idx_4o, path_ai=p_ai)
+    assert "gpt-4o" in t_ok and "gpt-4o" in toast and "gpt-4o" in audit_ket
+    assert asisten_ai.baca(p_ai)["profil"][0]["model"] == "gpt-4o"
+
+    # 4) Klik tombol koneksi Gemini Kantor -> aktif berpindah + uji tangani_callback in-place editMessageText
+    panggilan = []
+    monkeypatch.setattr(bot, "panggil_api", lambda *a, **kw: panggilan.append(a))
+    bot.tangani_callback({"id": "cb-x", "data": "ai:p:1", "from": {"username": "asing"},
+                          "message": {"chat": {"id": 99999}, "message_id": 10}},
+                         "tok", "12345", str(tmp_path / "x.db"), str(tmp_path / "b.json"), path_ai=p_ai)
+    assert panggilan == []                                             # chat asing diabaikan!
+
+    audit_path = str(tmp_path / "audit_ekst.jsonl")
+    bot.tangani_callback({"id": "cb-1", "data": "ai:p:1", "from": {"username": "satria"},
+                          "message": {"chat": {"id": 12345}, "message_id": 88}},
+                         "tok", "12345", str(tmp_path / "x.db"), str(tmp_path / "b.json"),
+                         path_audit=audit_path, path_ai=p_ai)
+    aktif_skrg = asisten_ai.baca(p_ai)["aktif"]
+    assert next(p for p in asisten_ai.baca(p_ai)["profil"] if p["id"] == aktif_skrg)["nama"] == "Gemini Kantor"
+    assert any(c[1] == "answerCallbackQuery" for c in panggilan)
+    assert any(c[1] == "editMessageText" for c in panggilan)
+    assert "TELEGRAM_AI" in open(audit_path, encoding="utf-8").read()

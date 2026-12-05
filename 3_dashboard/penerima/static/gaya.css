@@ -512,9 +512,18 @@ ul.poin li { margin: 4px 0; }
 .submodel-metrik dt { font-size: 11px; color: var(--redup); margin-bottom: 2px; }
 .submodel-metrik dd { margin: 0; font: 600 13px/1.3 var(--sans); color: var(--teks); font-variant-numeric: tabular-nums; }
 
-.model-form { display: flex; flex-direction: column; gap: 10px; flex: 1; }
-.model-form .aksi-form { margin-top: auto; padding-top: 4px; }
+.model-form { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.model-form > label:not(.cek-baris):not(.mode-kartu) { margin: 0; display: flex; flex-direction: column; gap: 5px; }
+.model-form > label:not(.cek-baris):not(.mode-kartu) > input,
+.model-form > label:not(.cek-baris):not(.mode-kartu) > select { width: 100%; }
+.lbl-judul { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--teks-2); }
+.lbl-judul .redup { font-weight: 400; font-size: 11.5px; }
+.model-form .aksi-form { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--garis-dalam); }
+.aksi-form.antara { justify-content: space-between; gap: 10px 14px; }
+.aksi-form.akhir { justify-content: flex-end; }
 .model-form button.utama.sedang { margin-top: 0; }
+button.utama.bahaya { background: var(--bahaya); border-color: var(--bahaya); color: #fff; }
+button.utama.bahaya:hover { filter: brightness(1.08); }
 .mode-opsi { display: flex; flex-direction: column; gap: 8px; }
 .mode-kartu { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 12px; border: 1px solid var(--garis);
   border-radius: 4px; background: var(--panel-2); cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
@@ -526,8 +535,39 @@ ul.poin li { margin: 4px 0; }
 .mode-ket { font-size: 12px; font-weight: 400; color: var(--teks-2); line-height: 1.4; }
 
 .model-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
-.model-form-grid label { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.model-form-grid label { margin: 0; display: flex; flex-direction: column; gap: 5px; }
 .model-form-grid input, .model-form-grid select { width: 100%; }
+
+.blokir-baris { display: grid; grid-template-columns: minmax(190px, 1.3fr) minmax(130px, .75fr) minmax(220px, 1.8fr) auto;
+  gap: 10px 12px; align-items: end; }
+.blokir-baris label { margin: 0; display: flex; flex-direction: column; gap: 5px; }
+.blokir-baris input, .blokir-baris select { width: 100%; }
+.blokir-baris button.utama.sedang { margin-top: 0; height: 34px; padding: 0 18px; white-space: nowrap; }
+
+.audit-saring { display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(150px, .8fr) minmax(220px, 1.6fr) auto;
+  gap: 10px 12px; align-items: end; }
+.audit-saring label { margin: 0; display: flex; flex-direction: column; gap: 5px; }
+.audit-saring input, .audit-saring select { width: 100%; }
+.audit-saring button.utama.sedang { margin-top: 0; height: 34px; padding: 0 16px; white-space: nowrap; }
+.audit-saring a.tombol { height: 34px; display: inline-flex; align-items: center; }
+
+input[type=file].unggah-berkas { width: 100%; padding: 7px 10px; border: 1px dashed var(--garis-kuat); background: var(--panel-2);
+  border-radius: 4px; font-size: 12.5px; color: var(--teks-2); cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+input[type=file].unggah-berkas:hover { border-color: var(--aksen); background: var(--aksen-lembut); }
+input[type=file].unggah-berkas::file-selector-button { margin-right: 10px; padding: 5px 12px; border: 1px solid var(--garis-kuat);
+  border-radius: 3px; background: var(--papan); color: var(--teks); font: 500 12px/1.3 var(--sans); cursor: pointer;
+  transition: border-color .12s ease, color .12s ease; }
+input[type=file].unggah-berkas::file-selector-button:hover { border-color: var(--aksen); color: var(--aksen-teks); }
+
+.opsi-lanjutan { border: 1px solid var(--garis-dalam); border-radius: 4px; background: var(--panel-2); }
+.opsi-lanjutan summary { cursor: pointer; padding: 7px 11px; font-size: 12px; font-weight: 500; color: var(--teks-2);
+  user-select: none; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.opsi-lanjutan summary::-webkit-details-marker { display: none; }
+.opsi-lanjutan summary::after { content: "▸"; color: var(--redup); font-size: 11px; transition: transform .15s ease; }
+.opsi-lanjutan[open] summary::after { transform: rotate(90deg); }
+.opsi-lanjutan summary:hover { color: var(--teks); }
+.opsi-lanjutan-isi { padding: 0 11px 10px; }
+.opsi-lanjutan-isi input { width: 100%; background: var(--papan); }
 
 tr.baris-aktif td { background: var(--aksen-lembut); }
 .nama-popover { display: inline-block; position: relative; }
@@ -536,7 +576,7 @@ tr.baris-aktif td { background: var(--aksen-lembut); }
 .nama-popover summary::-webkit-details-marker { display: none; }
 .nama-popover summary:hover { border-color: var(--aksen); }
 .nama-popover-form { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
-.nama-popover-form input { width: 165px; padding: 4px 8px; font-size: 12px; }
+.nama-popover-form input, .nama-popover-form select { width: 175px; padding: 4px 8px; font-size: 12px; }
 
 .cek-baris { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-weight: 400; color: var(--teks); cursor: pointer; }
 .cek-baris input[type=checkbox] { width: auto; margin: 0; }
@@ -588,6 +628,7 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
 }
 @media (max-width: 960px) {
   .wz-grid-3, .wz-grid-2, .panel-grid-2, .model-grid, .submodel-grid, .bagian.dua { grid-template-columns: 1fr; }
+  .blokir-baris, .audit-saring { grid-template-columns: 1fr 1fr; }
   .bagian.dua > section:first-child { border-right: none; border-bottom: 1px solid var(--garis); }
   .wz-vuln-split { grid-template-columns: 1fr; }
   .wz-stat-stack { display: grid; grid-template-columns: repeat(2, 1fr); }
@@ -606,6 +647,6 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
   .status-modul { display: none; }
 }
 @media (max-width: 560px) {
-  .meta-grid, .model-form-grid, .submodel-metrik { grid-template-columns: 1fr; }
+  .meta-grid, .model-form-grid, .blokir-baris, .audit-saring, .submodel-metrik { grid-template-columns: 1fr; }
   .wz-stat-stack { grid-template-columns: 1fr; }
 }

@@ -455,6 +455,23 @@ def aktifkan_profil(path, pid, model_default=None):
         return {k: v for k, v in p.items() if k != "api_key"}
 
 
+def ubah_model_profil(path, pid, model_baru):
+    """Ubah model default pada satu koneksi AI tanpa mengubah koneksi aktif."""
+    model_baru = (model_baru or "").strip()
+    if not model_baru or not _NAMA_MODEL_RE.match(model_baru):
+        raise ValueError("Nama model AI tidak valid.")
+    with _kunci(path):
+        data = _baca_tanpa_kunci(path)
+        p = cari_profil(data, pid)
+        if p is None:
+            raise ValueError("Profil AI tidak ditemukan.")
+        p["model"] = model_baru
+        if model_baru not in p["models"]:
+            p["models"].insert(0, model_baru)
+        _simpan_tanpa_kunci(path, data)
+        return {k: v for k, v in p.items() if k != "api_key"}
+
+
 def hapus_profil(path, pid):
     with _kunci(path):
         data = _baca_tanpa_kunci(path)

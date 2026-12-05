@@ -5,16 +5,19 @@
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 
-<section class="panel-kartu ai-chat-card">
-  <div class="panel-kepala">
-    <h2>Obrolan Asisten AI <span class="lencana netral">{{ riwayat_chat|length }} pesan</span></h2>
-    {% if boleh_pakai_ai and riwayat_chat %}
-    <form method="post" class="aksi-baris">
-      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="aksi" value="chat_baru">
-      <button type="submit">Chat baru</button>
-    </form>
-    {% endif %}
+<section class="wz-card ai-chat-card">
+  <div class="wz-card-head">
+    <h2>Obrolan Asisten AI</h2>
+    <div class="aksi-baris">
+      <span class="wz-tag">{{ riwayat_chat|length }} pesan</span>
+      {% if boleh_pakai_ai and riwayat_chat %}
+      <form method="post">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="aksi" value="chat_baru">
+        <button type="submit">Chat baru</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
 
   {% if boleh_pakai_ai and ai_list.profil %}
@@ -37,7 +40,7 @@
       <div class="ai-teks">{{ m.konten }}</div>
     </div>
     {% else %}
-    <p class="redup">Belum ada percakapan aktif. Tambahkan API AI di bawah, lalu pilih penyedia dan modelnya langsung dari menu obrolan.</p>
+    <p class="redup">Belum ada percakapan aktif. Pilih koneksi dan model AI di bawah, lalu mulai obrolan.</p>
     {% endfor %}
   </div>
 
@@ -61,7 +64,7 @@
         </select>
       </label>
       <label data-ai-kustom-bungkus hidden>ID model lain
-        <input name="model_kustom" value="" maxlength="120" class="mono" placeholder="mis. gpt-4.1-mini / gemini-2.5-pro">
+        <input name="model_kustom" value="" maxlength="120" class="mono" placeholder="gpt-4.1-mini / gemini-2.5-pro">
       </label>
     </div>
     <div class="ai-composer-baris">
@@ -76,21 +79,34 @@
   {% endif %}
 </section>
 
-<div class="panel-grid-2">
-  <section class="panel-kartu">
-    <div class="panel-kepala">
-      <h2>Koneksi API AI <span class="lencana netral">{{ ai_list.profil|length }} profil</span></h2>
-    </div>
-    <div class="gulir"><table>
-      <thead><tr><th>Nama</th><th>Provider</th><th>Model</th><th>Kunci</th><th>Status</th>{% if boleh_ai and siap %}<th>Aksi</th>{% endif %}</tr></thead>
+<section class="wz-card">
+  <div class="wz-card-head">
+    <h2>Koneksi API AI</h2>
+    <span class="wz-tag">{{ ai_list.profil|length }} profil</span>
+  </div>
+  <div class="wz-inner-table">
+    <table>
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Provider</th>
+          <th>Model default</th>
+          <th>Kunci</th>
+          <th>Status</th>
+          {% if boleh_ai and siap %}<th>Aksi</th>{% endif %}
+        </tr>
+      </thead>
       <tbody>
       {% for p in ai_list.profil %}
         <tr {% if p.aktif %}class="baris-aktif"{% endif %}>
           <td><strong>{{ p.nama }}</strong></td>
           <td>{{ p.provider_label }}</td>
-          <td class="mono">{{ p.model }} <span class="lencana netral">{{ (p.models or [p.model])|length }}</span></td>
-          <td class="mono">{{ p.kunci_samar }}</td>
-          <td>{% if p.aktif %}<span class="lencana ok">Default</span>{% else %}<span class="lencana netral">Siap</span>{% endif %}{% if p.dari_env %} <span class="lencana netral">env</span>{% endif %}</td>
+          <td class="mono">{{ p.model }} <span class="wz-tag">{{ (p.models or [p.model])|length }} model</span></td>
+          <td class="mono redup">{{ p.kunci_samar }}</td>
+          <td>
+            {% if p.aktif %}<span class="lencana ok">Default</span>{% else %}<span class="lencana netral">Siap</span>{% endif %}
+            {% if p.dari_env %}<span class="lencana netral">env</span>{% endif %}
+          </td>
           {% if boleh_ai and siap %}
           <td>
             {% if not p.dari_env %}
@@ -101,13 +117,27 @@
                 <button type="submit">Jadikan default</button>
               </form>
               {% endif %}
+              <details class="nama-popover">
+                <summary>Ganti model</summary>
+                <form method="post" class="nama-popover-form">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="aksi" value="ubah_model">
+                  <input type="hidden" name="id" value="{{ p.id }}">
+                  <select name="model" class="mono">
+                    {% for m in (p.models or [p.model]) %}
+                    <option value="{{ m }}" {% if m == p.model %}selected{% endif %}>{{ m }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit">Simpan</button>
+                </form>
+              </details>
               <form method="post">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="segarkan"><input type="hidden" name="id" value="{{ p.id }}">
-                <button type="submit">Muat ulang model</button>
+                <button type="submit">Muat ulang</button>
               </form>
               <form method="post">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="uji"><input type="hidden" name="id" value="{{ p.id }}">
-                <button type="submit">Uji koneksi</button>
+                <button type="submit">Uji</button>
               </form>
               <form method="post">
                 <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="hapus"><input type="hidden" name="id" value="{{ p.id }}">
@@ -121,47 +151,58 @@
           {% endif %}
         </tr>
       {% else %}
-        <tr class="kosong"><td colspan="6">Belum ada koneksi AI. Tambahkan API key penyedia AI di sebelah kanan.</td></tr>
+        <tr class="kosong"><td colspan="6">Belum ada koneksi AI. Tambahkan API Key penyedia AI di bawah.</td></tr>
       {% endfor %}
       </tbody>
-    </table></div>
-  </section>
+    </table>
+  </div>
+</section>
 
-  {% if boleh_ai and siap %}
-  <section class="panel-kartu">
-    <div class="panel-kepala">
-      <h2>Tambah koneksi AI</h2>
-      <span class="lencana netral">OpenAI · Gemini · Claude · OpenAI-Compatible</span>
-    </div>
-    <form method="post" class="formulir">
-      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <input type="hidden" name="aksi" value="tambah">
-      <label>Nama koneksi
-        <input name="nama" value="{{ isi.nama }}" required maxlength="60" class="penuh" placeholder="mis. OpenAI Utama atau Gemini Kantor">
+{% if boleh_ai and siap %}
+<section class="wz-card">
+  <div class="wz-card-head">
+    <h2>Tambah koneksi AI</h2>
+    <span class="wz-tag">OpenAI · Gemini · Claude · OpenAI-Compatible</span>
+  </div>
+  <form method="post" class="model-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="aksi" value="tambah">
+    <div class="model-form-grid">
+      <label>
+        <span class="lbl-judul">Nama koneksi</span>
+        <input name="nama" value="{{ isi.nama }}" required maxlength="60" placeholder="OpenAI Utama atau Gemini Kantor">
       </label>
-      <label>Penyedia AI (Provider)
-        <select name="provider" class="penuh">
+      <label>
+        <span class="lbl-judul">Penyedia AI (Provider)</span>
+        <select name="provider">
           {% for item in provider_opsi %}
           <option value="{{ item[0] }}" {% if isi.provider == item[0] %}selected{% endif %}>{{ item[1] }}</option>
           {% endfor %}
         </select>
       </label>
-      <label>API Key
-        <input type="password" name="api_key" required autocomplete="off" class="penuh" placeholder="sk-... / AIza... / sk-ant-...">
+      <label>
+        <span class="lbl-judul">API Key</span>
+        <input type="password" name="api_key" required autocomplete="off" placeholder="sk-... / AIza... / sk-ant-...">
       </label>
-      <label>Model default <span class="redup">(opsional — otomatis ambil daftar model dari API)</span>
-        <input name="model" value="{{ isi.model }}" maxlength="120" class="penuh mono" placeholder="Kosongkan untuk deteksi model otomatis">
+      <label>
+        <span class="lbl-judul">Model default <span class="redup">(opsional)</span></span>
+        <input name="model" value="{{ isi.model }}" maxlength="120" class="mono" placeholder="Otomatis dari API jika dikosongkan">
       </label>
-      <label>Base URL <span class="redup">(opsional, khusus OpenAI-Compatible / proxy)</span>
-        <input name="base_url" value="{{ isi.base_url }}" maxlength="240" class="penuh mono" placeholder="mis. https://api.groq.com/openai/v1">
-      </label>
-      <label class="cek-baris atas-jarak">
+    </div>
+    <details class="opsi-lanjutan">
+      <summary>Base URL khusus / OpenAI-Compatible (opsional)</summary>
+      <div class="opsi-lanjutan-isi">
+        <input name="base_url" value="{{ isi.base_url }}" maxlength="240" class="mono" placeholder="https://api.groq.com/openai/v1">
+      </div>
+    </details>
+    <div class="aksi-form antara">
+      <label class="cek-baris">
         <input type="checkbox" name="aktifkan" value="1" {% if not ai_list.profil %}checked{% endif %}>
         <span>Jadikan koneksi default</span>
       </label>
-      <button type="submit" class="utama">Simpan &amp; muat model</button>
-    </form>
-  </section>
-  {% endif %}
-</div>
+      <button type="submit" class="utama sedang">Simpan &amp; muat model</button>
+    </div>
+  </form>
+</section>
+{% endif %}
 {% endblock %}

@@ -62,7 +62,7 @@
           </label>
           {% endfor %}
         </div>
-        <div class="aksi-form">
+        <div class="aksi-form akhir">
           <button type="submit" class="utama sedang">Simpan mode</button>
         </div>
       </form>
@@ -81,26 +81,32 @@
       {% endif %}
       <form method="post" action="{{ url_for('deteksi.unggah_model') }}" enctype="multipart/form-data" class="model-form">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <label>Berkas model (.joblib)
-          <input name="berkas" type="file" accept=".joblib" required>
+        <label>
+          <span class="lbl-judul">Berkas model <span class="redup">(.joblib)</span></span>
+          <input name="berkas" type="file" accept=".joblib" class="unggah-berkas" required>
         </label>
         <div class="model-form-grid">
-          <label>Nama profil <span class="redup">(opsional)</span>
-            <input name="nama" maxlength="80" placeholder="mis. Model Eksperimen v2">
+          <label>
+            <span class="lbl-judul">Nama profil <span class="redup">(opsional)</span></span>
+            <input name="nama" maxlength="80" placeholder="Model Eksperimen v2">
           </label>
-          <label>Catatan <span class="redup">(opsional)</span>
-            <input name="alasan" maxlength="200" placeholder="mis. latih rekaman 14 hari">
+          <label>
+            <span class="lbl-judul">Catatan <span class="redup">(opsional)</span></span>
+            <input name="alasan" maxlength="200" placeholder="Latih rekaman 14 hari">
           </label>
         </div>
-        <label>SHA-256 <span class="redup">(opsional)</span>
-          <input name="sha256" maxlength="64" class="mono" placeholder="64 karakter hex">
-        </label>
-        <label class="cek-baris">
-          <input type="checkbox" name="aktifkan" value="1">
-          <span>Langsung aktifkan setelah validasi</span>
-        </label>
-        <div class="aksi-form">
-          <button type="submit" class="utama sedang">Unggah &amp; validasi model</button>
+        <details class="opsi-lanjutan">
+          <summary>Verifikasi integritas SHA-256 (opsional)</summary>
+          <div class="opsi-lanjutan-isi">
+            <input name="sha256" maxlength="64" class="mono" placeholder="64 karakter hex SHA-256">
+          </div>
+        </details>
+        <div class="aksi-form antara">
+          <label class="cek-baris">
+            <input type="checkbox" name="aktifkan" value="1">
+            <span>Langsung aktifkan</span>
+          </label>
+          <button type="submit" class="utama sedang">Unggah &amp; validasi</button>
         </div>
       </form>
     </section>
@@ -200,18 +206,18 @@
 </section>
 
 {% if aturan_aktif %}
-<section class="model-seksi">
-  <div class="seksi-kepala">
-    <h2>Aturan adaptasi aktif <span class="lencana model">{{ aturan_aktif|length }} aturan</span></h2>
+<section class="wz-card">
+  <div class="wz-card-head">
+    <h2>Aturan adaptasi aktif</h2>
+    <span class="wz-tag">{{ aturan_aktif|length }} aturan</span>
   </div>
-  <div class="gulir-kotak">
+  <div class="wz-inner-table">
     <table>
       <thead>
         <tr>
           <th>Keputusan</th>
-          <th>IP asal contoh</th>
-          <th>Fokus fitur</th>
-          <th>Mode</th>
+          <th>IP contoh</th>
+          <th>Model</th>
           <th>Port tujuan</th>
           <th>Keterangan</th>
           <th>Ditambahkan (WITA)</th>
@@ -220,14 +226,14 @@
       </thead>
       <tbody>
         {% for at in aturan_aktif %}
+        {% set ts = at.dibuat_utc or at.waktu_utc %}
         <tr>
           <td><span class="lencana {{ 'mati' if at.label == 'anomali' else 'ok' }}">{{ 'Anomali' if at.label == 'anomali' else 'Normal' }}</span></td>
           <td class="mono">{{ at.src_ip or '—' }}</td>
-          <td class="mono">{{ at.fokus or '—' }}</td>
-          <td class="mono">{{ at.mode_cocok or 'vektor' }}</td>
+          <td><span class="lencana model">{{ at.fokus|nama_model if at.fokus else '—' }}</span></td>
           <td class="mono">{{ at.dst_ports|join(', ') if at.dst_ports else 'semua' }}</td>
           <td class="teks-bungkus">{{ at.keterangan or '—' }}</td>
-          <td class="nowrap">{{ at.waktu_utc|wita if at.waktu_utc else '—' }}{% if at.oleh %} · {{ at.oleh }}{% endif %}</td>
+          <td class="nowrap">{{ ts|wita if ts else '—' }}{% if at.oleh %}<span class="redup"> · {{ at.oleh }}</span>{% endif %}</td>
           {% if siap and boleh_model %}
           <td>
             <form method="post" class="aksi-baris">
@@ -249,10 +255,11 @@
 {# ================================================================ 4. EVALUASI RANCANGAN #}
 {% if info.evaluasi and info.evaluasi.bagian %}
   {% for b in info.evaluasi.bagian %}
+  {% set judul_ev = b.judul|replace('Rancangan A+C', 'Dual-IF (IF-Flow + IF-Agg)')|replace('Rancangan Dual-IF', 'Dual-IF')|replace(' pada CIC-IDS2017 (data uji)', '')|replace(' pada CIC-IDS2017', '')|trim %}
   <section class="wz-card">
     <div class="wz-card-head">
-      <h2>Evaluasi rancangan · {{ b.judul|replace('Rancangan A+C', 'Rancangan Dual-IF (IF-Flow + IF-Agg)') }}</h2>
-      <span class="wz-tag">CIC-IDS2017</span>
+      <h2>Evaluasi rancangan{% if judul_ev and judul_ev != 'Rancangan' %} · {{ judul_ev }}{% endif %}</h2>
+      <span class="wz-tag">CIC-IDS2017 · Data uji</span>
     </div>
 
     {% set ns = namespace(utama=[], deteksi=[]) %}

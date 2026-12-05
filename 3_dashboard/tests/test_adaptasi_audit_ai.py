@@ -241,6 +241,19 @@ def test_ai_dinamis_chat_multiturn_dan_pilih_model(tmp_path):
     })
     assert r_ring.status_code == 200 and "Balasan dari gpt-4.1 OK." in r_ring.get_data(as_text=True)
 
+    # Ubah model default langsung dari tabel Koneksi API AI
+    from nids import asisten_ai
+    pid_dyn = asisten_ai.daftar_aman(app.config["AI_CONFIG_PATH"])["profil"][0]["id"]
+    r_um = adm.post("/deteksi/ai", data={
+        "csrf": _csrf(adm, "/deteksi/ai"),
+        "aksi": "ubah_model",
+        "id": pid_dyn,
+        "model": "o4-mini",
+    })
+    assert r_um.status_code == 302
+    assert asisten_ai.baca(app.config["AI_CONFIG_PATH"])["profil"][0]["model"] == "o4-mini"
+    assert "AI_MODEL" in adm.get("/audit").get_data(as_text=True)
+
     # Reset percakapan (Chat baru)
     r_rst = adm.post("/deteksi/ai", data={"csrf": _csrf(adm, "/deteksi/ai"), "aksi": "chat_baru"})
     assert r_rst.status_code == 302

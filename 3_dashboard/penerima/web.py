@@ -250,15 +250,94 @@ def unduh_hari(instalasi, tanggal):
 
 
 KATEGORI_AUDIT = [
-    ("semua", "Semua kejadian", ()),
-    ("deteksi", "Deteksi & adaptasi", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
+    ("aksi", "Aksi keamanan & admin", None),
+    ("semua", "Semua catatan (termasuk upload)", ()),
     ("blokir", "Blokir & firewall", ("BLOKIR_", "TELEGRAM_BLOKIR", "TELEGRAM_BUKA")),
-    ("ai", "Asisten AI", ("AI_", "TELEGRAM_AI")),
+    ("deteksi", "Periksa ulang & adaptasi", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
     ("model", "Manajemen model", ("MODEL_",)),
-    ("rekaman", "Rekaman & API", ("UPLOAD_", "UNDUH", "REKAM_")),
-    ("pengguna", "Login & pengguna", ("LOGIN_", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "AKSES_DITOLAK")),
+    ("ai", "Asisten AI", ("AI_", "TELEGRAM_AI")),
+    ("pengguna", "Login & hak akses", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
+    ("rekaman", "Rekaman & unggah PCAP", ("UPLOAD_", "UNDUH", "REKAM_")),
 ]
 _AUDIT_KAT_MAP = {k: awalan for k, _, awalan in KATEGORI_AUDIT}
+
+LABEL_AUDIT = {
+    "BLOKIR_TAMBAH": "Blokir IP manual",
+    "BLOKIR_HAPUS": "Buka blokir IP",
+    "BLOKIR_GAGAL": "Blokir IP ditolak",
+    "TELEGRAM_BLOKIR": "Blokir IP",
+    "TELEGRAM_BLOKIR_GAGAL": "Blokir IP gagal",
+    "TELEGRAM_BUKA": "Buka blokir IP",
+    "ADAPTASI_TAMBAH": "Tambah adaptasi model",
+    "ADAPTASI_HAPUS": "Hapus adaptasi model",
+    "ADAPTASI_GAGAL": "Adaptasi model gagal",
+    "MODEL_MODE": "Ubah mode deteksi",
+    "MODEL_AKTIFKAN": "Aktifkan versi model",
+    "MODEL_NAMA": "Ubah nama model",
+    "MODEL_AMBANG": "Sesuaikan ambang model",
+    "MODEL_HAPUS": "Hapus versi model",
+    "MODEL_UNGGAH": "Unggah model baru",
+    "MODEL_IMPOR_OK": "Validasi model selesai",
+    "MODEL_IMPOR_GAGAL": "Validasi model gagal",
+    "MODEL_GAGAL": "Pengaturan model gagal",
+    "UMPAN_BALIK": "Periksa ulang traffic",
+    "UNDUH_KASUS": "Ekspor kasus pelatihan",
+    "AI_TAMBAH": "Tambah koneksi AI",
+    "AI_AKTIFKAN": "Ubah koneksi AI default",
+    "AI_MODEL": "Ubah model AI default",
+    "AI_SYNC_MODEL": "Muat ulang daftar model",
+    "AI_UJI": "Uji koneksi AI",
+    "AI_HAPUS": "Hapus koneksi AI",
+    "AI_TANYA": "Chat Asisten AI",
+    "AI_RINGKAS": "Ringkasan keamanan AI",
+    "AI_ANALISIS_IP": "Analisis IP oleh AI",
+    "AI_CHAT_RESET": "Reset obrolan AI",
+    "AI_GAGAL": "Permintaan AI gagal",
+    "TELEGRAM_AI": "Perintah Asisten AI",
+    "TELEGRAM_AI_GAGAL": "Perintah AI gagal",
+    "REKAM_MULAI": "Mulai rekaman traffic",
+    "REKAM_BERHENTI": "Hentikan rekaman traffic",
+    "UPLOAD_DITERIMA": "Arsip PCAP diterima",
+    "UPLOAD_DUPLIKAT": "Arsip PCAP duplikat",
+    "UNDUH": "Unduh arsip PCAP",
+    "UNDUH_HARIAN": "Unduh arsip harian",
+    "LOGIN_OK": "Login berhasil",
+    "LOGIN_GAGAL": "Login gagal",
+    "LOGOUT": "Keluar sesi",
+    "AKSES_DITOLAK": "Akses ditolak (RBAC)",
+    "PENGGUNA_TAMBAH": "Tambah akun pengguna",
+    "PENGGUNA_UBAH": "Ubah akun pengguna",
+    "PROFIL_UBAH": "Ubah profil akun",
+    "GANTI_SANDI": "Ganti kata sandi",
+    "AUDIT_EKSPOR": "Ekspor audit CSV",
+}
+
+
+def _meta_audit(row):
+    j = row["jenis"] or ""
+    aktor = row["aktor"] or ""
+    if "GAGAL" in j or "DITOLAK" in j:
+        kls = "mati"
+    elif j.startswith(("ADAPTASI_", "MODEL_")):
+        kls = "model"
+    elif j.startswith(("TELEGRAM_BLOKIR", "TELEGRAM_BUKA", "BLOKIR_", "REKAM_")) or j == "AI_HAPUS":
+        kls = "waspada"
+    elif j.startswith(("AI_", "TELEGRAM_AI", "PENGGUNA_")) or j in ("UMPAN_BALIK", "LOGIN_OK", "PROFIL_UBAH", "GANTI_SANDI"):
+        kls = "ok"
+    else:
+        kls = "netral"
+
+    if j.startswith("TELEGRAM_") or aktor.startswith(("telegram", "tg:")):
+        sumber = "Bot Telegram"
+    elif j.startswith("UPLOAD_"):
+        sumber = "Perekam / API"
+    elif j.startswith("MODEL_IMPOR"):
+        sumber = "Layanan Model"
+    else:
+        sumber = "Dashboard Web"
+
+    label = LABEL_AUDIT.get(j) or j.replace("_", " ").capitalize()
+    return {"label": label, "kls": kls, "sumber": sumber}
 
 
 @bp.get("/audit")
@@ -269,20 +348,43 @@ def audit():
     db = koneksi()
     tarik_audit_eksternal(current_app.config.get("AUDIT_EKSTERNAL_PATH"), db=db)
 
-    syarat, nilai = [], []
+    syarat_scope, nilai_scope = [], []
     if p["peran"] == "viewer":
         if p["instalasi_id"] is not None:
             row_inst = db.execute("SELECT nama FROM instalasi WHERE id = ?", (p["instalasi_id"],)).fetchone()
-            syarat.append("instalasi = ?")
-            nilai.append(row_inst["nama"] if row_inst else "__tidak_ada__")
+            syarat_scope.append("instalasi = ?")
+            nilai_scope.append(row_inst["nama"] if row_inst else "__tidak_ada__")
         else:
-            syarat.append("1 = 0")
+            syarat_scope.append("1 = 0")
 
-    kat = request.args.get("kategori", "semua").strip().lower()
+    where_scope = (" WHERE " + " AND ".join(syarat_scope)) if syarat_scope else ""
+    ringkas_row = db.execute(
+        "SELECT "
+        "COUNT(*) AS semua, "
+        "SUM(CASE WHEN jenis NOT IN ('UPLOAD_DITERIMA','UPLOAD_DUPLIKAT') THEN 1 ELSE 0 END) AS aksi, "
+        "SUM(CASE WHEN jenis LIKE 'BLOKIR_%' OR jenis LIKE 'TELEGRAM_BLOKIR%' OR jenis = 'TELEGRAM_BUKA' "
+        "    OR jenis LIKE 'MODEL_%' OR jenis LIKE 'ADAPTASI_%' OR jenis = 'UMPAN_BALIK' THEN 1 ELSE 0 END) AS keamanan, "
+        "SUM(CASE WHEN jenis LIKE 'AI_%' OR jenis LIKE 'TELEGRAM_AI%' THEN 1 ELSE 0 END) AS ai, "
+        "SUM(CASE WHEN jenis LIKE '%GAGAL%' OR jenis = 'AKSES_DITOLAK' OR kode_http >= 400 THEN 1 ELSE 0 END) AS peringatan "
+        "FROM audit" + where_scope,
+        nilai_scope,
+    ).fetchone()
+    ringkas_audit = {
+        "aksi": ringkas_row["aksi"] or 0,
+        "semua": ringkas_row["semua"] or 0,
+        "keamanan": ringkas_row["keamanan"] or 0,
+        "ai": ringkas_row["ai"] or 0,
+        "peringatan": ringkas_row["peringatan"] or 0,
+    }
+
+    syarat, nilai = list(syarat_scope), list(nilai_scope)
+    kat = request.args.get("kategori", "aksi").strip().lower()
     if kat not in _AUDIT_KAT_MAP:
-        kat = "semua"
+        kat = "aksi"
     awalan = _AUDIT_KAT_MAP[kat]
-    if awalan:
+    if kat == "aksi":
+        syarat.append("jenis NOT IN ('UPLOAD_DITERIMA', 'UPLOAD_DUPLIKAT')")
+    elif awalan:
         syarat.append("(" + " OR ".join("jenis LIKE ?" for _ in awalan) + ")")
         nilai.extend(a + "%" for a in awalan)
 
@@ -290,7 +392,6 @@ def audit():
     if tanggal_s:
         rentang = waktu.rentang_nama_untuk_tanggal_wita(tanggal_s)
         if rentang:
-            # rentang cap_YYYYMMDD_HHMMSS -> konversi ke ISO UTC
             t0 = "%s-%s-%sT%s:%s:%sZ" % (rentang[0][4:8], rentang[0][8:10], rentang[0][10:12],
                                          rentang[0][13:15], rentang[0][15:17], rentang[0][17:19])
             t1 = "%s-%s-%sT%s:%s:%sZ" % (rentang[1][4:8], rentang[1][8:10], rentang[1][10:12],
@@ -310,7 +411,7 @@ def audit():
     if request.args.get("format") == "csv":
         import csv
         import io
-        rows_csv = db.execute("SELECT * FROM audit" + where + " ORDER BY id DESC LIMIT 5000", nilai).fetchall()
+        rows_csv = db.execute("SELECT * FROM audit" + where + " ORDER BY waktu_utc DESC, id DESC LIMIT 5000", nilai).fetchall()
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["waktu_utc", "jenis", "instalasi", "aktor", "ip", "nama_berkas", "ukuran", "sha256", "kode_http", "keterangan"])
@@ -324,10 +425,16 @@ def audit():
                         headers={"Content-Disposition": 'attachment; filename="audit_asuna.csv"'})
 
     total = db.execute("SELECT COUNT(*) FROM audit" + where, nilai).fetchone()[0]
-    rows = db.execute("SELECT * FROM audit" + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
-                      nilai + [PER_HALAMAN, (hal - 1) * PER_HALAMAN]).fetchall()
+    raw_rows = db.execute("SELECT * FROM audit" + where + " ORDER BY waktu_utc DESC, id DESC LIMIT ? OFFSET ?",
+                          nilai + [PER_HALAMAN, (hal - 1) * PER_HALAMAN]).fetchall()
+    rows = []
+    for r in raw_rows:
+        item = dict(r)
+        item.update(_meta_audit(r))
+        rows.append(item)
     return render_template("audit.html", rows=rows, total=total, hal=hal, per=PER_HALAMAN,
-                           kategori_opsi=KATEGORI_AUDIT, kategori=kat, tanggal=tanggal_s, cari=cari)
+                           kategori_opsi=KATEGORI_AUDIT, kategori=kat, tanggal=tanggal_s, cari=cari,
+                           ringkas_audit=ringkas_audit)
 
 
 # ----------------------------------------------------------------------- akun, profil & pengaturan pengguna

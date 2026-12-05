@@ -31,8 +31,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nids import asisten_ai                                       # noqa: E402
 from nids import audit_bersama                                    # noqa: E402
 from nids import blokir as bk                                       # noqa: E402
-from nids.laporan import (PERINTAH_MENU, aksi_ai_telegram,          # noqa: E402
-                          aksi_blokir_telegram, jawab)
+from nids.laporan import (PERINTAH_MENU, aksi_ai_callback_telegram,   # noqa: E402
+                          aksi_ai_telegram, aksi_blokir_telegram, jawab,
+                          panel_ai_telegram)
 from nids.sistem import kondisi                                   # noqa: E402
 from nids.telegram import kirim_telegram, panggil_api             # noqa: E402
 
@@ -73,13 +74,38 @@ def label_pengirim(obj):
     return ("telegram (%s)" % nama) if nama else "telegram"
 
 
-def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None):
+def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, path_ai=asisten_ai.PATH_BAWAAN):
     msg = cb.get("message") or {}
     dari_chat = str((msg.get("chat") or {}).get("id", ""))
     if dari_chat != chat:
         cetak("callback dari chat lain diabaikan (chat id %s)" % dari_chat)
         return
-    hasil_urai = urai_callback(cb.get("data"))
+    data_cb = (cb.get("data") or "").strip()
+    if data_cb.startswith("ai:"):
+        oleh = label_pengirim(cb)
+        teks, markup, toast, ket_audit = aksi_ai_callback_telegram(data_cb, path_ai=path_ai)
+        if path_audit and ket_audit:
+            gagal = ket_audit.startswith("gagal")
+            audit_bersama.tulis(path_audit, "TELEGRAM_AI_GAGAL" if gagal else "TELEGRAM_AI",
+                                aktor=oleh, kode=(400 if gagal else 200), ket=ket_audit)
+        try:
+            panggil_api(token, "answerCallbackQuery", {"callback_query_id": cb["id"], "text": toast[:180]},
+                        batas_waktu=10)
+        except RuntimeError as ex:
+            cetak("answerCallbackQuery gagal:", ex)
+        if teks is not None and msg.get("message_id"):
+            payload = {"chat_id": chat, "message_id": msg["message_id"], "text": teks,
+                       "parse_mode": "HTML", "disable_web_page_preview": True}
+            if markup is not None:
+                payload["reply_markup"] = markup
+            try:
+                panggil_api(token, "editMessageText", payload, batas_waktu=10)
+            except RuntimeError as ex:
+                if "message is not modified" not in str(ex).lower():
+                    cetak("editMessageText gagal:", ex)
+        cetak("tombol %s oleh %s -> %s" % (data_cb, oleh, toast))
+        return
+    hasil_urai = urai_callback(data_cb)
     if not hasil_urai:
         try:
             panggil_api(token, "answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Tombol tidak dikenal"},
@@ -150,7 +176,7 @@ def main():
             if "callback_query" in u:
                 try:
                     tangani_callback(u["callback_query"], token, chat, a.log, a.diblokir,
-                                     path_audit=a.audit_eksternal)
+                                     path_audit=a.audit_eksternal, path_ai=a.ai_konfig)
                 except Exception as ex:
                     traceback.print_exc()
                     cetak("galat callback:", ex)
@@ -180,7 +206,17 @@ def main():
                     j = ("TELEGRAM_BLOKIR_GAGAL" if gagal else "TELEGRAM_BLOKIR") if p[0] == "blokir" else "TELEGRAM_BUKA"
                     audit_bersama.tulis(a.audit_eksternal, j, aktor=oleh_tg, kode=(400 if gagal else 200), ket=ringkas)
                 elif p[0] in ("ai", "modelai", "models", "analisis", "ringkasai", "tanya"):
-                    teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig, path_blokir=a.diblokir)
+                    if p[0] == "ai" and not p[1]:
+                        teks, markup = panel_ai_telegram(a.ai_konfig, tampilan="menu")
+                    elif p[0] == "models" and not p[1]:
+                        teks, markup = panel_ai_telegram(a.ai_konfig, tampilan="list", hal=0, segarkan=True)
+                    else:
+                        teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig, path_blokir=a.diblokir)
+                        if p[0] in ("ai", "modelai") and teks.startswith("✅"):
+                            markup = {"inline_keyboard": [[
+                                {"text": "🤖 Ganti Model", "callback_data": "ai:list:0"},
+                                {"text": "🧠 Panel AI", "callback_data": "ai:menu"},
+                            ]]}
                     gagal = teks.startswith("❌")
                     audit_bersama.tulis(a.audit_eksternal, "TELEGRAM_AI_GAGAL" if gagal else "TELEGRAM_AI",
                                         aktor=oleh_tg, kode=(400 if gagal else 200),

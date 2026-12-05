@@ -1010,6 +1010,12 @@ def ai_halaman():
                     catat_audit("AI_AKTIFKAN", aktor=p["username"], ip=ip_klien(), kode=200, ket=dipilih["nama"])
                     session["_kilas_ok"] = "Koneksi AI default diubah ke “%s”." % dipilih["nama"]
                     return redirect(url_for("deteksi.ai_halaman"))
+                elif aksi == "ubah_model":
+                    dipilih = asisten_ai.ubah_model_profil(path, f.get("id", ""), f.get("model", ""))
+                    catat_audit("AI_MODEL", aktor=p["username"], ip=ip_klien(), kode=200,
+                                ket="%s -> %s" % (dipilih["nama"], dipilih["model"]))
+                    session["_kilas_ok"] = "Model default “%s” diubah ke %s." % (dipilih["nama"], dipilih["model"])
+                    return redirect(url_for("deteksi.ai_halaman"))
                 elif aksi == "hapus":
                     dihapus = asisten_ai.hapus_profil(path, f.get("id", ""))
                     if not dihapus:
