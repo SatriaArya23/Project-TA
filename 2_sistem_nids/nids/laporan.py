@@ -710,6 +710,39 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
         db.close()
 
 
+def aksi_ai_ip_callback_telegram(ip_str, path_log, path_ai=asisten_ai.PATH_BAWAAN, path_blokir=None, transport=None):
+    """Tangani tombol inline `ai:ip:<ip>` pada notifikasi anomali.
+
+    Kembalikan (teks_html, reply_markup_blokir, audit_ket, berhasil_bool) agar pesan alert asli tidak tertimpa.
+    """
+    kw_tr = {"transport": transport} if transport is not None else {}
+    try:
+        ip = str(ipaddress.ip_address((ip_str or "").strip()))
+    except ValueError:
+        return "❌ Alamat IP pada tombol tidak valid.", None, "gagal tombol analisis IP tidak valid", False
+    try:
+        db = buka_baca(path_log)
+    except sqlite3.Error:
+        return "❌ Log deteksi belum tersedia.", None, "gagal analisis %s: log belum tersedia" % ip, False
+    try:
+        diblokir = bool(daftar_blokir.cocok_dengan(_ambil_diblokir(path_blokir), ip)) if path_blokir else False
+        res = asisten_ai.analisis_ip(path_ai, db, ip, diblokir=diblokir, **kw_tr)
+        teks = _format_balasan_ai("Analisis AI · %s" % ip, res)
+        if diblokir:
+            markup = {"inline_keyboard": [[{"text": "🔓 Buka Blokir %s" % ip, "callback_data": "unblk:%s" % ip}]]}
+        else:
+            markup = {"inline_keyboard": [[
+                {"text": "🚫 Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
+                {"text": "🔒 Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
+            ]]}
+        ket = "tombol analisis %s · %s (%s)" % (ip, res.get("profil_nama") or "-", res.get("model") or "-")
+        return teks, markup, ket, True
+    except (ValueError, RuntimeError) as ex:
+        return "❌ Analisis AI gagal: %s" % e(str(ex)), None, "gagal tombol analisis %s: %s" % (ip, ex), False
+    finally:
+        db.close()
+
+
 def jawab(path_log, perintah, argumen, kondisi=None, diblokir=None):
     """Satu perintah baca / lihat -> teks jawaban. Log dibuka baca-saja untuk setiap perintah."""
     perintah = perintah.lower()

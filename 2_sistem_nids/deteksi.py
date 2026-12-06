@@ -32,6 +32,7 @@ from nids.katalog_model import DIR_BAWAAN as KATALOG_BAWAAN, PengawasModel   # n
 from nids.log_anomali import LogAnomali, sekarang_us   # noqa: E402
 from nids.model import ModelDeteksi           # noqa: E402
 from nids.pcap import baca_pcap               # noqa: E402
+from nids.sistem import kondisi as kondisi_server  # noqa: E402
 from nids.telegram import Notifikasi          # noqa: E402
 
 
@@ -83,6 +84,7 @@ def langsung(a):
                telegram="aktif" if notif.aktif else "tidak aktif", jeda_notifikasi=a.jeda_notifikasi,
                min_aliran_notifikasi=a.min_aliran_notifikasi, server_ip=",".join(sorted(det.server_ip)),
                model_versi=det.model.versi, model_mode=det.model.mode)
+    log.catat_sumber_daya(kondisi_server())
 
     saring = a.saring or "tcp or udp"
     cmd = ["tcpdump", "-n", "-p", "-U", "-i", a.antarmuka, "-s", str(a.snaplen), "-w", "-", saring]
@@ -125,6 +127,8 @@ def langsung(a):
                        anomali=det.jumlah_anomali, antrian=antrian.qsize(), aliran_aktif=len(det.pipa.penyusun.aktif),
                        aliran_keluar=det.jumlah_keluar, anomali_tidak_dikirim=notif.tidak_dikirim,
                        model_versi=det.model.versi, model_mode=det.model.mode)
+            log.catat_sumber_daya(kondisi_server(), waktu_us=kini, antrian=antrian.qsize(),
+                                  aliran_aktif=len(det.pipa.penyusun.aktif))
         if kini - t_retensi >= 86400_000_000:
             t_retensi = kini
             log.buang_lama(a.retensi_hari, a.retensi_aliran_hari)

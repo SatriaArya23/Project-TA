@@ -32,8 +32,8 @@ from nids import asisten_ai                                       # noqa: E402
 from nids import audit_bersama                                    # noqa: E402
 from nids import blokir as bk                                       # noqa: E402
 from nids.laporan import (PERINTAH_MENU, aksi_ai_callback_telegram,   # noqa: E402
-                          aksi_ai_telegram, aksi_blokir_telegram, jawab,
-                          panel_ai_telegram)
+                          aksi_ai_ip_callback_telegram, aksi_ai_telegram,
+                          aksi_blokir_telegram, jawab, panel_ai_telegram)
 from nids.sistem import kondisi                                   # noqa: E402
 from nids.telegram import kirim_telegram, panggil_api             # noqa: E402
 
@@ -81,6 +81,24 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, pa
         cetak("callback dari chat lain diabaikan (chat id %s)" % dari_chat)
         return
     data_cb = (cb.get("data") or "").strip()
+    if data_cb.startswith("ai:ip:"):
+        ip_req = data_cb[6:].strip()
+        oleh = label_pengirim(cb)
+        try:
+            panggil_api(token, "answerCallbackQuery",
+                        {"callback_query_id": cb["id"], "text": ("🧠 Menganalisis %s dengan AI…" % ip_req)[:180]},
+                        batas_waktu=10)
+        except RuntimeError as ex:
+            cetak("answerCallbackQuery gagal:", ex)
+        teks, markup, ket_audit, ok_ai = aksi_ai_ip_callback_telegram(
+            ip_req, path_log, path_ai=path_ai, path_blokir=path_blokir
+        )
+        if path_audit and ket_audit:
+            audit_bersama.tulis(path_audit, "TELEGRAM_AI" if ok_ai else "TELEGRAM_AI_GAGAL",
+                                aktor=oleh, kode=(200 if ok_ai else 400), ket=ket_audit)
+        ok, _, ket = kirim_telegram(token, chat, teks, reply_markup=markup)
+        cetak("tombol %s oleh %s -> %s" % (data_cb, oleh, "terkirim" if ok else "GAGAL: %s" % ket))
+        return
     if data_cb.startswith("ai:"):
         oleh = label_pengirim(cb)
         teks, markup, toast, ket_audit = aksi_ai_callback_telegram(data_cb, path_ai=path_ai)

@@ -22,14 +22,14 @@ def _tick(maks):
     return [0, maks]
 
 
-def garis(titik, tinggi=200, lebar=1000):
+def garis(titik, tinggi=200, lebar=1000, maks_tetap=None, satuan=""):
     """titik = [(label_sumbu, nilai, teks_tooltip)] -> geometri grafik garis + area.
 
     Satu seri per grafik (dua ukuran berbeda skala digambar sebagai dua grafik, bukan dua sumbu)."""
     kiri, kanan, atas, bawah = 46, 14, 12, 28
     w, h = lebar - kiri - kanan, tinggi - atas - bawah
     n = len(titik)
-    maks = _bulat(max([v for _, v, _ in titik] + [0]))
+    maks = maks_tetap if maks_tetap is not None else _bulat(max([v for _, v, _ in titik] + [0]))
     langkah = w / (n - 1) if n > 1 else 0
     pts = []
     for i, (lab, v, tip) in enumerate(titik):
@@ -41,7 +41,7 @@ def garis(titik, tinggi=200, lebar=1000):
     area = (d + " L%.1f,%.1f L%.1f,%.1f Z" % (pts[-1]["x"], dasar, pts[0]["x"], dasar)) if pts else ""
     slot = langkah if n > 1 else w
     sasaran = [{"x": round(p["x"] - slot / 2, 1), "w": round(slot, 1), **p} for p in pts]
-    garis_y = [{"y": round(atas + h - h * t / maks, 1), "teks": _fmt(t)} for t in _tick(maks)]
+    garis_y = [{"y": round(atas + h - h * t / maks, 1), "teks": _fmt(t) + satuan} for t in _tick(maks)]
     label = [{"x": p["x"], "teks": p["lab"]} for p in pts if p["lab"]]
     akhir = pts[-1] if pts else None
     return {"lebar": lebar, "tinggi": tinggi, "kiri": kiri, "kanan": lebar - kanan, "atas": atas, "dasar": dasar,

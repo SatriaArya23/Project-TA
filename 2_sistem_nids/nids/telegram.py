@@ -115,11 +115,16 @@ def _samarkan(teks, token):
 
 
 def susun_tombol_blokir(ip):
-    """Tombol cepat di notifikasi anomali agar admin dapat memblokir IP langsung dari Telegram."""
-    return {"inline_keyboard": [[
-        {"text": "🚫 Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
-        {"text": "🔒 Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
-    ]]}
+    """Tombol cepat di notifikasi anomali: blokir IP manual atau minta analisis AI langsung dari Telegram."""
+    return {"inline_keyboard": [
+        [
+            {"text": "🚫 Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
+            {"text": "🔒 Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
+        ],
+        [
+            {"text": "🧠 Analisis AI", "callback_data": "ai:ip:%s" % ip},
+        ],
+    ]}
 
 
 def kirim_telegram(token, chat_id, teks, batas_waktu=15, reply_markup=None):

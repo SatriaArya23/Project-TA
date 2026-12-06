@@ -225,7 +225,12 @@
   <section class="wz-card">
     <div class="wz-card-head">
       <h2>Kondisi server</h2>
-      {% if s.aktif %}<span class="lencana ok">berjalan</span>{% elif s.berhenti == 'ya' %}<span class="lencana mati">berhenti</span>{% else %}<span class="lencana mati">tidak ada detak</span>{% endif %}
+      <div class="aksi-baris">
+        {% if sd_ringkas %}
+        <a class="tombol kecil-btn" href="{{ url_for('deteksi.unduh_sumber_daya_csv', rentang=rentang) }}">Unduh CSV</a>
+        {% endif %}
+        {% if s.aktif %}<span class="lencana ok">berjalan</span>{% elif s.berhenti == 'ya' %}<span class="lencana mati">berhenti</span>{% else %}<span class="lencana mati">tidak ada detak</span>{% endif %}
+      </div>
     </div>
     <div class="wz-inner">
       {% if server %}
@@ -245,6 +250,28 @@
         <dt>IP dinotifikasi</dt><dd>{{ notif[2]|angka }} dari {{ ip_anomali|angka }} IP{% if notif[0] - notif[1] %} · <span class="teks-bahaya">{{ notif[0] - notif[1] }} gagal</span>{% endif %}{% if lat_maks is not none %} (maks {{ '%.1f'|format(lat_maks)|replace('.', ',') }} s){% endif %}</dd>
         <dt>Periksa ulang</dt><dd><a href="{{ url_for('deteksi.umpan_balik') }}">{{ terbuka }} laporan terbuka</a></dd>
       </dl>
+      {% if sd_ringkas %}
+      <div class="tren-sd">
+        <p class="tren-sd-ringkas">
+          <strong>Tren overhead ({{ nama_rentang }})</strong> ·
+          CPU rata-rata <strong>{{ '%.1f'|format(sd_ringkas.cpu_rata)|replace('.', ',') }}%</strong> (maks {{ '%.1f'|format(sd_ringkas.cpu_maks)|replace('.', ',') }}%) ·
+          RAM rata-rata <strong>{{ '%.1f'|format(sd_ringkas.ram_rata)|replace('.', ',') }}%</strong> ({{ sd_ringkas.ram_mb_rata|round|int }} MB, maks {{ '%.1f'|format(sd_ringkas.ram_maks)|replace('.', ',') }}%) ·
+          <span class="redup">{{ sd_ringkas.n_sampel|angka }} sampel</span>
+        </p>
+        <div class="tren-sd-grid">
+          <div>
+            <h3><span class="kunci s1"></span>CPU (%)</h3>
+            {{ garis(g_cpu, "Tren penggunaan CPU VPS (%)", "s1") }}
+          </div>
+          <div>
+            <h3><span class="kunci s3"></span>RAM (%)</h3>
+            {{ garis(g_ram, "Tren penggunaan RAM VPS (%)", "s3") }}
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <p class="redup kecil atas-jarak">Rekaman tren overhead CPU &amp; RAM otomatis terkumpul tiap 1 menit saat sensor berjalan di Linux.</p>
+      {% endif %}
     </div>
   </section>
 </div>

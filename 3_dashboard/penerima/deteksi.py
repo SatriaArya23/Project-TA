@@ -14,7 +14,9 @@ Halaman:
   /deteksi/model              model aktif, evaluasi, riwayat versi
   /deteksi/umpan-balik        laporan "serangan lolos" / "alarm palsu" -> periksa ulang -> hasil
 """
+import csv
 import hashlib
+import io
 import ipaddress
 import json
 import os
@@ -379,6 +381,86 @@ def grafik_garis_jam(db, akhir_us, hari):
     return grafik.garis(t_aliran), grafik.garis(t_anomali, tinggi=150)
 
 
+def tren_sumber_daya(db, akhir_us, hari):
+    """Riwayat overhead CPU & RAM VPS selama `hari` hari -> (ringkasan, g_cpu, g_ram) atau (None, None, None)."""
+    try:
+        maks_sd = db.execute("SELECT MAX(waktu_us) FROM sumber_daya").fetchone()[0]
+    except sqlite3.OperationalError:
+        return None, None, None
+    if not maks_sd:
+        return None, None, None
+    acuan_us = max(akhir_us, int(maks_sd))
+    awal_us = acuan_us - hari * HARI
+    rows = db.execute(
+        "SELECT waktu_us, cpu_persen, beban_1m, ram_persen, ram_pakai_mb, ram_total_mb, disk_persen, "
+        "antrian, aliran_aktif FROM sumber_daya WHERE waktu_us >= ? ORDER BY waktu_us ASC",
+        (awal_us,),
+    ).fetchall()
+    if not rows:
+        return None, None, None
+
+    cpu_vals = [float(r["cpu_persen"] or 0) * 100.0 for r in rows]
+    ram_vals = [float(r["ram_persen"] or 0) * 100.0 for r in rows]
+    ram_mbs = [float(r["ram_pakai_mb"] or 0) for r in rows]
+    ringkas = {
+        "n_sampel": len(rows),
+        "cpu_rata": sum(cpu_vals) / len(cpu_vals),
+        "cpu_maks": max(cpu_vals),
+        "ram_rata": sum(ram_vals) / len(ram_vals),
+        "ram_maks": max(ram_vals),
+        "ram_mb_rata": sum(ram_mbs) / len(ram_mbs),
+        "ram_mb_maks": max(ram_mbs),
+        "ram_total_mb": float(rows[-1]["ram_total_mb"] or 0),
+    }
+
+    # Kelompokkan per jam bila sudah >= 2 jam berbeda; bila sensor baru berjalan (<2 jam), tampilkan per sampel menit
+    per_jam = {}
+    for r in rows:
+        j = (int(r["waktu_us"]) // 3_600_000_000) * 3600
+        per_jam.setdefault(j, []).append(r)
+
+    t_cpu, t_ram = [], []
+    if len(per_jam) >= 2:
+        jam = 24 * hari
+        akhir = dt_us(acuan_us).replace(minute=0, second=0, microsecond=0)
+        awal = akhir - timedelta(hours=jam - 1)
+        for i in range(jam):
+            k = awal + timedelta(hours=i)
+            bucket = per_jam.get(int(k.timestamp()))
+            w = k.astimezone(waktu.WITA)
+            if hari == 1:
+                lab = "%02d.00" % w.hour if w.hour % 6 == 0 else ""
+            else:
+                lab = "%d %s" % (w.day, waktu.BULAN[w.month - 1]) if w.hour == 0 else ""
+            kapan = "%d %s, %02d.00–%02d.59" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.hour)
+            if bucket:
+                c_avg = sum(float(x["cpu_persen"] or 0) * 100.0 for x in bucket) / len(bucket)
+                r_avg = sum(float(x["ram_persen"] or 0) * 100.0 for x in bucket) / len(bucket)
+                mb_avg = sum(float(x["ram_pakai_mb"] or 0) for x in bucket) / len(bucket)
+                t_cpu.append((lab, round(c_avg, 1), "%s|CPU %.1f%% (%d sampel)" % (kapan, c_avg, len(bucket))))
+                t_ram.append((lab, round(r_avg, 1), "%s|RAM %.1f%% (%.0f MB)" % (kapan, r_avg, mb_avg)))
+            else:
+                t_cpu.append((lab, 0.0, "%s|belum ada sampel" % kapan))
+                t_ram.append((lab, 0.0, "%s|belum ada sampel" % kapan))
+    else:
+        cuplikan = rows[-60:]
+        langkah_lab = max(1, len(cuplikan) // 4)
+        for idx, r in enumerate(cuplikan):
+            w = dt_us(int(r["waktu_us"])).astimezone(waktu.WITA)
+            lab = "%02d.%02d" % (w.hour, w.minute) if (idx % langkah_lab == 0 or idx == len(cuplikan) - 1) else ""
+            kapan = "%d %s, %02d.%02d WITA" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.minute)
+            c_v = float(r["cpu_persen"] or 0) * 100.0
+            r_v = float(r["ram_persen"] or 0) * 100.0
+            mb_v = float(r["ram_pakai_mb"] or 0)
+            t_cpu.append((lab, round(c_v, 1), "%s|CPU %.1f%%" % (kapan, c_v)))
+            t_ram.append((lab, round(r_v, 1), "%s|RAM %.1f%% (%.0f MB)" % (kapan, r_v, mb_v)))
+
+    maks_cpu = min(100, max(20, grafik._bulat(max((v for _, v, _ in t_cpu), default=0))))
+    g_cpu = grafik.garis(t_cpu, tinggi=115, lebar=520, maks_tetap=maks_cpu, satuan="%")
+    g_ram = grafik.garis(t_ram, tinggi=115, lebar=520, maks_tetap=100, satuan="%")
+    return ringkas, g_cpu, g_ram
+
+
 def kelompok_anomali(rows):
     """Anomali per dugaan jenis kejadian dan per model penanda."""
     kel = {n: {"nama": n, "kelas": k, "aliran": 0, "ip": set(), "terakhir": 0} for n, k in KELOMPOK}
@@ -428,6 +510,7 @@ def _render_ringkasan(rentang_req=None, hasil_ai=None, galat_ai=None):
         "ORDER BY n DESC LIMIT 10", (awal,)).fetchall()
     terbaru = db.execute("SELECT * FROM anomali ORDER BY waktu_selesai_us DESC LIMIT 10").fetchall()
     g_aliran, g_anomali = grafik_garis_jam(db, akhir, hari)
+    sd_ringkas, g_cpu, g_ram = tren_sumber_daya(db, akhir, hari)
     m, info = model_aktif(db)
     terbuka = koneksi().execute("SELECT COUNT(*) FROM umpan_balik WHERE status != 'selesai'").fetchone()[0]
     ok_pesan, galat_kilas = _kilas()
@@ -436,7 +519,8 @@ def _render_ringkasan(rentang_req=None, hasil_ai=None, galat_ai=None):
                            semua_rentang=RENTANG, kelompok=kelompok, seg=seg, model_penanda=model_penanda,
                            donat=donat, ip_anomali=ip_anomali, notif=notif,
                            lat_median=statistics.median(lat) if lat else None, lat_maks=max(lat) if lat else None,
-                           top=top, terbaru=terbaru, g_aliran=g_aliran, g_anomali=g_anomali, model=m, info=info,
+                           top=top, terbaru=terbaru, g_aliran=g_aliran, g_anomali=g_anomali,
+                           sd_ringkas=sd_ringkas, g_cpu=g_cpu, g_ram=g_ram, model=m, info=info,
                            terbuka=terbuka, server=sistem.kondisi(), tertinggal=sekarang_us() - akhir > 2 * HARI,
                            ok_pesan=ok_pesan, galat_pesan=galat_pesan, hasil_ai=hasil_ai, ai_list=daftar_ai())
 
@@ -445,6 +529,58 @@ def _render_ringkasan(rentang_req=None, hasil_ai=None, galat_ai=None):
 @wajib_login
 def ringkasan():
     return _render_ringkasan(request.args.get("rentang"))
+
+
+@bp.get("/sumber-daya.csv")
+@wajib_login
+def unduh_sumber_daya_csv():
+    db = db_deteksi()
+    if db is None:
+        abort(404)
+    rentang = request.args.get("rentang") or "24j"
+    hari_map = {"24j": 1, "7h": 7, "30h": 30}
+    if rentang not in hari_map:
+        rentang = "24j"
+    hari = hari_map[rentang]
+    try:
+        maks_sd = db.execute("SELECT MAX(waktu_us) FROM sumber_daya").fetchone()[0]
+        if maks_sd:
+            awal_us = int(maks_sd) - hari * HARI
+            rows = db.execute(
+                "SELECT waktu_us, cpu_persen, beban_1m, ram_persen, ram_pakai_mb, ram_total_mb, disk_persen, "
+                "antrian, aliran_aktif FROM sumber_daya WHERE waktu_us >= ? ORDER BY waktu_us ASC",
+                (awal_us,),
+            ).fetchall()
+        else:
+            rows = []
+    except sqlite3.OperationalError:
+        rows = []
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["waktu_wita", "waktu_utc", "cpu_persen", "beban_1m", "ram_persen", "ram_pakai_mb",
+                "ram_total_mb", "disk_persen", "antrian", "aliran_aktif"])
+    for r in rows:
+        d_utc = dt_us(int(r["waktu_us"]))
+        d_wita = d_utc.astimezone(waktu.WITA)
+        w.writerow([
+            d_wita.strftime("%Y-%m-%d %H:%M:%S"),
+            d_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "%.2f" % (float(r["cpu_persen"] or 0) * 100.0),
+            ("%.3f" % float(r["beban_1m"])) if r["beban_1m"] is not None else "",
+            "%.2f" % (float(r["ram_persen"] or 0) * 100.0),
+            "%.1f" % float(r["ram_pakai_mb"] or 0),
+            "%.1f" % float(r["ram_total_mb"] or 0),
+            ("%.2f" % (float(r["disk_persen"]) * 100.0)) if r["disk_persen"] is not None else "",
+            int(r["antrian"] or 0),
+            int(r["aliran_aktif"] or 0),
+        ])
+    isi = "\ufeff" + buf.getvalue()
+    return Response(
+        isi,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="overhead-vps-%s.csv"' % rentang},
+    )
 
 
 @bp.post("/ringkas-ai")

@@ -80,6 +80,17 @@ CREATE TABLE IF NOT EXISTS aliran_fitur (
     vektor_c         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_fitur_waktu ON aliran_fitur (waktu_selesai_us);
+CREATE TABLE IF NOT EXISTS sumber_daya (
+    waktu_us     INTEGER PRIMARY KEY,
+    cpu_persen   REAL NOT NULL,
+    beban_1m     REAL,
+    ram_persen   REAL NOT NULL,
+    ram_pakai_mb REAL NOT NULL,
+    ram_total_mb REAL NOT NULL,
+    disk_persen  REAL,
+    antrian      INTEGER NOT NULL DEFAULT 0,
+    aliran_aktif INTEGER NOT NULL DEFAULT 0
+);
 """
 
 KOLOM_AGG = ["agg_ip_aliran", "agg_ip_port_unik", "agg_ip_rasio_gagal", "agg_ip_aliran_ssh",
@@ -186,6 +197,29 @@ class LogAnomali:
                             "ON CONFLICT(kunci) DO UPDATE SET nilai = excluded.nilai", (k, str(v)))
         self.db.commit()
 
+    def catat_sumber_daya(self, info, waktu_us=None, antrian=0, aliran_aktif=0):
+        """Catat satu cuplikan overhead CPU/RAM/Disk VPS saat detak 60 detik (bahan grafik & evaluasi Bab IV)."""
+        if not info:
+            return False
+        beban = info.get("beban") or []
+        beban_1m = round(float(beban[0]), 3) if beban else None
+        ram_pakai_mb = round((info.get("ram_pakai") or 0) / (1024 * 1024), 1)
+        ram_total_mb = round((info.get("ram_total") or 0) / (1024 * 1024), 1)
+        self.db.execute(
+            "INSERT OR REPLACE INTO sumber_daya (waktu_us, cpu_persen, beban_1m, ram_persen, ram_pakai_mb, "
+            "ram_total_mb, disk_persen, antrian, aliran_aktif) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (int(waktu_us if waktu_us is not None else sekarang_us()),
+             round(float(info.get("cpu_persen") or 0.0), 4),
+             beban_1m,
+             round(float(info.get("ram_persen") or 0.0), 4),
+             ram_pakai_mb,
+             ram_total_mb,
+             round(float(info.get("disk_persen") or 0.0), 4) if info.get("disk_persen") is not None else None,
+             int(antrian or 0),
+             int(aliran_aktif or 0)))
+        self.db.commit()
+        return True
+
     def buang_lama(self, hari, hari_aliran=30):
         """Hapus catatan yang lebih tua dari `hari` hari (retensi); tabel aliran (besar) `hari_aliran` hari."""
         batas_aliran = sekarang_us() - int(hari_aliran * 86400 * 1_000_000)
@@ -195,6 +229,7 @@ class LogAnomali:
         self.db.execute("DELETE FROM anomali WHERE waktu_log_us < ?", (batas,))
         self.db.execute("DELETE FROM notifikasi WHERE waktu_kirim_us < ?", (batas,))
         self.db.execute("DELETE FROM ringkasan WHERE menit_utc < ?", (batas // 1_000_000,))
+        self.db.execute("DELETE FROM sumber_daya WHERE waktu_us < ?", (batas,))
         self.db.commit()
 
     def tutup(self):

@@ -450,3 +450,44 @@ def test_multi_ai_dashboard_ringkasan_dan_ip(c, app_dasar, tmp_path):
     masuk(v, "paktut", "sandi-paktut-123")
     assert v.post("/deteksi/ai", data={"csrf": csrf(v, "/deteksi/ai"), "aksi": "tambah", "nama": "X"}).status_code == 403
     assert v.post("/deteksi/ringkas-ai", data={"csrf": csrf(v, "/deteksi"), "rentang": "24j"}).status_code == 403
+
+
+def test_tren_overhead_sumber_daya_dan_csv(c, db_deteksi):
+    # Catat beberapa sampel overhead CPU/RAM lintas 3 jam ke deteksi.db
+    log = LogAnomali(db_deteksi)
+    for jam in range(3):
+        for mnt in (0, 30):
+            ts = T0 + (jam * 60 + mnt) * MENIT
+            info = {
+                "cpu_persen": 0.08 + 0.04 * jam,
+                "beban": [0.15 + 0.05 * jam, 0.12, 0.10],
+                "ram_persen": 0.35 + 0.03 * jam,
+                "ram_pakai": int((700 + 60 * jam) * 1024 * 1024),
+                "ram_total": 2048 * 1024 * 1024,
+                "disk_persen": 0.28,
+            }
+            assert log.catat_sumber_daya(info, waktu_us=ts, antrian=jam * 2, aliran_aktif=10 + jam) is True
+    assert log.catat_sumber_daya(None) is False
+    log.tutup()
+
+    # Halaman Ringkasan menampilkan ringkasan tren overhead + 2 grafik SVG + tombol Unduh CSV (tanpa inline style)
+    h = c.get("/deteksi").get_data(as_text=True)
+    assert "Tren overhead" in h and "6 sampel" in h and "/deteksi/sumber-daya.csv" in h
+    assert "Tren penggunaan CPU VPS (%)" in h and "Tren penggunaan RAM VPS (%)" in h
+    assert 'style="' not in h
+
+    # Ekspor CSV mengembalikan UTF-8 BOM, header lengkap, dan 6 baris data + 1 header
+    r_csv = c.get("/deteksi/sumber-daya.csv?rentang=24j")
+    assert r_csv.status_code == 200 and "text/csv" in r_csv.content_type
+    assert 'overhead-vps-24j.csv' in r_csv.headers.get("Content-Disposition", "")
+    teks_csv = r_csv.get_data(as_text=True)
+    assert teks_csv.startswith("\ufeffwaktu_wita,waktu_utc,cpu_persen,beban_1m,ram_persen,ram_pakai_mb")
+    baris = [x for x in teks_csv.splitlines() if x.strip()]
+    assert len(baris) == 7
+
+    # Uji retensi buang_lama ikut memangkas sumber_daya yang kadaluarsa
+    log2 = LogAnomali(db_deteksi)
+    log2.buang_lama(hari=1, hari_aliran=1)
+    sisa = log2.db.execute("SELECT COUNT(*) FROM sumber_daya").fetchone()[0]
+    log2.tutup()
+    assert sisa == 0

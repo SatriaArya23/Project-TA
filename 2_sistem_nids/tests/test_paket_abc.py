@@ -400,3 +400,70 @@ def test_telegram_menu_ringkas_dan_pemilih_ai_inline(tmp_path, monkeypatch):
     assert any(c[1] == "answerCallbackQuery" for c in panggilan)
     assert any(c[1] == "editMessageText" for c in panggilan)
     assert "TELEGRAM_AI" in open(audit_path, encoding="utf-8").read()
+
+
+def test_tombol_analisis_ai_di_notifikasi_telegram(tmp_path, monkeypatch):
+    import bot
+    from types import SimpleNamespace
+    from nids.laporan import aksi_ai_ip_callback_telegram
+    from nids.telegram import susun_tombol_blokir
+
+    # 1) Pesan alert memuat baris blokir + baris tombol Analisis AI dengan callback_data <= 64 byte (IPv4 & IPv6)
+    mk4 = susun_tombol_blokir("203.0.113.66")
+    cbs4 = [b["callback_data"] for row in mk4["inline_keyboard"] for b in row]
+    assert "blk:1j:203.0.113.66" in cbs4 and "ai:ip:203.0.113.66" in cbs4 and all(len(x) <= 64 for x in cbs4)
+    mk6 = susun_tombol_blokir("2001:0db8:85a3:0000:0000:8a2e:0370:7334")
+    cbs6 = [b["callback_data"] for row in mk6["inline_keyboard"] for b in row]
+    assert all(len(x) <= 64 for x in cbs6)
+
+    # 2) Siapkan deteksi.db + profil AI tiruan
+    db_path = str(tmp_path / "deteksi.db")
+    log = LogAnomali(db_path)
+    log.catat_model({"versi": "m-ai-cb", "jendela_detik": 300})
+    t0 = 1_761_800_000_000_000
+    f = {"Waktu Selesai": t0, "_mulai_us": t0 - 1000, "Flow Duration": 1000,
+         "Source IP": "203.0.113.66", "Source Port": 40000, "Destination IP": "192.0.2.10",
+         "Destination Port": 22, "Protocol": 6, "Total Fwd Packets": 5, "Total Backward Packets": 2,
+         "agg_ip_aliran": 25, "agg_ip_port_unik": 1, "agg_ip_rasio_gagal": 0.9, "agg_ip_aliran_ssh": 25,
+         "agg_s24_ip_unik": 1, "agg_s24_aliran": 25, "agg_s24_port_unik": 1}
+    mdl = SimpleNamespace(A=SimpleNamespace(ambang=0.7), C=SimpleNamespace(ambang=0.6))
+    log.catat([f], [(0.5, 0.85, "C")], mdl, waktu_log_us="selesai")
+    log.tutup()
+
+    p_ai = str(tmp_path / "ai_cb.json")
+    def fake_tr(url, payload, headers, method="GET"):
+        if method == "GET":
+            return {"data": [{"id": "gpt-4.1-mini"}]}
+        return {"choices": [{"message": {"content": "IP 203.0.113.66 menunjukkan indikasi SSH brute force. Disarankan blokir 1 jam."}}]}
+
+    asisten_ai.tambah_profil(p_ai, "OpenAI Alert", "openai", model="gpt-4.1-mini",
+                             api_key="sk-alert-123456", oleh="satria", jadikan_aktif=True, transport=fake_tr)
+
+    # 3) Uji aksi_ai_ip_callback_telegram langsung -> menghasilkan analisis + tombol blokir cepat
+    teks, mk, ket, ok = aksi_ai_ip_callback_telegram("203.0.113.66", db_path, path_ai=p_ai, transport=fake_tr)
+    assert ok is True and "Analisis AI · 203.0.113.66" in teks and "SSH brute force" in teks
+    assert "tombol analisis 203.0.113.66" in ket
+    cb_lanjut = [b["callback_data"] for row in mk["inline_keyboard"] for b in row]
+    assert "blk:1j:203.0.113.66" in cb_lanjut and "blk:perm:203.0.113.66" in cb_lanjut
+
+    # 4) IP tidak valid ditolak bersih
+    _, mk_bad, _, ok_bad = aksi_ai_ip_callback_telegram("bukan-ip", db_path, path_ai=p_ai, transport=fake_tr)
+    assert ok_bad is False and mk_bad is None
+
+    # 5) Uji tangani_callback di bot.py: jawab answerCallbackQuery, kirim pesan BARU (tidak menimpa alert asli), catat audit
+    api_calls, sent_msgs = [], []
+    monkeypatch.setattr(bot, "panggil_api", lambda *a, **kw: api_calls.append(a))
+    monkeypatch.setattr(bot, "kirim_telegram", lambda tok, cid, t, reply_markup=None: (sent_msgs.append((t, reply_markup)) or (True, 0, None)))
+    monkeypatch.setattr(bot, "aksi_ai_ip_callback_telegram",
+                        lambda ip_s, pl, path_ai=None, path_blokir=None: aksi_ai_ip_callback_telegram(
+                            ip_s, pl, path_ai=path_ai, path_blokir=path_blokir, transport=fake_tr))
+    audit_path = str(tmp_path / "audit_ai_ip.jsonl")
+    bot.tangani_callback({"id": "cb-ip-1", "data": "ai:ip:203.0.113.66", "from": {"username": "satria"},
+                          "message": {"chat": {"id": 12345}, "message_id": 99}},
+                         "tok", "12345", db_path, str(tmp_path / "blokir.json"),
+                         path_audit=audit_path, path_ai=p_ai)
+    assert any(c[1] == "answerCallbackQuery" for c in api_calls)
+    assert not any(c[1] == "editMessageText" for c in api_calls)      # pesan alert asli tetap utuh!
+    assert len(sent_msgs) == 1 and "SSH brute force" in sent_msgs[0][0]
+    assert sent_msgs[0][1] is not None
+    assert "TELEGRAM_AI" in open(audit_path, encoding="utf-8").read()
