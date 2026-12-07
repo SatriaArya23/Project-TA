@@ -21,14 +21,24 @@
       <label><input type="radio" name="jenis" value="palsu" {% if isi.jenis == 'palsu' %}checked{% endif %}>
         Alarm palsu <small class="redup">(lalu lintas normal)</small></label>
     </fieldset>
-    <div class="baris">
-      <label>IP sumber <input name="ip" value="{{ isi.ip }}" required placeholder="mis. 203.0.113.7" size="26"></label>
-      <label>Mulai (WITA) <input type="datetime-local" name="mulai" value="{{ isi.mulai }}" required></label>
-      <label>Sampai (WITA) <input type="datetime-local" name="akhir" value="{{ isi.akhir }}" required></label>
+    <div class="baris baris-3">
+      <label><span class="lbl-judul">IP sumber</span>
+        <input name="ip" value="{{ isi.ip }}" required placeholder="mis. 203.0.113.7">
+      </label>
+      <label><span class="lbl-judul">Mulai (WITA)</span>
+        <input type="datetime-local" name="mulai" value="{{ isi.mulai }}" required>
+      </label>
+      <label><span class="lbl-judul">Sampai (WITA)</span>
+        <input type="datetime-local" name="akhir" value="{{ isi.akhir }}" required>
+      </label>
     </div>
-    <label>Keterangan <input name="ket" value="{{ isi.ket }}" maxlength="500" class="penuh"
-      placeholder="mis. simulasi brute force SSH lambat"></label>
-    <button type="submit" class="utama sedang">Kirim &amp; periksa ulang</button>
+    <label><span class="lbl-judul">Keterangan</span>
+      <input name="ket" value="{{ isi.ket }}" maxlength="500" class="penuh"
+             placeholder="mis. simulasi brute force SSH lambat">
+    </label>
+    <div class="aksi-form akhir">
+      <button type="submit" class="utama sedang">Kirim &amp; periksa ulang</button>
+    </div>
   </form>
 </section>
 {% endif %}

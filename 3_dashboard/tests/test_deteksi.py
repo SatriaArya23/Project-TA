@@ -476,6 +476,14 @@ def test_tren_overhead_sumber_daya_dan_csv(c, db_deteksi):
     assert "Tren penggunaan CPU VPS (%)" in h and "Tren penggunaan RAM VPS (%)" in h
     assert 'style="' not in h
 
+    # Verifikasi grafik.garis melewati celah None (tidak menarik garis turun ke 0% sebelum sampel tersedia)
+    from penerima import grafik
+    g_celah = grafik.garis([("18.00", None, "kosong"), ("19.00", None, "kosong"),
+                            ("20.00", 20.0, "a"), ("21.00", 22.0, "b")],
+                           tinggi=130, lebar=460, maks_tetap=100, satuan="%")
+    assert g_celah["d"].count("M") == 1 and g_celah["d"].count("L") == 1
+    assert g_celah["akhir"]["v"] == 22.0
+
     # Ekspor CSV mengembalikan UTF-8 BOM, header lengkap, dan 6 baris data + 1 header
     r_csv = c.get("/deteksi/sumber-daya.csv?rentang=24j")
     assert r_csv.status_code == 200 and "text/csv" in r_csv.content_type

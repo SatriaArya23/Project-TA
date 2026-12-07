@@ -227,45 +227,62 @@
       <h2>Kondisi server</h2>
       <div class="aksi-baris">
         {% if sd_ringkas %}
-        <a class="tombol kecil-btn" href="{{ url_for('deteksi.unduh_sumber_daya_csv', rentang=rentang) }}">Unduh CSV</a>
+        <a class="tombol-sekunder" href="{{ url_for('deteksi.unduh_sumber_daya_csv', rentang=rentang) }}">Unduh CSV</a>
         {% endif %}
         {% if s.aktif %}<span class="lencana ok">berjalan</span>{% elif s.berhenti == 'ya' %}<span class="lencana mati">berhenti</span>{% else %}<span class="lencana mati">tidak ada detak</span>{% endif %}
       </div>
     </div>
-    <div class="wz-inner">
+    <div class="wz-inner sd-inner">
       {% if server %}
-      <div class="statistik">
-        <div><p class="angka-besar">{{ (server.cpu_persen * 100)|round|int }}<small>%</small></p>{{ meter(server.cpu_persen) }}
-          <p>CPU ({{ server.cpu_inti }} inti)</p></div>
-        <div><p class="angka-besar">{{ (server.ram_persen * 100)|round|int }}<small>%</small></p>{{ meter(server.ram_persen) }}
-          <p>RAM ({{ server.ram_pakai|ukuran }} / {{ server.ram_total|ukuran }})</p></div>
-        <div><p class="angka-besar">{{ (server.disk_persen * 100)|round|int }}<small>%</small></p>{{ meter(server.disk_persen) }}
-          <p>Disk ({{ server.disk_pakai|ukuran }} / {{ server.disk_total|ukuran }})</p></div>
+      <div class="sd-tiles">
+        <div class="sd-tile">
+          <div class="sd-tile-head"><span class="sd-tile-label">CPU</span><span class="sd-tile-sub">{{ server.cpu_inti }} inti</span></div>
+          <p class="angka-besar">{{ (server.cpu_persen * 100)|round|int }}<small>%</small></p>
+          {{ meter(server.cpu_persen) }}
+        </div>
+        <div class="sd-tile">
+          <div class="sd-tile-head"><span class="sd-tile-label">RAM</span><span class="sd-tile-sub">{{ server.ram_pakai|ukuran }} / {{ server.ram_total|ukuran }}</span></div>
+          <p class="angka-besar">{{ (server.ram_persen * 100)|round|int }}<small>%</small></p>
+          {{ meter(server.ram_persen) }}
+        </div>
+        <div class="sd-tile">
+          <div class="sd-tile-head"><span class="sd-tile-label">Disk</span><span class="sd-tile-sub">{{ server.disk_pakai|ukuran }} / {{ server.disk_total|ukuran }}</span></div>
+          <p class="angka-besar">{{ (server.disk_persen * 100)|round|int }}<small>%</small></p>
+          {{ meter(server.disk_persen) }}
+        </div>
       </div>
       {% else %}
       <p class="redup">Metrik CPU/RAM/Disk tersedia saat berjalan di Linux.</p>
       {% endif %}
-      <dl class="detail">
-        {% if s.mulai_us %}<dt>Berjalan sejak</dt><dd>{{ s.mulai_us|int|wita_us }}</dd>{% endif %}
-        <dt>IP dinotifikasi</dt><dd>{{ notif[2]|angka }} dari {{ ip_anomali|angka }} IP{% if notif[0] - notif[1] %} · <span class="teks-bahaya">{{ notif[0] - notif[1] }} gagal</span>{% endif %}{% if lat_maks is not none %} (maks {{ '%.1f'|format(lat_maks)|replace('.', ',') }} s){% endif %}</dd>
-        <dt>Periksa ulang</dt><dd><a href="{{ url_for('deteksi.umpan_balik') }}">{{ terbuka }} laporan terbuka</a></dd>
+
+      <dl class="sd-meta-bar">
+        {% if s.mulai_us %}
+        <div><dt>Berjalan sejak</dt><dd>{{ s.mulai_us|int|wita_us }}</dd></div>
+        {% endif %}
+        <div><dt>IP dinotifikasi</dt><dd>{{ notif[2]|angka }} dari {{ ip_anomali|angka }} IP{% if notif[0] - notif[1] %} · <span class="teks-bahaya">{{ notif[0] - notif[1] }} gagal</span>{% endif %}{% if lat_maks is not none %} <span class="redup">(maks {{ '%.1f'|format(lat_maks)|replace('.', ',') }} s)</span>{% endif %}</dd></div>
+        <div><dt>Periksa ulang</dt><dd><a href="{{ url_for('deteksi.umpan_balik') }}">{{ terbuka }} laporan terbuka</a></dd></div>
       </dl>
+
       {% if sd_ringkas %}
       <div class="tren-sd">
-        <p class="tren-sd-ringkas">
-          <strong>Tren overhead ({{ nama_rentang }})</strong> ·
-          CPU rata-rata <strong>{{ '%.1f'|format(sd_ringkas.cpu_rata)|replace('.', ',') }}%</strong> (maks {{ '%.1f'|format(sd_ringkas.cpu_maks)|replace('.', ',') }}%) ·
-          RAM rata-rata <strong>{{ '%.1f'|format(sd_ringkas.ram_rata)|replace('.', ',') }}%</strong> ({{ sd_ringkas.ram_mb_rata|round|int }} MB, maks {{ '%.1f'|format(sd_ringkas.ram_maks)|replace('.', ',') }}%) ·
-          <span class="redup">{{ sd_ringkas.n_sampel|angka }} sampel</span>
-        </p>
+        <div class="tren-sd-head">
+          <span class="tren-sd-judul">Tren overhead <span class="redup">({{ nama_rentang }})</span></span>
+          <span class="wz-tag">{{ sd_ringkas.n_sampel|angka }} sampel</span>
+        </div>
         <div class="tren-sd-grid">
-          <div>
-            <h3><span class="kunci s1"></span>CPU (%)</h3>
+          <div class="tren-sd-box">
+            <div class="tren-sd-box-head">
+              <span class="tren-sd-seri"><span class="kunci s1"></span>CPU</span>
+              <span class="tren-sd-stat">Rata <strong>{{ '%.1f'|format(sd_ringkas.cpu_rata)|replace('.', ',') }}%</strong> · Maks {{ '%.1f'|format(sd_ringkas.cpu_maks)|replace('.', ',') }}%</span>
+            </div>
             {{ garis(g_cpu, "Tren penggunaan CPU VPS (%)", "s1") }}
           </div>
-          <div>
-            <h3><span class="kunci s3"></span>RAM (%)</h3>
-            {{ garis(g_ram, "Tren penggunaan RAM VPS (%)", "s3") }}
+          <div class="tren-sd-box">
+            <div class="tren-sd-box-head">
+              <span class="tren-sd-seri"><span class="kunci s4"></span>RAM</span>
+              <span class="tren-sd-stat">Rata <strong>{{ '%.1f'|format(sd_ringkas.ram_rata)|replace('.', ',') }}%</strong> ({{ sd_ringkas.ram_mb_rata|round|int }} MB) · Maks {{ '%.1f'|format(sd_ringkas.ram_maks)|replace('.', ',') }}%</span>
+            </div>
+            {{ garis(g_ram, "Tren penggunaan RAM VPS (%)", "s4") }}
           </div>
         </div>
       </div>

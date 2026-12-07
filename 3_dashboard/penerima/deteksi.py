@@ -440,8 +440,8 @@ def tren_sumber_daya(db, akhir_us, hari):
                 t_cpu.append((lab, round(c_avg, 1), "%s|CPU %.1f%% (%d sampel)" % (kapan, c_avg, len(bucket))))
                 t_ram.append((lab, round(r_avg, 1), "%s|RAM %.1f%% (%.0f MB)" % (kapan, r_avg, mb_avg)))
             else:
-                t_cpu.append((lab, 0.0, "%s|belum ada sampel" % kapan))
-                t_ram.append((lab, 0.0, "%s|belum ada sampel" % kapan))
+                t_cpu.append((lab, None, "%s|belum ada sampel" % kapan))
+                t_ram.append((lab, None, "%s|belum ada sampel" % kapan))
     else:
         cuplikan = rows[-60:]
         langkah_lab = max(1, len(cuplikan) // 4)
@@ -455,9 +455,9 @@ def tren_sumber_daya(db, akhir_us, hari):
             t_cpu.append((lab, round(c_v, 1), "%s|CPU %.1f%%" % (kapan, c_v)))
             t_ram.append((lab, round(r_v, 1), "%s|RAM %.1f%% (%.0f MB)" % (kapan, r_v, mb_v)))
 
-    maks_cpu = min(100, max(20, grafik._bulat(max((v for _, v, _ in t_cpu), default=0))))
-    g_cpu = grafik.garis(t_cpu, tinggi=115, lebar=520, maks_tetap=maks_cpu, satuan="%")
-    g_ram = grafik.garis(t_ram, tinggi=115, lebar=520, maks_tetap=100, satuan="%")
+    maks_cpu = min(100, max(20, grafik._bulat(max((v for _, v, _ in t_cpu if v is not None), default=0))))
+    g_cpu = grafik.garis(t_cpu, tinggi=132, lebar=460, maks_tetap=maks_cpu, satuan="%")
+    g_ram = grafik.garis(t_ram, tinggi=132, lebar=460, maks_tetap=100, satuan="%")
     return ringkas, g_cpu, g_ram
 
 

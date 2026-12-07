@@ -23,27 +23,53 @@ def _tick(maks):
 
 
 def garis(titik, tinggi=200, lebar=1000, maks_tetap=None, satuan=""):
-    """titik = [(label_sumbu, nilai, teks_tooltip)] -> geometri grafik garis + area.
+    """titik = [(label_sumbu, nilai_atau_None, teks_tooltip)] -> geometri grafik garis + area.
 
+    Nilai None dilewati sebagai celah (tidak digambar turun ke 0) agar data kosong tidak menyesatkan.
     Satu seri per grafik (dua ukuran berbeda skala digambar sebagai dua grafik, bukan dua sumbu)."""
     kiri, kanan, atas, bawah = 46, 14, 12, 28
     w, h = lebar - kiri - kanan, tinggi - atas - bawah
     n = len(titik)
-    maks = maks_tetap if maks_tetap is not None else _bulat(max([v for _, v, _ in titik] + [0]))
+    nilai_ada = [v for _, v, _ in titik if v is not None]
+    maks = maks_tetap if maks_tetap is not None else _bulat(max(nilai_ada + [0]))
     langkah = w / (n - 1) if n > 1 else 0
+    dasar = atas + h
     pts = []
     for i, (lab, v, tip) in enumerate(titik):
         x = kiri + i * langkah if n > 1 else kiri + w / 2
-        y = atas + h - (h * v / maks if maks else 0)
-        pts.append({"x": round(x, 1), "y": round(y, 1), "v": v, "lab": lab, "tip": tip})
-    d = " ".join(("M" if i == 0 else "L") + "%.1f,%.1f" % (p["x"], p["y"]) for i, p in enumerate(pts))
-    dasar = atas + h
-    area = (d + " L%.1f,%.1f L%.1f,%.1f Z" % (pts[-1]["x"], dasar, pts[0]["x"], dasar)) if pts else ""
+        y = (atas + h - (h * v / maks if maks else 0)) if v is not None else None
+        pts.append({"x": round(x, 1), "y": round(y, 1) if y is not None else None,
+                    "v": v, "lab": lab, "tip": tip})
+
+    # Bangun segmen jalur & area hanya pada titik yang memiliki data (lewati None)
+    segmen, cur = [], []
+    for p in pts:
+        if p["y"] is not None:
+            cur.append(p)
+        elif cur:
+            segmen.append(cur)
+            cur = []
+    if cur:
+        segmen.append(cur)
+
+    d_bagian, area_bagian = [], []
+    for seg in segmen:
+        if len(seg) >= 2:
+            d_seg = " ".join(("M" if i == 0 else "L") + "%.1f,%.1f" % (p["x"], p["y"]) for i, p in enumerate(seg))
+            d_bagian.append(d_seg)
+            area_bagian.append(d_seg + " L%.1f,%.1f L%.1f,%.1f Z" % (seg[-1]["x"], dasar, seg[0]["x"], dasar))
+    d = " ".join(d_bagian)
+    area = " ".join(area_bagian)
+
     slot = langkah if n > 1 else w
-    sasaran = [{"x": round(p["x"] - slot / 2, 1), "w": round(slot, 1), **p} for p in pts]
+    sasaran = [{
+        "x": round(p["x"] - slot / 2, 1), "w": round(slot, 1),
+        "y": p["y"] if p["y"] is not None else round(dasar, 1),
+        "v": p["v"], "lab": p["lab"], "tip": p["tip"],
+    } for p in pts]
     garis_y = [{"y": round(atas + h - h * t / maks, 1), "teks": _fmt(t) + satuan} for t in _tick(maks)]
     label = [{"x": p["x"], "teks": p["lab"]} for p in pts if p["lab"]]
-    akhir = pts[-1] if pts else None
+    akhir = next((p for p in reversed(pts) if p["y"] is not None), None)
     return {"lebar": lebar, "tinggi": tinggi, "kiri": kiri, "kanan": lebar - kanan, "atas": atas, "dasar": dasar,
             "d": d, "area": area, "sasaran": sasaran, "garis": garis_y, "label": label, "akhir": akhir,
             "y_label": tinggi - 8, "maks": maks}

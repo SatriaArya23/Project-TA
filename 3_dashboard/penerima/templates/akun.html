@@ -28,33 +28,39 @@
     </div>
 
     {% if pesan_profil %}<p class="galat">{{ pesan_profil }}</p>{% endif %}
-    <form method="post" action="{{ url_for('web.akun') }}" enctype="multipart/form-data" class="formulir atas-jarak">
+    <form method="post" action="{{ url_for('web.akun') }}" enctype="multipart/form-data" class="formulir form-penuh atas-jarak">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="aksi" value="profil">
-      <label>Nama lengkap
-        <input name="nama" value="{{ p.nama or '' }}" maxlength="80" class="penuh" placeholder="Nama tampilan Anda">
-      </label>
-      <label>Username
-        <input name="username" value="{{ p.username }}" required maxlength="32"
-               pattern="[a-z0-9][a-z0-9._\-]{2,31}" class="mono">
-      </label>
-      <label>Warna avatar
-        <select name="avatar_warna" class="penuh">
-          {% for kode, label in avatar_warna_opsi %}
-          <option value="{{ kode }}" {% if (p.avatar_warna or 'emas') == kode %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>Foto profil <span class="redup">(PNG/JPG/WEBP, maks 1 MB)</span>
-        <input type="file" name="foto" accept="image/png,image/jpeg,image/webp">
-      </label>
+      <div class="model-form-grid">
+        <label><span class="lbl-judul">Nama lengkap</span>
+          <input name="nama" value="{{ p.nama or '' }}" maxlength="80" placeholder="Nama tampilan Anda">
+        </label>
+        <label><span class="lbl-judul">Username</span>
+          <input name="username" value="{{ p.username }}" required maxlength="32"
+                 pattern="[a-z0-9][a-z0-9._\-]{2,31}" class="mono">
+        </label>
+      </div>
+      <div class="model-form-grid atas-jarak">
+        <label><span class="lbl-judul">Warna avatar</span>
+          <select name="avatar_warna">
+            {% for kode, label in avatar_warna_opsi %}
+            <option value="{{ kode }}" {% if (p.avatar_warna or 'emas') == kode %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label><span class="lbl-judul">Foto profil <span class="redup">(PNG/JPG/WEBP, maks 1 MB)</span></span>
+          <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
+        </label>
+      </div>
       {% if p.avatar_berkas %}
       <label class="cek-baris atas-jarak">
         <input type="checkbox" name="hapus_foto" value="1">
         <span>Hapus foto profil (kembali ke inisial)</span>
       </label>
       {% endif %}
-      <button type="submit" class="utama">Simpan profil</button>
+      <div class="aksi-form akhir">
+        <button type="submit" class="utama sedang">Simpan profil</button>
+      </div>
     </form>
   </section>
 
@@ -63,18 +69,27 @@
       <h2>Ganti password</h2>
     </div>
     {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
-    <form method="post" action="{{ url_for('web.akun') }}" class="formulir" autocomplete="off">
+    <form method="post" action="{{ url_for('web.akun') }}" class="formulir form-penuh" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="aksi" value="sandi">
-      <label>Password sekarang <input type="password" name="sandi_lama" required autocomplete="current-password"></label>
-      <label>Password baru <span class="redup">(minimal {{ min_sandi }} karakter)</span>
-        <input type="password" name="sandi_baru" required minlength="{{ min_sandi }}" autocomplete="new-password"></label>
-      <label>Ulangi password baru <input type="password" name="ulang" required minlength="{{ min_sandi }}" autocomplete="new-password"></label>
-      <button type="submit" class="utama">Simpan password</button>
+      <label><span class="lbl-judul">Password sekarang</span>
+        <input type="password" name="sandi_lama" required autocomplete="current-password">
+      </label>
+      <div class="model-form-grid atas-jarak">
+        <label><span class="lbl-judul">Password baru <span class="redup">(min. {{ min_sandi }} karakter)</span></span>
+          <input type="password" name="sandi_baru" required minlength="{{ min_sandi }}" autocomplete="new-password">
+        </label>
+        <label><span class="lbl-judul">Ulangi password baru</span>
+          <input type="password" name="ulang" required minlength="{{ min_sandi }}" autocomplete="new-password">
+        </label>
+      </div>
+      <div class="aksi-form akhir">
+        <button type="submit" class="utama sedang">Simpan password</button>
+      </div>
     </form>
-    <dl class="detail atas-jarak">
-      <dt>Dibuat</dt><dd>{{ p.dibuat_utc|wita }}{% if p.dibuat_oleh %} · {{ p.dibuat_oleh }}{% endif %}</dd>
-      <dt>Masuk terakhir</dt><dd>{{ p.login_terakhir_utc|wita if p.login_terakhir_utc else 'sesi saat ini' }}</dd>
+    <dl class="sd-meta-bar atas-jarak">
+      <div><dt>Dibuat</dt><dd>{{ p.dibuat_utc|wita }}{% if p.dibuat_oleh %} · {{ p.dibuat_oleh }}{% endif %}</dd></div>
+      <div><dt>Masuk terakhir</dt><dd>{{ p.login_terakhir_utc|wita if p.login_terakhir_utc else 'sesi saat ini' }}</dd></div>
     </dl>
   </section>
 </div>

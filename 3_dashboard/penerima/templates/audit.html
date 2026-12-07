@@ -25,7 +25,7 @@
     <h2>Jejak Audit Operasional</h2>
     <div class="aksi-baris">
       <span class="wz-tag">{{ total|angka }} kejadian</span>
-      <a class="tombol" href="{{ url_for('web.audit', kategori=kategori, tanggal=tanggal, cari=cari, format='csv') }}">Unduh CSV</a>
+      <a class="tombol-sekunder" href="{{ url_for('web.audit', kategori=kategori, tanggal=tanggal, cari=cari, format='csv') }}">Unduh CSV</a>
     </div>
   </div>
   <form method="get" class="audit-saring">

@@ -29,27 +29,29 @@
         <div class="mono kecil redup">@{{ p.username }}</div>
       </div>
     </div>
-    <form method="post" action="{{ url_for('web.akun') }}" enctype="multipart/form-data" class="formulir atas-jarak">
+    <form method="post" action="{{ url_for('web.akun') }}" enctype="multipart/form-data" class="formulir form-penuh atas-jarak">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="aksi" value="profil">
       <input type="hidden" name="lanjut" value="/pengguna">
-      <label>Nama lengkap
-        <input name="nama" value="{{ p.nama or '' }}" maxlength="80" class="penuh" placeholder="Nama tampilan Anda">
-      </label>
-      <label>Username
-        <input name="username" value="{{ p.username }}" required maxlength="32"
-               pattern="[a-z0-9][a-z0-9._\-]{2,31}" class="mono">
-      </label>
       <div class="model-form-grid">
-        <label>Warna avatar
+        <label><span class="lbl-judul">Nama lengkap</span>
+          <input name="nama" value="{{ p.nama or '' }}" maxlength="80" placeholder="Nama tampilan Anda">
+        </label>
+        <label><span class="lbl-judul">Username</span>
+          <input name="username" value="{{ p.username }}" required maxlength="32"
+                 pattern="[a-z0-9][a-z0-9._\-]{2,31}" class="mono">
+        </label>
+      </div>
+      <div class="model-form-grid atas-jarak">
+        <label><span class="lbl-judul">Warna avatar</span>
           <select name="avatar_warna">
             {% for kode, label in avatar_warna_opsi %}
             <option value="{{ kode }}" {% if (p.avatar_warna or 'emas') == kode %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
         </label>
-        <label>Foto profil <span class="redup">(maks 1 MB)</span>
-          <input type="file" name="foto" accept="image/png,image/jpeg,image/webp">
+        <label><span class="lbl-judul">Foto profil <span class="redup">(maks 1 MB)</span></span>
+          <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
         </label>
       </div>
       {% if p.avatar_berkas %}
@@ -58,7 +60,9 @@
         <span>Hapus foto profil saat ini</span>
       </label>
       {% endif %}
-      <button type="submit" class="utama">Simpan profil</button>
+      <div class="aksi-form akhir">
+        <button type="submit" class="utama sedang">Simpan profil</button>
+      </div>
     </form>
   </section>
 
@@ -67,17 +71,26 @@
       <h2>Ubah password super admin</h2>
       <span class="lencana netral mono">{{ p.username }}</span>
     </div>
-    <form method="post" action="{{ url_for('web.akun') }}" class="formulir" autocomplete="off">
+    <form method="post" action="{{ url_for('web.akun') }}" class="formulir form-penuh" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="aksi" value="sandi">
       <input type="hidden" name="lanjut" value="/pengguna">
-      <label>Password sekarang <input type="password" name="sandi_lama" required autocomplete="current-password"></label>
-      <label>Password baru <span class="redup">(minimal {{ min_sandi }} karakter)</span>
-        <input type="password" name="sandi_baru" required minlength="{{ min_sandi }}" autocomplete="new-password"></label>
-      <label>Ulangi password baru <input type="password" name="ulang" required minlength="{{ min_sandi }}" autocomplete="new-password"></label>
-      <button type="submit" class="utama">Simpan password</button>
+      <label><span class="lbl-judul">Password sekarang</span>
+        <input type="password" name="sandi_lama" required autocomplete="current-password">
+      </label>
+      <div class="model-form-grid atas-jarak">
+        <label><span class="lbl-judul">Password baru <span class="redup">(min. {{ min_sandi }} karakter)</span></span>
+          <input type="password" name="sandi_baru" required minlength="{{ min_sandi }}" autocomplete="new-password">
+        </label>
+        <label><span class="lbl-judul">Ulangi password baru</span>
+          <input type="password" name="ulang" required minlength="{{ min_sandi }}" autocomplete="new-password">
+        </label>
+      </div>
+      <div class="aksi-form antara">
+        <span class="kecil redup">Mengeluarkan sesi login akun ini di perangkat lain.</span>
+        <button type="submit" class="utama sedang">Simpan password</button>
+      </div>
     </form>
-    <p class="catatan">Mengganti password super admin otomatis mengeluarkan sesi login akun ini di perangkat lain.</p>
   </section>
 </div>
 
@@ -86,11 +99,17 @@
     <div class="panel-kepala">
       <h2>Tambah pengguna</h2>
     </div>
-    <form method="post" action="{{ url_for('web.pengguna') }}" class="formulir">
+    <form method="post" action="{{ url_for('web.pengguna') }}" class="formulir form-penuh">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <label>Username <input name="username" value="{{ isi.username or '' }}" required maxlength="32"
-        pattern="[a-z0-9][a-z0-9._\-]{2,31}" placeholder="mis. budi.s" autocomplete="off"></label>
-      <label>Nama lengkap <span class="redup">(opsional)</span> <input name="nama" value="{{ isi.nama or '' }}" maxlength="80" class="penuh"></label>
+      <div class="model-form-grid">
+        <label><span class="lbl-judul">Username</span>
+          <input name="username" value="{{ isi.username or '' }}" required maxlength="32"
+                 pattern="[a-z0-9][a-z0-9._\-]{2,31}" placeholder="mis. budi.s" autocomplete="off">
+        </label>
+        <label><span class="lbl-judul">Nama lengkap <span class="redup">(opsional)</span></span>
+          <input name="nama" value="{{ isi.nama or '' }}" maxlength="80" placeholder="Nama lengkap pengguna">
+        </label>
+      </div>
       <fieldset class="pilihan tegak">
         <legend>Peran</legend>
         {% for k, nama in nama_peran.items() %}
@@ -98,7 +117,9 @@
           <strong>{{ nama }}</strong> <small class="redup">{{ ket_peran[k]|capitalize }}</small></label>
         {% endfor %}
       </fieldset>
-      <button type="submit" class="utama">Buat akun</button>
+      <div class="aksi-form akhir">
+        <button type="submit" class="utama sedang">Buat akun</button>
+      </div>
     </form>
   </section>
 

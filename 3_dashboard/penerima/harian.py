@@ -83,7 +83,7 @@ def _bulat(n):
     return 10 * k
 
 
-def grafik(titik, tinggi=170, lebar=720, label_setiap=1):
+def grafik(titik, tinggi=155, lebar=1000, label_setiap=1):
     """titik = [(label_sumbu, nilai, teks_tooltip)] -> geometri batang untuk template SVG.
 
     Batang tipis dengan ujung atas membulat 4 px dan rata di garis dasar; jarak antarbatang
