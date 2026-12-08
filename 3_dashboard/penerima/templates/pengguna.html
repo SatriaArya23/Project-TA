@@ -22,30 +22,26 @@
 <section class="panel-kartu">
   <div class="panel-kepala">
     <h2>Organization &amp; Branding</h2>
-    <span class="wz-tag">Self-Hosted · White-Label</span>
   </div>
+  {% if branding.logo_berkas %}
   <div class="branding-baris">
     <div class="branding-pratinjau">
-      {% if branding.logo_berkas %}
       <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
-      {% else %}
-      <span class="asuna-wordmark"><span class="asuna-mark-teks">ASUNA</span></span>
-      {% endif %}
       <div class="profil-identitas">
-        <strong>{{ branding.nama_organisasi or 'ASUNA NIDS (Default)' }}</strong>
-        <span class="kecil redup">{{ branding.tagline_organisasi or 'Anomaly Surveillance and Unified Network Alerting' }} · {{ zona_teks }}</span>
+        <strong>{{ branding.nama_organisasi or 'ASUNA' }}</strong>
+        <span class="kecil redup">{{ zona_teks }}</span>
       </div>
     </div>
-    <p class="kecil redup branding-ket">Customize your organization name, display timezone, and optional logo so ASUNA adapts cleanly to any self-hosted VPS deployment.</p>
   </div>
-  <form method="post" action="{{ url_for('web.simpan_organisasi') }}" enctype="multipart/form-data" class="formulir form-penuh atas-jarak">
+  {% endif %}
+  <form method="post" action="{{ url_for('web.simpan_organisasi') }}" enctype="multipart/form-data" class="formulir form-penuh{% if branding.logo_berkas %} atas-jarak{% endif %}">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <div class="model-form-grid">
       <label><span class="lbl-judul">Organization / Company Name <span class="redup">(optional)</span></span>
         <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. PT Hotdog Water Sport">
       </label>
-      <label><span class="lbl-judul">Sidebar Subtitle / Tagline</span>
-        <input name="tagline_organisasi" value="{{ 'Anomaly Surveillance and Unified Network Alerting' if (not branding.tagline_organisasi or branding.tagline_organisasi == 'Anomaly Detection') else branding.tagline_organisasi }}" maxlength="80" placeholder="Anomaly Surveillance and Unified Network Alerting">
+      <label><span class="lbl-judul">Sidebar Subtitle</span>
+        <input name="tagline_organisasi" value="{{ 'Anomaly Surveillance and Unified Network Alerting' if (not branding.tagline_organisasi or branding.tagline_organisasi == 'Anomaly Detection') else branding.tagline_organisasi }}" maxlength="80" placeholder="e.g. VPS Security Monitor">
       </label>
     </div>
     <div class="model-form-grid atas-jarak">
@@ -56,24 +52,8 @@
           {% endfor %}
         </select>
       </label>
-      <label><span class="lbl-judul">Custom Logo <span class="redup">(PNG/JPG/WEBP, max 1 MB · empty = ASUNA wordmark)</span></span>
+      <label><span class="lbl-judul">Custom Logo <span class="redup">(PNG/JPG/WEBP, max 1 MB)</span></span>
         <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
-      </label>
-    </div>
-    <div class="model-form-grid atas-jarak">
-      <label><span class="lbl-judul">Dashboard Font <span class="redup">(live preview · self-hosted)</span></span>
-        <select name="font_ui" data-pratinjau-font="ui">
-          {% for kode, label in font_ui_opsi %}
-          <option value="{{ kode }}" {% if (branding.font_ui or 'jakarta') == kode %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label><span class="lbl-judul">ASUNA Wordmark Font <span class="redup">(distinct brand display)</span></span>
-        <select name="font_logo" data-pratinjau-font="logo">
-          {% for kode, label in font_logo_opsi %}
-          <option value="{{ kode }}" {% if (branding.font_logo or 'chakra') == kode %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
       </label>
     </div>
     {% if branding.logo_berkas %}

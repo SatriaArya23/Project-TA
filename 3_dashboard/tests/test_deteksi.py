@@ -588,13 +588,13 @@ def test_ai_token_usage_multi_provider_dan_telegram(c, app_dasar, db_deteksi, tm
 def test_organisasi_branding_dan_zona_waktu(c, app_dasar):
     import io
 
-    # Awalnya memakai wordmark ASUNA teks murni, default font jakarta/chakra & belum ada logo kustom
+    # Awalnya memakai wordmark ASUNA teks murni & belum ada logo kustom
     assert c.get("/branding/logo").status_code == 404
     h0 = c.get("/pengguna?tab=branding").get_data(as_text=True)
     assert "Organization &amp; Branding" in h0 and "asuna-mark-ikon" not in h0 and 'style="' not in h0
-    assert 'data-font="jakarta"' in h0 and 'data-logo-font="chakra"' in h0
+    assert "Self-Hosted" not in h0 and "Dashboard Font" not in h0
 
-    # Admin mengubah nama organisasi, tagline, zona waktu -> WIB, font -> inter/orbitron, dan unggah logo PNG valid
+    # Admin mengubah nama organisasi, tagline, zona waktu -> WIB, dan unggah logo PNG valid
     png_min = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
                b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
                b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82")
@@ -603,37 +603,31 @@ def test_organisasi_branding_dan_zona_waktu(c, app_dasar):
         "nama_organisasi": "PT Contoh Nusantara",
         "tagline_organisasi": "VPS Security Shield",
         "zona_waktu": "WIB",
-        "font_ui": "inter",
-        "font_logo": "orbitron",
         "logo": (io.BytesIO(png_min), "logo.png"),
     }, content_type="multipart/form-data")
     assert r_up.status_code == 302 and "tab=branding" in r_up.headers["Location"]
 
-    # Logo kustom dapat diakses publik (halaman login) & header/footer mencerminkan organisasi + WIB + font baru
+    # Logo kustom dapat diakses publik (halaman login) & header/footer mencerminkan organisasi + WIB
     r_logo = app_dasar.test_client().get("/branding/logo")
     assert r_logo.status_code == 200 and r_logo.mimetype == "image/png"
     h_login = app_dasar.test_client().get("/login").get_data(as_text=True)
     assert "PT Contoh Nusantara" in h_login and "/branding/logo" in h_login
-    assert 'data-font="inter"' in h_login and 'data-logo-font="orbitron"' in h_login
     h_dash = c.get("/deteksi").get_data(as_text=True)
     assert "PT Contoh Nusantara" in h_dash and "WIB (UTC+7)" in h_dash and 'style="' not in h_dash
-    assert 'data-font="inter"' in h_dash and 'data-logo-font="orbitron"' in h_dash
     assert "PENGATURAN_ORG" in c.get("/audit").get_data(as_text=True)
 
-    # Hapus logo kustom & uji nilai font invalid fallback aman -> kembali ke logo teks ASUNA + jakarta/chakra
+    # Hapus logo kustom -> kembali ke logo teks ASUNA
     r_rm = c.post("/pengaturan/organisasi", data={
         "csrf": csrf(c, "/pengguna"),
         "nama_organisasi": "",
         "tagline_organisasi": "Anomaly Detection",
         "zona_waktu": "WITA",
-        "font_ui": "font-jahat",
-        "font_logo": "logo-jahat",
         "hapus_logo": "1",
     })
     assert r_rm.status_code == 302
     assert c.get("/branding/logo").status_code == 404
     h_back = c.get("/deteksi").get_data(as_text=True)
-    assert "asuna-wordmark" in h_back and 'data-font="jakarta"' in h_back and 'data-logo-font="chakra"' in h_back
+    assert "asuna-wordmark" in h_back
 
     # Pemantau (viewer) ditolak mengubah branding
     v = app_dasar.test_client()

@@ -22,22 +22,6 @@ PER_HALAMAN = 50
 HASH_PALSU = "scrypt:32768:8:1$AAAAAAAAAAAAAAAA$" + "0" * 128
 
 
-FONT_UI_OPSI = [
-    ("jakarta", "Plus Jakarta Sans (Modern SaaS)"),
-    ("inter", "Inter (Clean Enterprise)"),
-    ("dmsans", "DM Sans (Airy Minimalist)"),
-    ("system", "System Default (Segoe UI / OS)"),
-]
-FONT_LOGO_OPSI = [
-    ("chakra", "Chakra Petch (Cyber SOC)"),
-    ("orbitron", "Orbitron (Futuristic Tech)"),
-    ("space", "Space Grotesk (Modern Tech)"),
-    ("syne", "Syne (Bold Geometric)"),
-]
-_FONT_UI_VALID = {k for k, _ in FONT_UI_OPSI}
-_FONT_LOGO_VALID = {k for k, _ in FONT_LOGO_OPSI}
-
-
 def pengaturan_aktif():
     if "_pengaturan" not in g:
         raw = baca_pengaturan()
@@ -47,8 +31,6 @@ def pengaturan_aktif():
         raw["zona_teks"] = label
         raw["zona_offset"] = jam
         raw["tz"] = tz
-        raw["font_ui"] = raw.get("font_ui") if raw.get("font_ui") in _FONT_UI_VALID else "jakarta"
-        raw["font_logo"] = raw.get("font_logo") if raw.get("font_logo") in _FONT_LOGO_VALID else "chakra"
         g._pengaturan = raw
     return g._pengaturan
 
@@ -679,12 +661,6 @@ def simpan_organisasi():
     zona = (f.get("zona_waktu") or "WITA").strip().upper()
     if zona not in waktu.ZONA_MAP:
         zona = "WITA"
-    font_ui = (f.get("font_ui") or org_lama.get("font_ui") or "jakarta").strip().lower()
-    if font_ui not in _FONT_UI_VALID:
-        font_ui = "jakarta"
-    font_logo = (f.get("font_logo") or org_lama.get("font_logo") or "chakra").strip().lower()
-    if font_logo not in _FONT_LOGO_VALID:
-        font_logo = "chakra"
 
     logo_baru = org_lama.get("logo_berkas") or ""
     if f.get("hapus_logo") == "1" and logo_baru:
@@ -714,11 +690,9 @@ def simpan_organisasi():
         "tagline_organisasi": tagline,
         "zona_waktu": zona,
         "logo_berkas": logo_baru,
-        "font_ui": font_ui,
-        "font_logo": font_logo,
     })
     g.pop("_pengaturan", None)
-    rincian = ["org=%s" % (nama_org or "(default ASUNA)"), "tz=%s" % zona, "font=%s/%s" % (font_ui, font_logo)]
+    rincian = ["org=%s" % (nama_org or "(default ASUNA)"), "tz=%s" % zona]
     if logo_baru != (org_lama.get("logo_berkas") or ""):
         rincian.append("custom logo updated" if logo_baru else "reverted to ASUNA wordmark")
     catat_audit("PENGATURAN_ORG", aktor=pengguna_aktif()["username"], ip=ip_klien(), kode=200,
@@ -811,7 +785,6 @@ def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None, ok=None, tab=None
     return render_template("pengguna.html", rows=daftar_pengguna(), pesan=pesan or galat_kilas, ok=ok or ok_kilas,
                            baru=baru, isi=isi or {}, ket_peran=KET_PERAN, min_sandi=MIN_SANDI,
                            avatar_warna_opsi=AVATAR_WARNA, zona_opsi=waktu.ZONA_OPSI,
-                           font_ui_opsi=FONT_UI_OPSI, font_logo_opsi=FONT_LOGO_OPSI,
                            p=pengguna_aktif(), tab=cur_tab), kode
 
 

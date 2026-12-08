@@ -65,13 +65,5 @@
         btn.setAttribute("title", tampil ? "Hide password" : "Show password");
       });
     });
-
-    document.querySelectorAll("[data-pratinjau-font]").forEach(function (sel) {
-      sel.addEventListener("change", function () {
-        var jenis = sel.getAttribute("data-pratinjau-font");
-        if (jenis === "ui") akar.setAttribute("data-font", sel.value);
-        else if (jenis === "logo") akar.setAttribute("data-logo-font", sel.value);
-      });
-    });
   });
 })();

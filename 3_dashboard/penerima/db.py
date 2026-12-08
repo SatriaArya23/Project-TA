@@ -342,8 +342,6 @@ PENGATURAN_BAWAAN = {
     "tagline_organisasi": "Anomaly Surveillance and Unified Network Alerting",
     "logo_berkas": "",
     "zona_waktu": "WITA",
-    "font_ui": "jakarta",
-    "font_logo": "chakra",
 }
 
 

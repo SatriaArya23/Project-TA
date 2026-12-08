@@ -11,20 +11,6 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "Inter";
-  src: url("fonts/inter.woff2") format("woff2");
-  font-weight: 400 800;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "DM Sans";
-  src: url("fonts/dm-sans.woff2") format("woff2");
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
   font-family: "JetBrains Mono";
   src: url("fonts/jetbrains-mono.woff2") format("woff2");
   font-weight: 400 600;
@@ -35,27 +21,6 @@
   font-family: "Chakra Petch";
   src: url("fonts/chakra-petch-700.woff2") format("woff2");
   font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Orbitron";
-  src: url("fonts/orbitron-800.woff2") format("woff2");
-  font-weight: 800;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Space Grotesk";
-  src: url("fonts/space-grotesk-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Syne";
-  src: url("fonts/syne-800.woff2") format("woff2");
-  font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
@@ -96,15 +61,6 @@
   --logo-track: .14em;
   color-scheme: light;
 }
-
-:root[data-font="inter"] { --sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
-:root[data-font="dmsans"] { --sans: "DM Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
-:root[data-font="system"] { --sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif; }
-
-:root[data-logo-font="chakra"] { --logo-font: "Chakra Petch", var(--sans); --logo-weight: 700; --logo-track: .14em; }
-:root[data-logo-font="orbitron"] { --logo-font: "Orbitron", var(--sans); --logo-weight: 800; --logo-track: .15em; }
-:root[data-logo-font="space"] { --logo-font: "Space Grotesk", var(--sans); --logo-weight: 700; --logo-track: .12em; }
-:root[data-logo-font="syne"] { --logo-font: "Syne", var(--sans); --logo-weight: 800; --logo-track: .10em; }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
