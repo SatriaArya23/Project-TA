@@ -1,7 +1,64 @@
 /* ASUNA NIDS Dashboard:
    Fixed left sidebar with collapsible child sub-menus + sticky topbar,
-   cool neutral canvas, crisp bordered cards, light & dark modes via [data-theme],
+   self-hosted typography (.woff2, zero external CDN), light & dark modes via [data-theme],
    zero inline styles (strict CSP default-src 'self'). */
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("fonts/plus-jakarta-sans.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/inter.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("fonts/dm-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("fonts/chakra-petch-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Orbitron";
+  src: url("fonts/orbitron-800.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("fonts/space-grotesk-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Syne";
+  src: url("fonts/syne-800.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root, :root[data-theme="light"] {
   --sidebar-w: 248px;
@@ -32,10 +89,22 @@
   --s2: #006bb4;
   --s3: #54b399;
   --s4: #9170b8;
-  --sans: "Segoe UI", "Inter", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
-  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace;
+  --sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace;
+  --logo-font: "Chakra Petch", var(--sans);
+  --logo-weight: 700;
+  --logo-track: .14em;
   color-scheme: light;
 }
+
+:root[data-font="inter"] { --sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+:root[data-font="dmsans"] { --sans: "DM Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+:root[data-font="system"] { --sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif; }
+
+:root[data-logo-font="chakra"] { --logo-font: "Chakra Petch", var(--sans); --logo-weight: 700; --logo-track: .14em; }
+:root[data-logo-font="orbitron"] { --logo-font: "Orbitron", var(--sans); --logo-weight: 800; --logo-track: .15em; }
+:root[data-logo-font="space"] { --logo-font: "Space Grotesk", var(--sans); --logo-weight: 700; --logo-track: .12em; }
+:root[data-logo-font="syne"] { --logo-font: "Syne", var(--sans); --logo-weight: 800; --logo-track: .10em; }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -131,10 +200,10 @@ small { font-size: .84em; }
 .wz-brand-sub { font-size: 10.5px; font-weight: 500; color: var(--redup); line-height: 1.3;
   max-width: 204px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .logo-gambar { display: block; height: 26px; width: auto; max-width: 150px; object-fit: contain; }
-.asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: .14em;
-  font: 800 18px/1 var(--sans); text-transform: uppercase; }
+.asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: var(--logo-track);
+  font-family: var(--logo-font); font-weight: var(--logo-weight); font-size: 20px; line-height: 1; text-transform: uppercase; }
 .asuna-mark-teks { display: inline-block; }
-.asuna-wordmark.besar { font-size: 30px; letter-spacing: .16em; }
+.asuna-wordmark.besar { font-size: 32px; letter-spacing: var(--logo-track); }
 .sb-close-btn { display: none; align-items: center; justify-content: center; padding: 5px; border: none;
   background: none; color: var(--teks-2); border-radius: 4px; cursor: pointer; flex: none; }
 .sb-close-btn:hover { background: var(--panel-2); color: var(--teks); }

@@ -60,6 +60,22 @@
         <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
       </label>
     </div>
+    <div class="model-form-grid atas-jarak">
+      <label><span class="lbl-judul">Dashboard Font <span class="redup">(live preview · self-hosted)</span></span>
+        <select name="font_ui" data-pratinjau-font="ui">
+          {% for kode, label in font_ui_opsi %}
+          <option value="{{ kode }}" {% if (branding.font_ui or 'jakarta') == kode %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label><span class="lbl-judul">ASUNA Wordmark Font <span class="redup">(distinct brand display)</span></span>
+        <select name="font_logo" data-pratinjau-font="logo">
+          {% for kode, label in font_logo_opsi %}
+          <option value="{{ kode }}" {% if (branding.font_logo or 'chakra') == kode %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
     {% if branding.logo_berkas %}
     <label class="cek-baris atas-jarak">
       <input type="checkbox" name="hapus_logo" value="1">
