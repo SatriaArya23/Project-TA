@@ -718,7 +718,12 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
         if perintah == "tanya":
             if not arg:
                 return "Format: <code>/tanya &lt;pertanyaan tentang keamanan server&gt;</code>"
-            res = asisten_ai.tanya_keamanan(path_ai, db, arg, **kw_tr)
+            res = asisten_ai.tanya_keamanan(
+                path_ai, db, arg,
+                path_blokir=path_blokir,
+                path_blokir_status=daftar_blokir.STATUS_BAWAAN if path_blokir else None,
+                **kw_tr,
+            )
             asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_tanya", aktor, res)
             return _format_balasan_ai("Jawaban Asisten AI", res)
 

@@ -633,3 +633,74 @@ def test_organisasi_branding_dan_zona_waktu(c, app_dasar):
     assert v.post("/pengaturan/organisasi", data={
         "csrf": csrf(v, "/deteksi"), "nama_organisasi": "Ilegal",
     }).status_code == 403
+
+
+def test_ai_chat_konteks_modular_blokir_model_rekaman(c, app_dasar, db_deteksi, tmp_path):
+    from nids import asisten_ai, blokir as daftar_blokir, laporan
+
+    folder = tmp_path / "ai-ctx"
+    folder.mkdir()
+    path_ai = str(folder / "ai_konfig.json")
+    path_blk = str(folder / "ip_diblokir.json")
+    path_blk_st = str(folder / "ip_diblokir_status.json")
+    app_dasar.config["AI_CONFIG_PATH"] = path_ai
+    app_dasar.config["BLOKIR_PATH"] = path_blk
+    app_dasar.config["BLOKIR_STATUS_PATH"] = path_blk_st
+
+    daftar_blokir.tambah(path_blk, PENYERANG, durasi="24j", keterangan="port scan uji", oleh="satria")
+    captured = []
+
+    def fake_ai(url, payload, headers, method="POST"):
+        if method == "GET":
+            return {"data": [{"id": "gpt-4o"}]}
+        captured.append(payload)
+        return {
+            "choices": [{"message": {"content": "Terblokir: " + PENYERANG}}],
+            "usage": {"prompt_tokens": 500, "completion_tokens": 80, "total_tokens": 580},
+        }
+
+    app_dasar.config["AI_TRANSPORT"] = fake_ai
+    asisten_ai.tambah_profil(path_ai, nama="OpenAI Ctx", provider="openai", model="gpt-4o",
+                             api_key="sk-ctx-secret-999", oleh="satria", jadikan_aktif=True, transport=fake_ai)
+
+    # 1) Default checkboxes: Anomalies + Blocked IPs + Models (tanpa Near-Threshold / Traffic Logs / Server)
+    h_page = c.get("/deteksi/ai?tab=chat").get_data(as_text=True)
+    assert "Context shared with AI" in h_page and "Blocked IPs &amp; Firewall" in h_page and 'style="' not in h_page
+    r1 = c.post("/deteksi/ai", data={
+        "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
+        "konteks_dikirim": "1", "konteks": ["anomali", "blokir", "model"],
+        "pertanyaan": "Sebutkan IP yang diblokir dan ambang model aktif",
+    })
+    assert r1.status_code == 200
+    sys1 = captured[-1]["messages"][0]["content"]
+    assert PENYERANG + "/32" in sys1 and "port scan uji" in sys1
+    assert '"model_deteksi"' in sys1 and '"ambang_skor": 0.7' in sys1
+    assert '"hampir_anomali"' not in sys1 and '"traffic_logs"' not in sys1 and '"kesehatan_server"' not in sys1
+    assert "sk-ctx-secret-999" not in sys1
+
+    # 2) Centang semua 6 konteks -> hampir_anomali (NYARIS), traffic_logs, dan kesehatan_server ikut terkirim
+    r2 = c.post("/deteksi/ai", data={
+        "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
+        "konteks_dikirim": "1", "konteks": ["anomali", "blokir", "model", "hampir", "rekaman", "server"],
+        "pertanyaan": "Cek hampir anomali, traffic logs, dan kesehatan server",
+    })
+    assert r2.status_code == 200
+    sys2 = captured[-1]["messages"][0]["content"]
+    assert '"hampir_anomali"' in sys2 and NYARIS in sys2
+    assert '"traffic_logs"' in sys2 and '"kesehatan_server"' in sys2
+
+    # 3) Hanya centang 'anomali' -> ip_diblokir & model_deteksi tidak dikirim (hemat token!)
+    r3 = c.post("/deteksi/ai", data={
+        "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
+        "konteks_dikirim": "1", "konteks": ["anomali"],
+        "pertanyaan": "Ringkas anomali saja",
+    })
+    assert r3.status_code == 200
+    sys3 = captured[-1]["messages"][0]["content"]
+    assert '"ringkasan_anomali"' in sys3 and '"ip_diblokir"' not in sys3 and '"model_deteksi"' not in sys3
+
+    # 4) Telegram /tanya juga otomatis menerima daftar IP diblokir
+    laporan.aksi_ai_telegram("tanya", "IP apa saja yang diblokir?", db_deteksi, path_ai=path_ai,
+                             path_blokir=path_blk, transport=fake_ai)
+    sys_tg = captured[-1]["messages"][0]["content"]
+    assert PENYERANG + "/32" in sys_tg and '"ip_diblokir"' in sys_tg

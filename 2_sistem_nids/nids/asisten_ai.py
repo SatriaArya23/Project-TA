@@ -32,8 +32,10 @@ try:
 except ImportError:  # pragma: no cover - Windows
     fcntl = None
 
+from . import blokir as daftar_blokir
+from . import katalog_model
 from .dugaan import dugaan
-from .umpan_balik import ambang_model, kedekatan
+from .umpan_balik import ambang_model, hampir_anomali, kedekatan
 
 PATH_BAWAAN = "/var/lib/nids-bersama/ai_konfig.json"
 USAGE_PATH_BAWAAN = "/var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl"
@@ -65,11 +67,18 @@ _OPENAI_ABAIKAN = ("-audio", "-realtime", "-tts", "-transcribe", "whisper", "dal
 
 PROMPT_SISTEM = (
     "Anda adalah asisten analis keamanan jaringan (SOC Analyst) untuk sistem ASUNA NIDS yang menggunakan "
-    "model unsupervised Isolation Forest Dual-IF (IF-Flow 68 fitur aliran + IF-Agg 7 fitur agregasi jendela 300 detik). "
+    "model unsupervised Isolation Forest Dual-IF (IF-Flow 68 fitur aliran + IF-Agg 7 fitur agregasi jendela 300 detik) "
+    "beserta lapisan adaptasi online dan pemblokiran IP manual via nftables. "
     "Deteksi anomali sepenuhnya dilakukan oleh Isolation Forest lokal; tugas Anda adalah membantu administrator "
-    "menafsirkan metrik dan log statistik secara objektif, ringkas, dan dapat ditindaklanjuti dalam Bahasa Indonesia "
-    "profesional. Jangan mengarang fakta di luar data yang diberikan."
+    "menafsirkan metrik deteksi, daftar IP diblokir, konfigurasi/ambang/aturan model, lalu lintas hampir anomali, "
+    "ringkasan traffic logs, dan kesehatan server secara objektif, ringkas, dan dapat ditindaklanjuti. "
+    "Jawab mengikuti bahasa pertanyaan pengguna (Bahasa Indonesia atau Inggris). "
+    "Jangan mengarang fakta di luar data konteks JSON yang diberikan; bila suatu bagian konteks tidak diaktifkan "
+    "pengguna pada pemilih konteks, beri tahu singkat bagian mana yang perlu dicentang."
 )
+
+CAKUPAN_BAWAAN = ("anomali", "blokir", "model")
+CAKUPAN_SEMUA = ("anomali", "blokir", "model", "hampir", "rekaman", "server")
 
 
 def sekarang_utc():
@@ -798,7 +807,7 @@ def kumpulkan_konteks_ringkasan(db, hari=1):
     top_ip = [{"ip": row[0], "anomali": row[1], "port_unik": row[2], "model": row[3]}
               for row in db.execute(
                   "SELECT src_ip, COUNT(*) AS n, COUNT(DISTINCT dst_port), GROUP_CONCAT(DISTINCT oleh) "
-                  "FROM anomali WHERE waktu_selesai_us >= ? GROUP BY src_ip ORDER BY n DESC LIMIT 6", (awal,))]
+                  "FROM anomali WHERE waktu_selesai_us >= ? GROUP BY src_ip ORDER BY n DESC LIMIT 8", (awal,))]
     return {
         "server": st.get("nama_server") or "VPS",
         "rentang_hari": int(hari),
@@ -811,6 +820,215 @@ def kumpulkan_konteks_ringkasan(db, hari=1):
         "anomali_per_model": per_model,
         "ip_penyerang_teratas": top_ip,
     }
+
+
+def _ringkas_model_konteks(db=None, model_dir=None):
+    """Susun ringkasan kompak model aktif, ambang IF-Flow/IF-Agg, aturan adaptasi, katalog & evaluasi."""
+    kat = None
+    aktif = None
+    if model_dir and os.path.isdir(model_dir):
+        try:
+            kat = katalog_model.baca(model_dir)
+            if kat.get("model"):
+                aktif = katalog_model.cari(kat, kat.get("aktif")) or kat["model"][0]
+        except (OSError, ValueError):
+            kat = None
+    if aktif is None and db is not None:
+        try:
+            r = db.execute("SELECT info_json FROM model ORDER BY id DESC LIMIT 1").fetchone()
+            if r and r["info_json"]:
+                aktif = json.loads(r["info_json"])
+        except Exception:
+            aktif = None
+    if not aktif:
+        return {"status": "belum ada metadata model"}
+
+    def _sub(d):
+        if not isinstance(d, dict):
+            return {}
+        return {
+            "contamination_persen": round(float(d["contamination"]) * 100, 3) if d.get("contamination") is not None else None,
+            "ambang_skor": round(float(d["ambang"]), 5) if d.get("ambang") is not None else None,
+            "jumlah_fitur": d.get("jumlah_fitur"),
+            "transformasi": d.get("transformasi") or "standard",
+        }
+
+    aturan = list(aktif.get("adaptasi") or [])
+    out = {
+        "versi_aktif": aktif.get("versi") or "-",
+        "nama": aktif.get("nama") or aktif.get("versi") or "-",
+        "mode": (kat.get("mode") if kat and kat.get("model") else aktif.get("mode")) or "A+C",
+        "jendela_detik": aktif.get("jendela_detik") or 300,
+        "jumlah_aliran_latih": aktif.get("jumlah_aliran_latih"),
+        "periode_latih": aktif.get("periode_latih"),
+        "IF_Flow": _sub(aktif.get("A")),
+        "IF_Agg": _sub(aktif.get("C")),
+        "aturan_adaptasi_aktif": {
+            "total": len(aturan),
+            "daftar": [{
+                "id": a.get("id"),
+                "label": a.get("label"),
+                "src_ip": a.get("src_ip"),
+                "fokus": a.get("fokus"),
+                "dst_ports": (a.get("dst_ports") or [])[:6],
+                "keterangan": (a.get("keterangan") or "")[:100],
+            } for a in aturan[:10]],
+        },
+    }
+    if aktif.get("riwayat_ambang"):
+        out["riwayat_ambang"] = aktif["riwayat_ambang"][-5:]
+    ev = aktif.get("evaluasi")
+    if isinstance(ev, dict) and ev.get("bagian"):
+        out["evaluasi_benchmark"] = [
+            {"judul": b.get("judul"), "metrik": b.get("metrik")}
+            for b in ev["bagian"][:3] if isinstance(b, dict)
+        ]
+    if kat and kat.get("model"):
+        out["katalog_versi"] = [{
+            "versi": m.get("versi"),
+            "nama": m.get("nama") or m.get("versi"),
+            "aktif": (m.get("versi") == kat.get("aktif")),
+            "alasan": (m.get("alasan") or "")[:80],
+        } for m in kat["model"][:8]]
+    return out
+
+
+def kumpulkan_konteks_lengkap(db=None, hari=1, cakupan=None, path_blokir=None, path_blokir_status=None,
+                              model_dir=None, aturan_adaptasi=None, kasus_selesai=None,
+                              ringkasan_rekaman=None, status_rekam=None, info_server=None,
+                              jumlah_review_terbuka=None):
+    """Kumpulkan konteks operasional modular (hanya statistik/metadata aman, tanpa payload/kredensial)."""
+    if cakupan is None:
+        aktif_set = set(CAKUPAN_BAWAAN)
+    else:
+        aktif_set = {c for c in cakupan if c in CAKUPAN_SEMUA}
+        if not aktif_set:
+            aktif_set = set(CAKUPAN_BAWAAN)
+
+    server_nama = "VPS"
+    if db is not None:
+        try:
+            r_srv = db.execute("SELECT nilai FROM status WHERE kunci = 'nama_server'").fetchone()
+            if r_srv and r_srv[0]:
+                server_nama = r_srv[0]
+        except Exception:
+            pass
+
+    konteks = {
+        "server": server_nama,
+        "rentang_hari": int(hari),
+        "cakupan_konteks_aktif": [c for c in CAKUPAN_SEMUA if c in aktif_set],
+    }
+
+    daftar_bk = []
+    if "blokir" in aktif_set:
+        if path_blokir:
+            try:
+                daftar_bk = daftar_blokir.baca(path_blokir)
+            except (OSError, ValueError):
+                daftar_bk = []
+        fw_st = None
+        if path_blokir_status:
+            try:
+                fw_st = daftar_blokir.baca_status(path_blokir_status)
+            except (OSError, ValueError):
+                fw_st = None
+        konteks["ip_diblokir"] = {
+            "total_aktif": len(daftar_bk),
+            "firewall_status": {
+                "alat": fw_st.get("alat"),
+                "ok": fw_st.get("ok"),
+                "galat": fw_st.get("galat"),
+            } if isinstance(fw_st, dict) else None,
+            "daftar": [{
+                "cidr": e.get("cidr"),
+                "durasi": e.get("durasi_label") or ("Permanen" if not e.get("kedaluwarsa_utc") else "Sementara"),
+                "kedaluwarsa_utc": e.get("kedaluwarsa_utc"),
+                "alasan": (e.get("keterangan") or "")[:100],
+                "oleh": e.get("oleh"),
+                "waktu_utc": e.get("waktu_utc"),
+            } for e in daftar_bk[:25]],
+        }
+
+    if "anomali" in aktif_set:
+        if db is not None:
+            ring = kumpulkan_konteks_ringkasan(db, hari=hari)
+            if daftar_bk:
+                for item in ring.get("ip_penyerang_teratas") or []:
+                    item["diblokir"] = bool(daftar_blokir.cocok_dengan(daftar_bk, item["ip"]))
+            konteks["ringkasan_anomali"] = ring
+        else:
+            konteks["ringkasan_anomali"] = {"catatan": "log deteksi belum terhubung"}
+
+    if "model" in aktif_set:
+        konteks["model_deteksi"] = _ringkas_model_konteks(db=db, model_dir=model_dir)
+
+    if "hampir" in aktif_set:
+        if db is not None:
+            try:
+                akhir = db.execute("SELECT MAX(waktu_selesai_us) FROM aliran").fetchone()[0] or int(time.time() * 1_000_000)
+                awal = akhir - int(hari) * 24 * 3600 * 1_000_000
+                daftar_h = hampir_anomali(db, awal, aturan_adaptasi=aturan_adaptasi, kasus_selesai=kasus_selesai)
+                konteks["hampir_anomali"] = {
+                    "total_ip": len(daftar_h),
+                    "daftar": [{
+                        "src_ip": p["src_ip"],
+                        "aliran_dekat": p["dekat"],
+                        "total_aliran": p["aliran"],
+                        "model_terdekat": p["terdekat"]["model"],
+                        "skor": round(float(p["terdekat"]["skor"]), 4),
+                        "ambang": round(float(p["terdekat"]["ambang"]), 4),
+                        "persentil_persen": round(float(p["terdekat"]["persentil"]) * 100, 2),
+                    } for p in daftar_h[:8]],
+                }
+            except Exception:
+                konteks["hampir_anomali"] = {"total_ip": 0, "daftar": []}
+        else:
+            konteks["hampir_anomali"] = {"catatan": "log deteksi belum terhubung"}
+
+    if "rekaman" in aktif_set:
+        konteks["traffic_logs"] = {
+            "status_perekam": {
+                "aktif": bool(status_rekam.get("aktif")),
+                "durasi": status_rekam.get("durasi_label"),
+                "pesan": status_rekam.get("pesan"),
+            } if isinstance(status_rekam, dict) else None,
+            "ringkasan_arsip": ringkasan_rekaman or {"catatan": "belum ada data ringkasan rekaman"},
+        }
+
+    if "server" in aktif_set:
+        srv_ctx = {}
+        if isinstance(info_server, dict):
+            srv_ctx["saat_ini"] = {
+                "cpu_persen": round(float(info_server.get("cpu_persen") or 0) * 100, 1),
+                "cpu_inti": info_server.get("cpu_inti"),
+                "ram_persen": round(float(info_server.get("ram_persen") or 0) * 100, 1),
+                "disk_persen": round(float(info_server.get("disk_persen") or 0) * 100, 1),
+            }
+        if db is not None:
+            try:
+                maks_sd = db.execute("SELECT MAX(waktu_us) FROM sumber_daya").fetchone()[0]
+                if maks_sd:
+                    awal_sd = int(maks_sd) - int(hari) * 24 * 3600 * 1_000_000
+                    r_sd = db.execute(
+                        "SELECT COUNT(*), AVG(cpu_persen), MAX(cpu_persen), AVG(ram_persen), MAX(ram_persen), AVG(ram_pakai_mb) "
+                        "FROM sumber_daya WHERE waktu_us >= ?", (awal_sd,)).fetchone()
+                    if r_sd and r_sd[0]:
+                        srv_ctx["rata_rata_overhead"] = {
+                            "sampel": int(r_sd[0]),
+                            "cpu_rata_persen": round(float(r_sd[1] or 0) * 100, 1),
+                            "cpu_maks_persen": round(float(r_sd[2] or 0) * 100, 1),
+                            "ram_rata_persen": round(float(r_sd[3] or 0) * 100, 1),
+                            "ram_maks_persen": round(float(r_sd[4] or 0) * 100, 1),
+                            "ram_rata_mb": round(float(r_sd[5] or 0), 1),
+                        }
+            except Exception:
+                pass
+        if jumlah_review_terbuka is not None:
+            srv_ctx["antrean_review_terbuka"] = int(jumlah_review_terbuka)
+        konteks["kesehatan_server"] = srv_ctx or {"catatan": "metrik sistem belum tersedia"}
+
+    return konteks
 
 
 def _jalankan_tercache(path_konfig, jenis, konteks, prompt_user, profil_id=None, model_override=None,
@@ -881,12 +1099,20 @@ def analisis_ringkasan(path_konfig, db, hari=1, profil_id=None, model_override=N
 
 
 def chat_keamanan(path_konfig, db, pesan_baru, riwayat_chat=None, profil_id=None, model_override=None,
-                  hari=1, transport=_http_req):
+                  hari=1, transport=_http_req, cakupan=None, path_blokir=None, path_blokir_status=None,
+                  model_dir=None, aturan_adaptasi=None, kasus_selesai=None, ringkasan_rekaman=None,
+                  status_rekam=None, info_server=None, jumlah_review_terbuka=None):
     pesan = (pesan_baru or "").strip()[:1000]
     if not pesan:
         raise ValueError("Pesan tidak boleh kosong.")
-    konteks = kumpulkan_konteks_ringkasan(db, hari=hari) if db is not None else {"catatan": "log deteksi belum terhubung"}
-    sistem = PROMPT_SISTEM + "\n\nRingkasan kondisi server ASUNA NIDS saat ini:\n" + json.dumps(konteks, ensure_ascii=False)
+    konteks = kumpulkan_konteks_lengkap(
+        db=db, hari=hari, cakupan=cakupan,
+        path_blokir=path_blokir, path_blokir_status=path_blokir_status,
+        model_dir=model_dir, aturan_adaptasi=aturan_adaptasi, kasus_selesai=kasus_selesai,
+        ringkasan_rekaman=ringkasan_rekaman, status_rekam=status_rekam,
+        info_server=info_server, jumlah_review_terbuka=jumlah_review_terbuka,
+    )
+    sistem = PROMPT_SISTEM + "\n\nRingkasan kondisi sistem ASUNA NIDS saat ini:\n" + json.dumps(konteks, ensure_ascii=False)
     data = baca(path_konfig)
     profil = cari_profil(data, profil_id)
     if profil is None:
@@ -906,6 +1132,7 @@ def chat_keamanan(path_konfig, db, pesan_baru, riwayat_chat=None, profil_id=None
     }
 
 
-def tanya_keamanan(path_konfig, db, pertanyaan, profil_id=None, model_override=None, hari=1, transport=_http_req):
+def tanya_keamanan(path_konfig, db, pertanyaan, profil_id=None, model_override=None, hari=1,
+                   transport=_http_req, **kw):
     return chat_keamanan(path_konfig, db, pertanyaan, riwayat_chat=None, profil_id=profil_id,
-                         model_override=model_override, hari=hari, transport=transport)
+                         model_override=model_override, hari=hari, transport=transport, **kw)
