@@ -593,6 +593,7 @@ def test_organisasi_branding_dan_zona_waktu(c, app_dasar):
     h0 = c.get("/pengguna?tab=branding").get_data(as_text=True)
     assert "Organization &amp; Branding" in h0 and "asuna-mark-ikon" not in h0 and 'style="' not in h0
     assert "Self-Hosted" not in h0 and "Dashboard Font" not in h0
+    assert "Anomaly Surveillance &amp; Network Alerts" in h0
 
     # Admin mengubah nama organisasi, tagline, zona waktu -> WIB, dan unggah logo PNG valid
     png_min = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"

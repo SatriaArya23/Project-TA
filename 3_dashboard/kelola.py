@@ -204,7 +204,7 @@ def pengaturan_org(a):
     if a.nama is not None:
         data["nama_organisasi"] = a.nama.strip()[:80]
     if a.tagline is not None:
-        data["tagline_organisasi"] = a.tagline.strip()[:80] or "Anomaly Detection"
+        data["tagline_organisasi"] = a.tagline.strip()[:80] or "Anomaly Surveillance & Network Alerts"
     if a.zona is not None:
         z = a.zona.strip().upper()
         if z not in waktu.ZONA_MAP:

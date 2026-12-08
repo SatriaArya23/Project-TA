@@ -337,9 +337,12 @@ def ringkas_penggunaan_ai(db=None, offset_jam=8):
     }
 
 
+TAGLINE_BAWAAN = "Anomaly Surveillance & Network Alerts"
+_TAGLINE_LAMA = ("", "Anomaly Detection", "Anomaly Surveillance and Unified Network Alerting")
+
 PENGATURAN_BAWAAN = {
     "nama_organisasi": "",
-    "tagline_organisasi": "Anomaly Surveillance and Unified Network Alerting",
+    "tagline_organisasi": TAGLINE_BAWAAN,
     "logo_berkas": "",
     "zona_waktu": "WITA",
 }
@@ -352,6 +355,8 @@ def baca_pengaturan(db=None):
     for r in db.execute("SELECT kunci, nilai FROM pengaturan").fetchall():
         if r["kunci"] in hasil and r["nilai"] is not None:
             hasil[r["kunci"]] = r["nilai"]
+    if hasil.get("tagline_organisasi") in _TAGLINE_LAMA:
+        hasil["tagline_organisasi"] = TAGLINE_BAWAAN
     return hasil
 
 

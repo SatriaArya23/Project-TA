@@ -657,7 +657,7 @@ def simpan_organisasi():
     f = request.form
     org_lama = pengaturan_aktif()
     nama_org = (f.get("nama_organisasi") or "").strip()[:80]
-    tagline = (f.get("tagline_organisasi") or "").strip()[:80] or "Anomaly Surveillance and Unified Network Alerting"
+    tagline = (f.get("tagline_organisasi") or "").strip()[:80] or "Anomaly Surveillance & Network Alerts"
     zona = (f.get("zona_waktu") or "WITA").strip().upper()
     if zona not in waktu.ZONA_MAP:
         zona = "WITA"

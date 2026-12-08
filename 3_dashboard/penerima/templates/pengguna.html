@@ -41,7 +41,7 @@
         <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. PT Hotdog Water Sport">
       </label>
       <label><span class="lbl-judul">Sidebar Subtitle</span>
-        <input name="tagline_organisasi" value="{{ 'Anomaly Surveillance and Unified Network Alerting' if (not branding.tagline_organisasi or branding.tagline_organisasi == 'Anomaly Detection') else branding.tagline_organisasi }}" maxlength="80" placeholder="e.g. VPS Security Monitor">
+        <input name="tagline_organisasi" value="{{ branding.tagline_organisasi }}" maxlength="80" placeholder="e.g. Anomaly Surveillance &amp; Network Alerts">
       </label>
     </div>
     <div class="model-form-grid atas-jarak">
