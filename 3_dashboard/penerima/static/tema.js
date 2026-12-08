@@ -51,5 +51,19 @@
         akar.setAttribute("data-sisi", "");
       }
     });
+
+    document.querySelectorAll("[data-lihat-sandi]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var targetId = btn.getAttribute("aria-controls");
+        var inp = targetId ? document.getElementById(targetId) : btn.parentElement.querySelector("input");
+        if (!inp) return;
+        var tampil = inp.type === "password";
+        inp.type = tampil ? "text" : "password";
+        btn.classList.toggle("terlihat", tampil);
+        btn.setAttribute("aria-pressed", tampil ? "true" : "false");
+        btn.setAttribute("aria-label", tampil ? "Hide password" : "Show password");
+        btn.setAttribute("title", tampil ? "Hide password" : "Show password");
+      });
+    });
   });
 })();

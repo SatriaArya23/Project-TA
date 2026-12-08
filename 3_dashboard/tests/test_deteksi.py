@@ -217,8 +217,8 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
 def test_login_tengah_tanpa_foto_latar(app_dasar):
     k = app_dasar.test_client()
     h = k.get("/login").get_data(as_text=True)
-    assert "ASUNA · Anomaly Detection" in h and "Sign in to ASUNA" in h and "asuna-wordmark" in h
-    assert "asuna-mark-ikon" not in h
+    assert "Sign in to ASUNA" in h and "asuna-wordmark" in h and "data-lihat-sandi" in h
+    assert "ASUNA · Anomaly Detection" not in h and "asuna-mark-ikon" not in h
     assert "logo-hotdog.png" not in h and "foto-anemon" not in h and "foto-karang" not in h and "wz-login-media" not in h
     assert 'style="' not in h
 

@@ -9,7 +9,9 @@
       {% else %}
       <span class="asuna-wordmark besar"><span class="asuna-mark-teks">ASUNA</span></span>
       {% endif %}
-      <span class="wz-pill-root">ASUNA · {{ branding.nama_organisasi or branding.tagline_organisasi or 'Anomaly Detection' }}</span>
+      {% if branding.nama_organisasi %}
+      <span class="login-org">{{ branding.nama_organisasi }}</span>
+      {% endif %}
     </div>
     <h1>Sign in to ASUNA</h1>
     {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
@@ -24,6 +26,10 @@
       <div class="wz-field">
         <svg class="wz-field-ikon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9.5" rx="1.8"/><path d="M8 11V7.8a4 4 0 0 1 8 0V11"/></svg>
         <input id="p-login" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <button type="button" class="wz-eye-btn" data-lihat-sandi aria-controls="p-login" aria-label="Show password" aria-pressed="false" title="Show password">
+          <svg class="ikon mata-buka" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="ikon mata-tutup" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5.5c6.2 0 10 6.5 10 6.5a18.2 18.2 0 0 1-3.3 4.1"/><path d="M6.3 6.3A18.3 18.3 0 0 0 2 12s3.8 6.5 10 6.5c1.5 0 2.9-.3 4.2-.8"/></svg>
+        </button>
       </div>
       <button type="submit" class="utama">Sign In</button>
     </form>

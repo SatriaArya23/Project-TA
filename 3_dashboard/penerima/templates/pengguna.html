@@ -33,7 +33,7 @@
       {% endif %}
       <div class="profil-identitas">
         <strong>{{ branding.nama_organisasi or 'ASUNA NIDS (Default)' }}</strong>
-        <span class="kecil redup">{{ branding.tagline_organisasi or 'Anomaly Detection' }} · {{ zona_teks }}</span>
+        <span class="kecil redup">{{ branding.tagline_organisasi or 'Anomaly Surveillance and Unified Network Alerting' }} · {{ zona_teks }}</span>
       </div>
     </div>
     <p class="kecil redup branding-ket">Customize your organization name, display timezone, and optional logo so ASUNA adapts cleanly to any self-hosted VPS deployment.</p>
@@ -44,8 +44,8 @@
       <label><span class="lbl-judul">Organization / Company Name <span class="redup">(optional)</span></span>
         <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. PT Hotdog Water Sport">
       </label>
-      <label><span class="lbl-judul">Sign-In Tagline</span>
-        <input name="tagline_organisasi" value="{{ branding.tagline_organisasi or 'Anomaly Detection' }}" maxlength="80" placeholder="Anomaly Detection">
+      <label><span class="lbl-judul">Sidebar Subtitle / Tagline</span>
+        <input name="tagline_organisasi" value="{{ 'Anomaly Surveillance and Unified Network Alerting' if (not branding.tagline_organisasi or branding.tagline_organisasi == 'Anomaly Detection') else branding.tagline_organisasi }}" maxlength="80" placeholder="Anomaly Surveillance and Unified Network Alerting">
       </label>
     </div>
     <div class="model-form-grid atas-jarak">

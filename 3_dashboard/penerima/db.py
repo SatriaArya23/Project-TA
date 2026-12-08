@@ -339,7 +339,7 @@ def ringkas_penggunaan_ai(db=None, offset_jam=8):
 
 PENGATURAN_BAWAAN = {
     "nama_organisasi": "",
-    "tagline_organisasi": "Anomaly Detection",
+    "tagline_organisasi": "Anomaly Surveillance and Unified Network Alerting",
     "logo_berkas": "",
     "zona_waktu": "WITA",
 }

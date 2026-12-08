@@ -128,8 +128,8 @@ small { font-size: .84em; }
   min-height: 58px; padding: 12px 14px; border-bottom: 1px solid var(--garis-dalam); }
 .wz-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; color: var(--teks); min-width: 0; }
 .wz-brand:hover { text-decoration: none; }
-.wz-brand-sub { font-size: 11px; font-weight: 500; color: var(--redup); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis; max-width: 196px; line-height: 1.25; }
+.wz-brand-sub { font-size: 10.5px; font-weight: 500; color: var(--redup); line-height: 1.3;
+  max-width: 204px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .logo-gambar { display: block; height: 26px; width: auto; max-width: 150px; object-fit: contain; }
 .asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: .14em;
   font: 800 18px/1 var(--sans); text-transform: uppercase; }
@@ -490,27 +490,37 @@ pre.perintah { background: var(--panel-2); border: 1px solid var(--garis); borde
 .langkah .nomor { display: inline-block; width: 22px; height: 22px; border-radius: 50%; background: var(--aksen-lembut);
   color: var(--aksen-teks); text-align: center; font: 700 12px/22px var(--sans); flex: none; }
 
-/* ------------------------------------------------------------------ halaman login (tengah bersih tanpa foto latar) */
+/* ------------------------------------------------------------------ halaman login (kartu terpusat bersih) */
 .login-sudut { position: fixed; top: 16px; right: 16px; z-index: 20; }
 .login-sudut .tema-tombol { border: 1px solid var(--garis); background: var(--papan); box-shadow: var(--bayangan); }
-.isi-login { min-height: 100vh; display: flex; padding: 0; background: var(--papan); }
+.isi-login { min-height: 100vh; display: flex; padding: 0; background: var(--latar); }
 .wz-login-center { flex: 1; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-  padding: 28px 20px; background: var(--papan); }
-.login { width: 100%; max-width: 380px; padding: 8px 4px; }
-.login-merek { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; margin-bottom: 22px; }
+  padding: 28px 18px; background: var(--latar); }
+.login { width: 100%; max-width: 400px; padding: 32px 28px 28px; background: var(--papan);
+  border: 1px solid var(--garis); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, .08); }
+:root[data-theme="dark"] .login { box-shadow: 0 12px 32px rgba(0, 0, 0, .42); }
+.login-merek { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; margin-bottom: 14px; }
 .login-logo { display: block; width: 172px; max-width: 100%; height: auto; }
-.login h1 { font: 400 20px/1.3 var(--sans); text-align: center; margin: 0 0 20px; color: var(--teks); }
+.login-org { font-size: 12.5px; font-weight: 500; color: var(--redup); }
+.login h1 { font: 500 18px/1.3 var(--sans); text-align: center; margin: 0 0 22px; color: var(--teks-2); }
 .login .galat { margin-bottom: 14px; }
 .login label { margin: 12px 0 5px; font-size: 12px; font-weight: 600; color: var(--teks-2); }
-.wz-field { display: flex; align-items: center; border: 1px solid var(--garis-kuat); border-radius: 4px;
-  background: var(--panel-2); transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease; }
+.wz-field { display: flex; align-items: center; border: 1px solid var(--garis-kuat); border-radius: 5px;
+  background: var(--panel-2); transition: border-color .12s ease, box-shadow .12s ease; }
 .wz-field:focus-within { border-color: var(--aksen); box-shadow: 0 0 0 2px var(--aksen-lembut); background: var(--papan); }
 .wz-field-ikon { width: 16px; height: 16px; margin-left: 11px; flex: none; fill: none; stroke: var(--redup);
   stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .wz-field:focus-within .wz-field-ikon { stroke: var(--aksen); }
 .wz-field input { flex: 1; min-width: 0; border: none; background: transparent; padding: 9px 11px; margin: 0; font-size: 13.5px; }
+.wz-field input::-ms-reveal, .wz-field input::-ms-clear { display: none; }
 .wz-field input:focus { outline: none; }
-.login button.utama { margin-top: 20px; padding: 10px 16px; font-size: 13.5px; border-radius: 4px; }
+.wz-eye-btn { display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent;
+  color: var(--redup); padding: 6px 10px; cursor: pointer; flex: none; border-radius: 4px; }
+.wz-eye-btn:hover { color: var(--teks); background: transparent; border-color: transparent; }
+.wz-eye-btn .mata-tutup { display: none; }
+.wz-eye-btn.terlihat .mata-buka { display: none; }
+.wz-eye-btn.terlihat .mata-tutup { display: inline-block; }
+.login button.utama { margin-top: 20px; padding: 10px 16px; font-size: 13.5px; border-radius: 5px; }
 
 /* ------------------------------------------------------------------ pengguna & akun */
 .kotak-sandi { margin: 0; padding: 12px 16px; border: 1px solid var(--ok); background: var(--ok-lembut); border-radius: 4px; }
