@@ -1,5 +1,5 @@
 {% extends "dasar.html" %}
-{% block judul %}Asisten AI{% endblock %}
+{% block judul %}AI Assistant{% endblock %}
 {% block isi %}
 {% if not siap %}<p class="peringatan">Folder konfigurasi AI bersama belum ada di server ini; jalankan <code>pasang-deteksi.sh</code> terlebih dahulu.</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
@@ -10,6 +10,11 @@
     <h2>Obrolan Asisten AI</h2>
     <div class="aksi-baris">
       <span class="wz-tag">{{ riwayat_chat|length }} pesan</span>
+      {% if sesi_token_total %}
+      <span class="token-pill" title="Input {{ sesi_token_masuk|angka }} · Output {{ sesi_token_keluar|angka }} token">
+        {{ sesi_token_total|angka }} token sesi ini
+      </span>
+      {% endif %}
       {% if boleh_pakai_ai and riwayat_chat %}
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -35,6 +40,11 @@
       <div class="ai-pesan-meta">
         <strong>{{ 'Anda' if m.role == 'user' else ('Asisten · ' + (m.koneksi_nama or 'AI')) }}</strong>
         {% if m.model %}<span class="lencana model">{{ m.model }}</span>{% endif %}
+        {% if m.role == 'assistant' and m.token_total %}
+        <span class="token-pill kecil" title="Token masuk: {{ (m.token_masuk or 0)|angka }} · Token keluar: {{ (m.token_keluar or 0)|angka }}">
+          {% if m.token_perkiraan %}≈ {% endif %}{{ m.token_total|angka }} token ({{ (m.token_masuk or 0)|angka }} in · {{ (m.token_keluar or 0)|angka }} out)
+        </span>
+        {% endif %}
         <span class="redup">{{ m.waktu_utc|wita }}</span>
       </div>
       <div class="ai-teks">{{ m.konten }}</div>
@@ -77,6 +87,73 @@
   {% else %}
   <p class="redup">Hanya administrator dan analis yang dapat mengirim pertanyaan ke asisten AI.</p>
   {% endif %}
+</section>
+
+<section class="wz-card">
+  <div class="wz-card-head">
+    <h2>Pemakaian Token AI</h2>
+    <span class="wz-tag">Chat · Ringkasan · Analisis IP · Telegram</span>
+  </div>
+  <div class="sd-inner">
+    <div class="ai-usage-grid">
+      <div class="sd-tile">
+        <div class="sd-tile-head">
+          <span class="sd-tile-label">Hari ini ({{ zona_label }})</span>
+          <span class="sd-tile-sub">{{ usage_ringkas.hari_ini.panggilan|angka }} panggilan</span>
+        </div>
+        <p class="angka-besar">{{ usage_ringkas.hari_ini.total|angka }}</p>
+        <div class="kecil redup">{{ usage_ringkas.hari_ini.masuk|angka }} in · {{ usage_ringkas.hari_ini.keluar|angka }} out{% if usage_ringkas.hari_ini.cache_hit %} · {{ usage_ringkas.hari_ini.cache_hit }} cache{% endif %}</div>
+      </div>
+      <div class="sd-tile">
+        <div class="sd-tile-head">
+          <span class="sd-tile-label">30 hari terakhir</span>
+          <span class="sd-tile-sub">{{ usage_ringkas.bulan_ini.panggilan|angka }} panggilan</span>
+        </div>
+        <p class="angka-besar">{{ usage_ringkas.bulan_ini.total|angka }}</p>
+        <div class="kecil redup">{{ usage_ringkas.bulan_ini.masuk|angka }} in · {{ usage_ringkas.bulan_ini.keluar|angka }} out</div>
+      </div>
+      <div class="sd-tile">
+        <div class="sd-tile-head">
+          <span class="sd-tile-label">Total akumulasi</span>
+          <span class="sd-tile-sub">{{ usage_ringkas.total.panggilan|angka }} panggilan</span>
+        </div>
+        <p class="angka-besar">{{ usage_ringkas.total.total|angka }}</p>
+        <div class="kecil redup">{{ usage_ringkas.total.masuk|angka }} in · {{ usage_ringkas.total.keluar|angka }} out</div>
+      </div>
+    </div>
+    {% if usage_ringkas.per_model %}
+    <div class="wz-inner-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Koneksi</th>
+            <th>Model</th>
+            <th class="kanan">Panggilan</th>
+            <th class="kanan">Input</th>
+            <th class="kanan">Output</th>
+            <th class="kanan">Total token</th>
+            <th>Terakhir ({{ zona_label }})</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in usage_ringkas.per_model %}
+          <tr>
+            <td><strong>{{ row.koneksi_nama }}</strong></td>
+            <td class="mono">{{ row.model }}</td>
+            <td class="kanan">{{ row.panggilan|angka }}</td>
+            <td class="kanan redup">{{ row.masuk|angka }}</td>
+            <td class="kanan redup">{{ row.keluar|angka }}</td>
+            <td class="kanan tebal">{{ row.total|angka }}</td>
+            <td class="redup nowrap">{{ row.terakhir_utc|wita }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="redup kecil">Belum ada pemakaian token tercatat. Jumlah token otomatis direkam setiap kali Anda mengirim pertanyaan ke Asisten AI.</p>
+    {% endif %}
+  </div>
 </section>
 
 <section class="wz-card">

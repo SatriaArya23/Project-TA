@@ -86,7 +86,12 @@
     <div class="ai-hasil-meta">
       <span class="lencana ok">{{ hasil_ai.profil_nama }}</span>
       <span class="wz-tag mono">{{ hasil_ai.model }}</span>
-      <span class="redup kecil">{{ hasil_ai.waktu_utc|wita }} WITA{% if hasil_ai.dari_cache %} · cache{% endif %}</span>
+      {% if hasil_ai.dari_cache %}
+      <span class="token-pill kecil">cache · 0 token baru</span>
+      {% elif hasil_ai.usage and hasil_ai.usage.total %}
+      <span class="token-pill kecil">{% if hasil_ai.usage.perkiraan %}≈ {% endif %}{{ hasil_ai.usage.total|angka }} token ({{ hasil_ai.usage.masuk|angka }} in · {{ hasil_ai.usage.keluar|angka }} out)</span>
+      {% endif %}
+      <span class="redup kecil">{{ hasil_ai.waktu_utc|wita }} {{ zona_label }}</span>
     </div>
     <div class="ai-teks">{{ hasil_ai.teks }}</div>
   </div>

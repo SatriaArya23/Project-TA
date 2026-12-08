@@ -12,7 +12,7 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from penerima.db import buka, inisialisasi, sekarang
+from penerima.db import baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan
 from penerima.keamanan import buat_token, hash_token
 
 POLA_INSTALASI = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
@@ -196,6 +196,29 @@ def pengguna_nonaktif(a):
     print("Pengguna '%s' dinonaktifkan." % a.username if n else "Pengguna tidak ada.")
 
 
+def pengaturan_org(a):
+    """Atur identitas organisasi, tagline, dan zona waktu tampilan (white-label)."""
+    from penerima import waktu
+    con = db()
+    data = {}
+    if a.nama is not None:
+        data["nama_organisasi"] = a.nama.strip()[:80]
+    if a.tagline is not None:
+        data["tagline_organisasi"] = a.tagline.strip()[:80] or "Anomaly Detection"
+    if a.zona is not None:
+        z = a.zona.strip().upper()
+        if z not in waktu.ZONA_MAP:
+            sys.exit("Zona waktu tidak dikenal (pilih: %s)." % ", ".join(waktu.ZONA_MAP.keys()))
+        data["zona_waktu"] = z
+    if data:
+        simpan_pengaturan(data, db=con)
+    cur = baca_pengaturan(db=con)
+    print("Organisasi : %s" % (cur["nama_organisasi"] or "(default ASUNA)"))
+    print("Tagline    : %s" % cur["tagline_organisasi"])
+    print("Zona waktu : %s" % cur["zona_waktu"])
+    print("Logo kustom: %s" % (cur["logo_berkas"] or "(teks ASUNA default)"))
+
+
 def main():
     p = argparse.ArgumentParser(prog="tanids-kelola", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -233,6 +256,12 @@ def main():
     s.set_defaults(f=pengguna_tambah)
     sub.add_parser("pengguna-daftar").set_defaults(f=pengguna_daftar)
     s = sub.add_parser("pengguna-nonaktif"); s.add_argument("username"); s.set_defaults(f=pengguna_nonaktif)
+
+    s = sub.add_parser("pengaturan-org", help="atur nama organisasi, tagline, dan zona waktu dashboard")
+    s.add_argument("--nama", help="nama perusahaan / organisasi (kosongkan untuk default ASUNA)")
+    s.add_argument("--tagline", help="tagline pada halaman login")
+    s.add_argument("--zona", help="zona waktu tampilan (WIB / WITA / WIT / UTC)")
+    s.set_defaults(f=pengaturan_org)
 
     a = p.parse_args()
     a.f(a)

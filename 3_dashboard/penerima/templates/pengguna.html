@@ -1,5 +1,5 @@
 {% extends "dasar.html" %}
-{% block judul %}Pengaturan & Pengguna{% endblock %}
+{% block judul %}Settings{% endblock %}
 {% block isi %}
 {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
 {% if ok %}<p class="berhasil">{{ ok }}</p>{% endif %}
@@ -9,6 +9,59 @@
   <p class="sandi mono">{{ baru.sandi }}</p>
 </div>
 {% endif %}
+
+<section class="panel-kartu">
+  <div class="panel-kepala">
+    <h2>Organisasi &amp; Branding</h2>
+    <span class="wz-tag">Self-Hosted · White-Label</span>
+  </div>
+  <div class="branding-baris">
+    <div class="branding-pratinjau">
+      {% if branding.logo_berkas %}
+      <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
+      {% else %}
+      <span class="asuna-wordmark"><svg class="asuna-mark-ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.8v5.6c0 5 3.2 9.4 7.5 10.6 4.3-1.2 7.5-5.6 7.5-10.6V5.8L12 2.5z"/><path d="M9.2 12.4 11.2 14.4 15.2 9.8"/></svg><span class="asuna-mark-teks">ASUNA</span></span>
+      {% endif %}
+      <div class="profil-identitas">
+        <strong>{{ branding.nama_organisasi or 'ASUNA NIDS (Default)' }}</strong>
+        <span class="kecil redup">{{ branding.tagline_organisasi or 'Anomaly Detection' }} · {{ zona_teks }}</span>
+      </div>
+    </div>
+    <p class="kecil redup branding-ket">Sesuaikan nama perusahaan, zona waktu tampilan, dan logo (opsional) agar ASUNA siap digunakan di VPS organisasi mana pun.</p>
+  </div>
+  <form method="post" action="{{ url_for('web.simpan_organisasi') }}" enctype="multipart/form-data" class="formulir form-penuh atas-jarak">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="model-form-grid">
+      <label><span class="lbl-judul">Nama organisasi / perusahaan <span class="redup">(opsional)</span></span>
+        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="mis. PT Hotdog Water Sport">
+      </label>
+      <label><span class="lbl-judul">Tagline halaman masuk</span>
+        <input name="tagline_organisasi" value="{{ branding.tagline_organisasi or 'Anomaly Detection' }}" maxlength="80" placeholder="Anomaly Detection">
+      </label>
+    </div>
+    <div class="model-form-grid atas-jarak">
+      <label><span class="lbl-judul">Zona waktu tampilan</span>
+        <select name="zona_waktu">
+          {% for kode, label, _jam in zona_opsi %}
+          <option value="{{ kode }}" {% if branding.zona_waktu == kode %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label><span class="lbl-judul">Logo kustom <span class="redup">(PNG/JPG/WEBP, maks 1 MB · kosong = teks ASUNA)</span></span>
+        <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
+      </label>
+    </div>
+    {% if branding.logo_berkas %}
+    <label class="cek-baris atas-jarak">
+      <input type="checkbox" name="hapus_logo" value="1">
+      <span>Hapus logo kustom dan kembali ke logo teks ASUNA</span>
+    </label>
+    {% endif %}
+    <div class="aksi-form akhir">
+      <button type="submit" class="utama sedang">Simpan branding</button>
+    </div>
+  </form>
+</section>
 
 <div class="panel-grid-2">
   <section class="panel-kartu">

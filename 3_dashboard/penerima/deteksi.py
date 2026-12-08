@@ -31,7 +31,9 @@ from urllib.parse import urlsplit
 from flask import Blueprint, Response, abort, current_app, g, redirect, render_template, request, session, url_for
 
 from . import grafik, harian, sistem, statistik, waktu  # noqa: F401  (statistik menyiapkan sys.path untuk nids)
-from .db import catat_audit, koneksi, sekarang
+from .db import (catat_audit, catat_penggunaan_ai, koneksi, ringkas_penggunaan_ai, sekarang,
+                 tarik_penggunaan_ai_eksternal)
+from .web import pengaturan_aktif
 from .keamanan import boleh, cek_csrf, ip_klien, pengguna_aktif, wajib_hak, wajib_login
 from nids.dugaan import dugaan  # noqa: E402
 from nids.umpan_balik import (BATAS_CONTAMINATION, TEKS_STATUS, ambang_model, hampir_anomali,  # noqa: E402
@@ -96,17 +98,24 @@ def ip_valid(teks):
         return None
 
 
-def baca_wita(teks):
-    """'YYYY-MM-DDTHH:MM' (input datetime-local, WITA) -> mikrodetik UTC."""
+def _tz_aktif():
     try:
-        d = datetime.strptime((teks or "").strip()[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=waktu.WITA)
+        return pengaturan_aktif()["tz"]
+    except RuntimeError:
+        return waktu.WITA
+
+
+def baca_wita(teks):
+    """'YYYY-MM-DDTHH:MM' (input datetime-local, zona aktif) -> mikrodetik UTC."""
+    try:
+        d = datetime.strptime((teks or "").strip()[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=_tz_aktif())
     except ValueError:
         return None
     return int(d.timestamp() * 1e6)
 
 
 def isi_wita(us):
-    return dt_us(us).astimezone(waktu.WITA).strftime("%Y-%m-%dT%H:%M") if us else ""
+    return dt_us(us).astimezone(_tz_aktif()).strftime("%Y-%m-%dT%H:%M") if us else ""
 
 
 def status_modul(db):
@@ -170,7 +179,7 @@ def persen(x, d=2):
 def filter_wita_us(us):
     if not us:
         return "—"
-    d = dt_us(int(us)).astimezone(waktu.WITA)
+    d = dt_us(int(us)).astimezone(_tz_aktif())
     return "%d %s %d, %02d.%02d.%02d" % (d.day, waktu.BULAN[d.month - 1], d.year, d.hour, d.minute, d.second)
 
 
@@ -602,8 +611,11 @@ def ringkas_ai():
             current_app.config["AI_CONFIG_PATH"], db, hari=hari, profil_id=profil_id,
             model_override=model_req, paksa_baru=paksa, **_ai_transport_kw(),
         )
+        catat_penggunaan_ai("ringkasan", p["username"], hasil)
+        u = hasil.get("usage") or {}
+        tok_ket = " · cache" if hasil.get("dari_cache") else (" · %d token" % int(u.get("total") or 0))
         catat_audit("AI_RINGKAS", aktor=p["username"], ip=ip_klien(), kode=200,
-                    ket="%s · %s (%s)" % (rentang, hasil["profil_nama"], hasil["model"]))
+                    ket="%s · %s (%s)%s" % (rentang, hasil["profil_nama"], hasil["model"], tok_ket))
         return _render_ringkasan(rentang, hasil_ai=hasil)
     except (ValueError, RuntimeError) as e:
         catat_audit("AI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="ringkas: " + str(e))
@@ -811,8 +823,11 @@ def analisis_ip_ai(ip):
             diblokir=bool(blokir_ip(ip_norm)),
             paksa_baru=paksa, **_ai_transport_kw(),
         )
+        catat_penggunaan_ai("analisis_ip", p["username"], hasil)
+        u = hasil.get("usage") or {}
+        tok_ket = " · cache" if hasil.get("dari_cache") else (" · %d token" % int(u.get("total") or 0))
         catat_audit("AI_ANALISIS_IP", aktor=p["username"], ip=ip_klien(), kode=200,
-                    ket="%s · %s (%s)" % (ip_norm, hasil["profil_nama"], hasil["model"]))
+                    ket="%s · %s (%s)%s" % (ip_norm, hasil["profil_nama"], hasil["model"], tok_ket))
         return _render_ip(ip_norm, hasil_ai=hasil)
     except (ValueError, RuntimeError) as e:
         catat_audit("AI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="ip %s: %s" % (ip_norm, e))
@@ -1057,7 +1072,8 @@ def unggah_model():
 # ------------------------------------------------------------------ Asisten Multi-AI Dinamis & Chat
 def _riwayat_chat_user(db_pen, username):
     return [dict(r) for r in db_pen.execute(
-        "SELECT id, waktu_utc, role, koneksi_nama, model, konten FROM ai_chat "
+        "SELECT id, waktu_utc, role, koneksi_nama, model, konten, "
+        "token_masuk, token_keluar, token_total, token_perkiraan FROM ai_chat "
         "WHERE username = ? ORDER BY id DESC LIMIT 20", (username,)).fetchall()][::-1]
 
 
@@ -1100,18 +1116,26 @@ def ai_halaman():
                     **_ai_transport_kw(),
                 )
                 wkt = sekarang()
+                u = hasil_tanya.get("usage") or {}
+                t_in = int(u.get("masuk") or 0)
+                t_out = int(u.get("keluar") or 0)
+                t_tot = int(u.get("total") or (t_in + t_out))
+                t_est = 1 if u.get("perkiraan") else 0
                 db_pen.execute(
                     "INSERT INTO ai_chat (username, waktu_utc, role, koneksi_nama, model, konten) VALUES (?,?,?,?,?,?)",
                     (p["username"], wkt, "user", hasil_tanya["profil_nama"], hasil_tanya["model"], isi["tanya"]))
                 db_pen.execute(
-                    "INSERT INTO ai_chat (username, waktu_utc, role, koneksi_nama, model, konten) VALUES (?,?,?,?,?,?)",
+                    "INSERT INTO ai_chat (username, waktu_utc, role, koneksi_nama, model, konten, "
+                    "token_masuk, token_keluar, token_total, token_perkiraan) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (p["username"], hasil_tanya["waktu_utc"], "assistant",
-                     hasil_tanya["profil_nama"], hasil_tanya["model"], hasil_tanya["teks"]))
+                     hasil_tanya["profil_nama"], hasil_tanya["model"], hasil_tanya["teks"],
+                     t_in, t_out, t_tot, t_est))
                 db_pen.commit()
+                catat_penggunaan_ai("chat", p["username"], hasil_tanya, db=db_pen)
                 isi["tanya"] = ""
                 catat_audit("AI_TANYA", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s (%s): %s" % (hasil_tanya["profil_nama"], hasil_tanya["model"],
-                                                 f.get("pertanyaan", "").strip()[:80]))
+                            ket="%s (%s · %d token): %s" % (hasil_tanya["profil_nama"], hasil_tanya["model"],
+                                                            t_tot, f.get("pertanyaan", "").strip()[:70]))
             else:
                 wajib_hak("kelola_ai", "Hanya administrator yang dapat mengelola konfigurasi AI.")
                 if not siap:
@@ -1161,10 +1185,13 @@ def ai_halaman():
                     return redirect(url_for("deteksi.ai_halaman"))
                 elif aksi == "uji":
                     res = asisten_ai.uji_profil(path, f.get("id", ""), **_ai_transport_kw())
+                    catat_penggunaan_ai("uji", p["username"], res, db=db_pen)
+                    u_uji = res.get("usage") or {}
                     catat_audit("AI_UJI", aktor=p["username"], ip=ip_klien(), kode=200,
-                                ket="%s (%s · %.2fs)" % (res["profil"], res["model"], res["latensi_detik"]))
-                    session["_kilas_ok"] = "Koneksi ke “%s” (%s) berhasil dalam %.2f detik: %s" % (
-                        res["profil"], res["model"], res["latensi_detik"], res["balasan"])
+                                ket="%s (%s · %.2fs · %d token)" % (res["profil"], res["model"], res["latensi_detik"],
+                                                                     int(u_uji.get("total") or 0)))
+                    session["_kilas_ok"] = "Koneksi ke “%s” (%s) berhasil dalam %.2f detik (%d token): %s" % (
+                        res["profil"], res["model"], res["latensi_detik"], int(u_uji.get("total") or 0), res["balasan"])
                     return redirect(url_for("deteksi.ai_halaman"))
                 else:
                     raise ValueError("Aksi konfigurasi AI tidak dikenal.")
@@ -1174,11 +1201,18 @@ def ai_halaman():
 
     ok_kilas, galat_kilas = _kilas()
     ai_list = daftar_ai()
+    tarik_penggunaan_ai_eksternal(current_app.config.get("AI_USAGE_EKSTERNAL_PATH"), db=db_pen)
     riwayat_chat = _riwayat_chat_user(db_pen, p_aktif["username"])
+    sesi_token_masuk = sum(int(m.get("token_masuk") or 0) for m in riwayat_chat if m.get("role") == "assistant")
+    sesi_token_keluar = sum(int(m.get("token_keluar") or 0) for m in riwayat_chat if m.get("role") == "assistant")
+    sesi_token_total = sum(int(m.get("token_total") or 0) for m in riwayat_chat if m.get("role") == "assistant")
+    usage_ringkas = ringkas_penggunaan_ai(db=db_pen, offset_jam=pengaturan_aktif()["zona_offset"])
     return render_template(
         "deteksi/ai.html",
         ai_list=ai_list, siap=siap, provider_opsi=asisten_ai.PROVIDER_OPSI,
         isi=isi, hasil_tanya=hasil_tanya, riwayat_chat=riwayat_chat,
+        sesi_token_masuk=sesi_token_masuk, sesi_token_keluar=sesi_token_keluar, sesi_token_total=sesi_token_total,
+        usage_ringkas=usage_ringkas,
         ok_pesan=ok or ok_kilas, galat_pesan=pesan or galat_kilas,
     ), (400 if pesan else 200)
 

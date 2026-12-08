@@ -48,9 +48,9 @@ for f in /var/lib/nids-bersama/ai_konfig.json; do
     [[ -f "$f" ]] || printf '{"aktif": null, "profil": []}\n' > "$f"
     chown root:nids "$f"; chmod 660 "$f"
 done
-touch /var/lib/nids-bersama/.ip_diblokir.lock /var/lib/nids-bersama/.rekam_kendali.lock /var/lib/nids-bersama/.ai_konfig.lock /var/lib/nids-bersama/.audit_eksternal.lock /var/lib/nids-bersama/audit_eksternal.jsonl
-chown root:nids /var/lib/nids-bersama/.ip_diblokir.lock /var/lib/nids-bersama/.rekam_kendali.lock /var/lib/nids-bersama/.ai_konfig.lock /var/lib/nids-bersama/.audit_eksternal.lock /var/lib/nids-bersama/audit_eksternal.jsonl
-chmod 660 /var/lib/nids-bersama/.ip_diblokir.lock /var/lib/nids-bersama/.rekam_kendali.lock /var/lib/nids-bersama/.ai_konfig.lock /var/lib/nids-bersama/.audit_eksternal.lock /var/lib/nids-bersama/audit_eksternal.jsonl
+touch /var/lib/nids-bersama/.ip_diblokir.lock /var/lib/nids-bersama/.rekam_kendali.lock /var/lib/nids-bersama/.ai_konfig.lock /var/lib/nids-bersama/.ai_penggunaan_eksternal.lock /var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl /var/lib/nids-bersama/.audit_eksternal.lock /var/lib/nids-bersama/audit_eksternal.jsonl
+chown root:nids /var/lib/nids-bersama/.ip_diblokir.lock /var/lib/nids-bersama/.rekam_kendali.lock /var/lib/nids-bersama/.ai_konfig.lock /var/lib/nids-bersama/.ai_penggunaan_eksternal.lock /var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl /var/lib/nids-bersama/.audit_eksternal.lock /var/lib/nids-bersama/audit_eksternal.jsonl
+chmod 660 /var/lib/nids-bersama/.ip_diblokir.lock /var/lib/nids-bersama/.rekam_kendali.lock /var/lib/nids-bersama/.ai_konfig.lock /var/lib/nids-bersama/.ai_penggunaan_eksternal.lock /var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl /var/lib/nids-bersama/.audit_eksternal.lock /var/lib/nids-bersama/audit_eksternal.jsonl
 
 install -d -m 755 "$APP"
 rm -rf "$APP/nids"
@@ -135,6 +135,9 @@ if id tanids >/dev/null 2>&1; then
     fi
     if [[ -f /etc/ta-nids-server/config.env ]] && ! grep -q '^PENERIMA_AI_CONFIG=' /etc/ta-nids-server/config.env; then
         echo "PENERIMA_AI_CONFIG=/var/lib/nids-bersama/ai_konfig.json" >> /etc/ta-nids-server/config.env
+    fi
+    if [[ -f /etc/ta-nids-server/config.env ]] && ! grep -q '^PENERIMA_AI_USAGE_EKSTERNAL=' /etc/ta-nids-server/config.env; then
+        echo "PENERIMA_AI_USAGE_EKSTERNAL=/var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl" >> /etc/ta-nids-server/config.env
     fi
     if [[ -f /etc/ta-nids-server/config.env ]] && ! grep -q '^PENERIMA_AUDIT_EKSTERNAL=' /etc/ta-nids-server/config.env; then
         echo "PENERIMA_AUDIT_EKSTERNAL=/var/lib/nids-bersama/audit_eksternal.jsonl" >> /etc/ta-nids-server/config.env

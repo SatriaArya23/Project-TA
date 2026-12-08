@@ -74,7 +74,8 @@ def label_pengirim(obj):
     return ("telegram (%s)" % nama) if nama else "telegram"
 
 
-def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, path_ai=asisten_ai.PATH_BAWAAN):
+def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, path_ai=asisten_ai.PATH_BAWAAN,
+                     path_ai_usage=None):
     msg = cb.get("message") or {}
     dari_chat = str((msg.get("chat") or {}).get("id", ""))
     if dari_chat != chat:
@@ -90,9 +91,11 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, pa
                         batas_waktu=10)
         except RuntimeError as ex:
             cetak("answerCallbackQuery gagal:", ex)
-        teks, markup, ket_audit, ok_ai = aksi_ai_ip_callback_telegram(
-            ip_req, path_log, path_ai=path_ai, path_blokir=path_blokir
-        )
+        kw_cb = {"path_ai": path_ai, "path_blokir": path_blokir}
+        if path_ai_usage:
+            kw_cb["path_usage"] = path_ai_usage
+            kw_cb["aktor"] = oleh
+        teks, markup, ket_audit, ok_ai = aksi_ai_ip_callback_telegram(ip_req, path_log, **kw_cb)
         if path_audit and ket_audit:
             audit_bersama.tulis(path_audit, "TELEGRAM_AI" if ok_ai else "TELEGRAM_AI_GAGAL",
                                 aktor=oleh, kode=(200 if ok_ai else 400), ket=ket_audit)
@@ -160,6 +163,7 @@ def main():
     ap.add_argument("--log", default="/var/lib/nids-deteksi/deteksi.db")
     ap.add_argument("--diblokir", default=bk.PATH_BAWAAN)
     ap.add_argument("--ai-konfig", default=asisten_ai.PATH_BAWAAN)
+    ap.add_argument("--ai-usage", default=asisten_ai.USAGE_PATH_BAWAAN)
     ap.add_argument("--audit-eksternal", default=audit_bersama.PATH_BAWAAN)
     a = ap.parse_args()
 
@@ -194,7 +198,8 @@ def main():
             if "callback_query" in u:
                 try:
                     tangani_callback(u["callback_query"], token, chat, a.log, a.diblokir,
-                                     path_audit=a.audit_eksternal, path_ai=a.ai_konfig)
+                                     path_audit=a.audit_eksternal, path_ai=a.ai_konfig,
+                                     path_ai_usage=a.ai_usage)
                 except Exception as ex:
                     traceback.print_exc()
                     cetak("galat callback:", ex)
@@ -229,7 +234,8 @@ def main():
                     elif p[0] == "models" and not p[1]:
                         teks, markup = panel_ai_telegram(a.ai_konfig, tampilan="list", hal=0, segarkan=True)
                     else:
-                        teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig, path_blokir=a.diblokir)
+                        teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig, path_blokir=a.diblokir,
+                                                path_usage=a.ai_usage, aktor=oleh_tg)
                         if p[0] in ("ai", "modelai") and teks.startswith("✅"):
                             markup = {"inline_keyboard": [[
                                 {"text": "🤖 Ganti Model", "callback_data": "ai:list:0"},

@@ -36,6 +36,7 @@ from .dugaan import dugaan
 from .umpan_balik import ambang_model, kedekatan
 
 PATH_BAWAAN = "/var/lib/nids-bersama/ai_konfig.json"
+USAGE_PATH_BAWAAN = "/var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl"
 
 PROVIDER_OPSI = [
     ("openai", "OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini", True),
@@ -491,10 +492,53 @@ def _pakai_token_reasoning(model):
     return m.startswith(("o1", "o3", "o4", "gpt-5"))
 
 
-def panggil_ai(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=750,
-               model_override=None, riwayat_chat=None, transport=_http_req):
-    """Kirim permintaan ke koneksi AI (OpenAI / OpenAI-Compatible / Gemini / Anthropic) dengan
-    pemilihan model dinamis (`model_override`) dan dukungan percakapan multi-turn."""
+def _int_aman(v):
+    try:
+        n = int(v)
+        return n if n >= 0 else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _perkiraan_token(teks):
+    t = (teks or "").strip()
+    return max(1, (len(t) + 3) // 4) if t else 0
+
+
+def _ekstrak_usage(prov, resp_json, teks_input="", teks_output=""):
+    """Ambil pemakaian token asli dari respons API provider; fallback perkiraan hanya bila tidak tersedia."""
+    j = resp_json if isinstance(resp_json, dict) else {}
+    masuk = keluar = total = 0
+    if prov in ("openai", "openai_compat"):
+        u = j.get("usage") if isinstance(j.get("usage"), dict) else {}
+        masuk = _int_aman(u.get("prompt_tokens") or u.get("input_tokens"))
+        keluar = _int_aman(u.get("completion_tokens") or u.get("output_tokens"))
+        total = _int_aman(u.get("total_tokens"))
+    elif prov == "gemini":
+        u = j.get("usageMetadata") if isinstance(j.get("usageMetadata"), dict) else {}
+        masuk = _int_aman(u.get("promptTokenCount"))
+        keluar = _int_aman(u.get("candidatesTokenCount"))
+        total = _int_aman(u.get("totalTokenCount"))
+    elif prov == "anthropic":
+        u = j.get("usage") if isinstance(j.get("usage"), dict) else {}
+        masuk = _int_aman(u.get("input_tokens"))
+        keluar = _int_aman(u.get("output_tokens"))
+        total = _int_aman(u.get("total_tokens"))
+
+    if masuk > 0 or keluar > 0 or total > 0:
+        if total == 0:
+            total = masuk + keluar
+        return {"masuk": masuk, "keluar": keluar, "total": total, "perkiraan": False}
+
+    est_in = _perkiraan_token(teks_input)
+    est_out = _perkiraan_token(teks_output)
+    return {"masuk": est_in, "keluar": est_out, "total": est_in + est_out, "perkiraan": True}
+
+
+def panggil_ai_detail(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=750,
+                      model_override=None, riwayat_chat=None, transport=_http_req):
+    """Kirim permintaan ke koneksi AI (OpenAI / OpenAI-Compatible / Gemini / Anthropic) dan
+    kembalikan `(teks, model_dipakai, usage_dict)`."""
     prov = profil["provider"]
     model = (model_override or "").strip() or profil["model"]
     if not _NAMA_MODEL_RE.match(model):
@@ -504,6 +548,7 @@ def panggil_ai(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=
 
     pesan_hist = [m for m in (riwayat_chat or [])
                   if isinstance(m, dict) and m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
+    teks_in_gabung = "\n".join([prompt_sistem or ""] + [h["content"] for h in pesan_hist[-10:]] + [prompt_pengguna or ""])
 
     if prov in ("openai", "openai_compat"):
         if not url.rstrip("/").endswith("/chat/completions"):
@@ -524,7 +569,7 @@ def panggil_ai(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=
         teks = ((pilihan.get("message") or {}).get("content") or "").strip()
         if not teks:
             raise RuntimeError("API AI mengembalikan respons kosong.")
-        return teks, model
+        return teks, model, _ekstrak_usage(prov, j, teks_in_gabung, teks)
 
     if prov == "gemini":
         url_f = url.replace("{model}", urllib.parse.quote(model, safe=""))
@@ -546,7 +591,7 @@ def panggil_ai(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=
         teks = "\n".join(str(b.get("text") or "") for b in bagian).strip()
         if not teks:
             raise RuntimeError("API Gemini mengembalikan respons kosong.")
-        return teks, model
+        return teks, model, _ekstrak_usage(prov, j, teks_in_gabung, teks)
 
     if prov == "anthropic":
         headers = {"x-api-key": kunci, "anthropic-version": "2023-06-01"}
@@ -564,9 +609,19 @@ def panggil_ai(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=
         teks = "\n".join(str(b.get("text") or "") for b in bagian if b.get("type") == "text").strip()
         if not teks:
             raise RuntimeError("API Anthropic mengembalikan respons kosong.")
-        return teks, model
+        return teks, model, _ekstrak_usage(prov, j, teks_in_gabung, teks)
 
     raise RuntimeError("Provider AI %s belum didukung." % prov)
+
+
+def panggil_ai(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks_token=750,
+               model_override=None, riwayat_chat=None, transport=_http_req):
+    """Kompatibilitas pemanggilan lama: kembalikan `(teks, model_dipakai)`."""
+    teks, model, _ = panggil_ai_detail(
+        profil, prompt_pengguna, prompt_sistem=prompt_sistem, maks_token=maks_token,
+        model_override=model_override, riwayat_chat=riwayat_chat, transport=transport,
+    )
+    return teks, model
 
 
 def uji_profil(path, pid, model_override=None, transport=_http_req):
@@ -575,11 +630,100 @@ def uji_profil(path, pid, model_override=None, transport=_http_req):
     if p is None:
         raise ValueError("Profil AI tidak ditemukan.")
     t0 = time.monotonic()
-    balas, model_dipakai = panggil_ai(p, "Balas singkat dalam 1 kalimat: koneksi API ASUNA NIDS berhasil.",
-                                      maks_token=40, model_override=model_override, transport=transport)
+    balas, model_dipakai, usage = panggil_ai_detail(
+        p, "Balas singkat dalam 1 kalimat: koneksi API ASUNA NIDS berhasil.",
+        maks_token=40, model_override=model_override, transport=transport,
+    )
     dt = time.monotonic() - t0
-    return {"ok": True, "profil": p["nama"], "model": model_dipakai,
-            "latensi_detik": round(dt, 2), "balasan": balas[:160]}
+    return {"ok": True, "profil": p["nama"], "provider": PROVIDER_PETA[p["provider"]]["label"],
+            "model": model_dipakai, "latensi_detik": round(dt, 2), "balasan": balas[:160],
+            "usage": usage, "waktu_utc": sekarang_utc()}
+
+
+# ------------------------------------------------------------------ antrean pemakaian token lintas layanan (Bot -> Dashboard)
+@contextlib.contextmanager
+def _kunci_usage(path):
+    if fcntl is None:
+        yield
+        return
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    lock_path = os.path.join(folder, ".ai_penggunaan_eksternal.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o660)
+    try:
+        try:
+            os.fchmod(fd, 0o660)
+        except OSError:
+            pass
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def catat_penggunaan_eksternal(path, sumber, aktor, res):
+    """Tulis satu baris pemakaian token AI dari layanan eksternal (mis. Bot Telegram)."""
+    if not path or not isinstance(res, dict):
+        return False
+    u = res.get("usage") or {}
+    if res.get("dari_cache") or _int_aman(u.get("total")) <= 0:
+        return False
+    entri = {
+        "waktu_utc": res.get("waktu_utc") or sekarang_utc(),
+        "sumber": str(sumber or "telegram")[:32],
+        "username": str(aktor or "telegram")[:64],
+        "koneksi_nama": str(res.get("profil_nama") or "")[:80],
+        "provider": str(res.get("provider") or "")[:64],
+        "model": str(res.get("model") or "")[:120],
+        "token_masuk": _int_aman(u.get("masuk")),
+        "token_keluar": _int_aman(u.get("keluar")),
+        "token_total": _int_aman(u.get("total")),
+        "perkiraan": 1 if u.get("perkiraan") else 0,
+        "dari_cache": 0,
+    }
+    try:
+        folder = os.path.dirname(os.path.abspath(path))
+        os.makedirs(folder, exist_ok=True)
+        with _kunci_usage(path):
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entri, ensure_ascii=False) + "\n")
+            try:
+                os.chmod(path, 0o660)
+            except OSError:
+                pass
+        return True
+    except OSError:
+        return False
+
+
+def kuras_penggunaan_eksternal(path):
+    """Ambil dan kosongkan seluruh baris pemakaian token AI eksternal secara atomik."""
+    if not path or not os.path.exists(path):
+        return []
+    baris_hasil = []
+    try:
+        with _kunci_usage(path):
+            if not os.path.exists(path):
+                return []
+            with open(path, "r+", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    try:
+                        obj = json.loads(s)
+                        if isinstance(obj, dict) and obj.get("token_total") is not None:
+                            baris_hasil.append(obj)
+                    except ValueError:
+                        continue
+                f.seek(0)
+                f.truncate(0)
+    except OSError:
+        return []
+    return baris_hasil
 
 
 # ------------------------------------------------------------------ pengumpul konteks log (tanpa payload!)
@@ -682,9 +826,13 @@ def _jalankan_tercache(path_konfig, jenis, konteks, prompt_user, profil_id=None,
     if not paksa_baru and not riwayat_chat and cache_key in _CACHE:
         ts, cached = _CACHE[cache_key]
         if kini - ts <= CACHE_TTL_DETIK:
-            return dict(cached, dari_cache=True)
-    teks, model_dipakai = panggil_ai(profil, prompt_user, model_override=model_req,
-                                     riwayat_chat=riwayat_chat, transport=transport)
+            prev_u = cached.get("usage") or {}
+            return dict(cached, dari_cache=True, usage={
+                "masuk": 0, "keluar": 0, "total": 0, "perkiraan": False,
+                "cache_hemat": _int_aman(prev_u.get("total")),
+            })
+    teks, model_dipakai, usage = panggil_ai_detail(profil, prompt_user, model_override=model_req,
+                                                   riwayat_chat=riwayat_chat, transport=transport)
     hasil = {
         "teks": teks,
         "profil_id": profil["id"],
@@ -693,6 +841,7 @@ def _jalankan_tercache(path_konfig, jenis, konteks, prompt_user, profil_id=None,
         "model": model_dipakai,
         "waktu_utc": sekarang_utc(),
         "dari_cache": False,
+        "usage": usage,
     }
     if not riwayat_chat:
         _CACHE[cache_key] = (kini, hasil)
@@ -743,8 +892,8 @@ def chat_keamanan(path_konfig, db, pesan_baru, riwayat_chat=None, profil_id=None
     if profil is None:
         raise ValueError("Belum ada koneksi AI. Tambahkan OpenAI atau provider lain di panel Koneksi API AI.")
     model_req = (model_override or "").strip() or profil["model"]
-    teks, model_dipakai = panggil_ai(profil, pesan, prompt_sistem=sistem, model_override=model_req,
-                                     riwayat_chat=riwayat_chat, transport=transport)
+    teks, model_dipakai, usage = panggil_ai_detail(profil, pesan, prompt_sistem=sistem, model_override=model_req,
+                                                   riwayat_chat=riwayat_chat, transport=transport)
     return {
         "teks": teks,
         "profil_id": profil["id"],
@@ -753,6 +902,7 @@ def chat_keamanan(path_konfig, db, pesan_baru, riwayat_chat=None, profil_id=None
         "model": model_dipakai,
         "waktu_utc": sekarang_utc(),
         "dari_cache": False,
+        "usage": usage,
     }
 
 

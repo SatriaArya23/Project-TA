@@ -97,7 +97,7 @@ def test_hampir_anomali_dan_cari_ip(c):
     # hanya NYARIS (skor C 0,59, ambang 0,60) di atas batas aman; LAMBAT terlalu jauh, PENYERANG sudah ditandai
     assert NYARIS in h and LAMBAT not in h and PENYERANG + "<" not in h and "1 IP sumber" in h
     assert "Periksa ulang" in h and "jenis=lolos" in h and 'style="' not in h
-    assert 'aria-current="page">' in h and '<h1 class="judul-hal">Deteksi Anomali</h1>' in h   # menu Deteksi Anomali aktif
+    assert 'aria-current="page">' in h and '<h1 class="judul-hal">Anomalies</h1>' in h   # menu Anomalies aktif
     # cari IP: IP normal tetap bisa dibuka rinciannya, lengkap dengan skor tertinggi vs ambang
     r = c.get("/deteksi/anomali?cari=" + LAMBAT)
     assert r.status_code == 302 and r.headers["Location"].endswith("/deteksi/ip/" + LAMBAT)
@@ -161,8 +161,8 @@ def test_tepercaya_dihapus(c):
     assert c.get("/deteksi/tepercaya").status_code == 404
     nav = c.get("/deteksi").get_data(as_text=True)
     assert "IP tepercaya" not in nav and "/deteksi/tepercaya" not in nav
-    for label in ("Ringkasan", "Deteksi Anomali", "Model Deteksi", "Periksa Ulang",
-                  "Asisten AI", "Blokir IP", "Rekaman Traffic", "Log Aktivitas"):
+    for label in ("Overview", "Anomalies", "Models", "Review",
+                  "AI Assistant", "Blocked IPs", "Traffic Logs", "Audit Log"):
         assert label in nav
 
 
@@ -211,8 +211,8 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
 def test_login_tengah_tanpa_foto_latar(app_dasar):
     k = app_dasar.test_client()
     h = k.get("/login").get_data(as_text=True)
-    assert "ASUNA · Anomaly Detection" in h and "Masuk ke ASUNA" in h and "logo-hotdog.png" in h
-    assert "foto-anemon" not in h and "foto-karang" not in h and "wz-login-media" not in h
+    assert "ASUNA · Anomaly Detection" in h and "Masuk ke ASUNA" in h and "asuna-wordmark" in h
+    assert "logo-hotdog.png" not in h and "foto-anemon" not in h and "foto-karang" not in h and "wz-login-media" not in h
     assert 'style="' not in h
 
 
@@ -499,3 +499,129 @@ def test_tren_overhead_sumber_daya_dan_csv(c, db_deteksi):
     sisa = log2.db.execute("SELECT COUNT(*) FROM sumber_daya").fetchone()[0]
     log2.tutup()
     assert sisa == 0
+
+
+def test_ai_token_usage_multi_provider_dan_telegram(c, app_dasar, db_deteksi, tmp_path):
+    from nids import asisten_ai, laporan
+
+    asisten_ai._CACHE.clear()
+    folder = tmp_path / "ai-token"
+    folder.mkdir()
+    path_ai = str(folder / "ai_konfig.json")
+    path_usage_ext = str(folder / "ai_penggunaan_eksternal.jsonl")
+    app_dasar.config["AI_CONFIG_PATH"] = path_ai
+    app_dasar.config["AI_USAGE_EKSTERNAL_PATH"] = path_usage_ext
+
+    def fake_ai(url, payload, headers):
+        if "generativelanguage" in url:
+            return {
+                "candidates": [{"content": {"parts": [{"text": "Ringkasan Gemini akurat."}]}}],
+                "usageMetadata": {"promptTokenCount": 420, "candidatesTokenCount": 180, "totalTokenCount": 600},
+            }
+        if "anthropic" in url:
+            return {
+                "content": [{"type": "text", "text": "Analisis Claude lengkap."}],
+                "usage": {"input_tokens": 510, "output_tokens": 240},
+            }
+        return {
+            "choices": [{"message": {"content": "Jawaban OpenAI untuk chat dashboard."}}],
+            "usage": {"prompt_tokens": 800, "completion_tokens": 250, "total_tokens": 1050},
+        }
+
+    app_dasar.config["AI_TRANSPORT"] = fake_ai
+
+    # Tambah 3 provider: OpenAI, Gemini, Anthropic
+    for nama, prov, mod, key in (
+        ("OpenAI Token", "openai", "gpt-4o-mini", "sk-tok-1111"),
+        ("Gemini Token", "gemini", "gemini-2.5-flash", "AIzaTok2222"),
+        ("Claude Token", "anthropic", "claude-3-5-haiku-latest", "sk-ant-3333"),
+    ):
+        assert c.post("/deteksi/ai", data={
+            "csrf": csrf(c, "/deteksi/ai"), "aksi": "tambah",
+            "nama": nama, "provider": prov, "model": mod, "api_key": key,
+        }).status_code == 302
+
+    profs = {p["nama"]: p["id"] for p in asisten_ai.daftar_aman(path_ai)["profil"]}
+
+    # 1) Chat di dashboard (OpenAI -> 1.050 token)
+    r_chat = c.post("/deteksi/ai", data={
+        "csrf": csrf(c, "/deteksi/ai"), "aksi": "tanya",
+        "profil_id": profs["OpenAI Token"], "pertanyaan": "Ringkas ancaman saat ini",
+    })
+    assert r_chat.status_code == 200
+    h_chat = r_chat.get_data(as_text=True)
+    assert "1.050 token sesi ini" in h_chat
+    assert "1.050 token (800 in · 250 out)" in h_chat
+    assert "Pemakaian Token AI" in h_chat and 'style="' not in h_chat
+
+    # 2) Analisis IP pakai Claude (750 token) + panggil ulang (cache -> 0 token baru)
+    r_ip1 = c.post("/deteksi/ip/" + PENYERANG + "/analisis-ai", data={
+        "csrf": csrf(c, "/deteksi/ip/" + PENYERANG), "profil_id": profs["Claude Token"],
+    })
+    assert r_ip1.status_code == 200 and "750 token (510 in · 240 out)" in r_ip1.get_data(as_text=True)
+    r_ip2 = c.post("/deteksi/ip/" + PENYERANG + "/analisis-ai", data={
+        "csrf": csrf(c, "/deteksi/ip/" + PENYERANG), "profil_id": profs["Claude Token"],
+    })
+    assert r_ip2.status_code == 200 and "cache · 0 token baru" in r_ip2.get_data(as_text=True)
+
+    # 3) Pemanggilan via Telegram Bot (aktifkan Gemini -> 600 token) masuk ke antrean eksternal & tersinkron ke dashboard
+    asisten_ai.aktifkan_profil(path_ai, profs["Gemini Token"])
+    teks_tg = laporan.aksi_ai_telegram(
+        "tanya", "Apakah ada port scan?", db_deteksi, path_ai=path_ai,
+        transport=fake_ai, path_usage=path_usage_ext, aktor="telegram (@admin)",
+    )
+    assert "600 token (420 in · 180 out)" in teks_tg
+
+    # Total kumulatif di halaman AI Assistant = 1050 + 750 + 600 = 2.400 token!
+    h_all = c.get("/deteksi/ai").get_data(as_text=True)
+    assert "2.400" in h_all and "OpenAI Token" in h_all and "Claude Token" in h_all and "Gemini Token" in h_all
+
+
+def test_organisasi_branding_dan_zona_waktu(c, app_dasar):
+    import io
+
+    # Awalnya memakai wordmark ASUNA default & belum ada logo kustom
+    assert c.get("/branding/logo").status_code == 404
+    h0 = c.get("/pengguna").get_data(as_text=True)
+    assert "Organisasi &amp; Branding" in h0 and 'style="' not in h0
+
+    # Admin mengubah nama organisasi, tagline, zona waktu -> WIB, dan unggah logo PNG valid
+    png_min = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+               b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+               b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82")
+    r_up = c.post("/pengaturan/organisasi", data={
+        "csrf": csrf(c, "/pengguna"),
+        "nama_organisasi": "PT Contoh Nusantara",
+        "tagline_organisasi": "VPS Security Shield",
+        "zona_waktu": "WIB",
+        "logo": (io.BytesIO(png_min), "logo.png"),
+    }, content_type="multipart/form-data")
+    assert r_up.status_code == 302
+
+    # Logo kustom dapat diakses publik (halaman login) & header/footer mencerminkan organisasi + WIB
+    r_logo = app_dasar.test_client().get("/branding/logo")
+    assert r_logo.status_code == 200 and r_logo.mimetype == "image/png"
+    h_login = app_dasar.test_client().get("/login").get_data(as_text=True)
+    assert "PT Contoh Nusantara" in h_login and "/branding/logo" in h_login
+    h_dash = c.get("/deteksi").get_data(as_text=True)
+    assert "PT Contoh Nusantara" in h_dash and "WIB (UTC+7)" in h_dash and 'style="' not in h_dash
+    assert "PENGATURAN_ORG" in c.get("/audit").get_data(as_text=True)
+
+    # Hapus logo kustom -> kembali ke logo teks ASUNA
+    r_rm = c.post("/pengaturan/organisasi", data={
+        "csrf": csrf(c, "/pengguna"),
+        "nama_organisasi": "",
+        "tagline_organisasi": "Anomaly Detection",
+        "zona_waktu": "WITA",
+        "hapus_logo": "1",
+    })
+    assert r_rm.status_code == 302
+    assert c.get("/branding/logo").status_code == 404
+    assert "asuna-wordmark" in c.get("/deteksi").get_data(as_text=True)
+
+    # Pemantau (viewer) ditolak mengubah branding
+    v = app_dasar.test_client()
+    masuk(v, "paktut", "sandi-paktut-123")
+    assert v.post("/pengaturan/organisasi", data={
+        "csrf": csrf(v, "/deteksi"), "nama_organisasi": "Ilegal",
+    }).status_code == 403

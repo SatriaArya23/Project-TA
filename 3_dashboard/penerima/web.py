@@ -11,7 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import harian, statistik, waktu
 from .api import ringkasan
-from .db import catat_audit, koneksi, sekarang, tarik_audit_eksternal
+from .db import (baca_pengaturan, catat_audit, koneksi, sekarang, simpan_pengaturan, tarik_audit_eksternal)
 from .keamanan import (KET_PERAN, PERAN, boleh, catat_gagal_login, cek_csrf, csrf_token, ip_klien, login_diblokir,
                        mulai_sesi, pengguna_aktif, sidik_sandi, wajib_hak, wajib_login)
 from nids import rekam_kendali  # noqa: E402
@@ -22,20 +22,42 @@ PER_HALAMAN = 50
 HASH_PALSU = "scrypt:32768:8:1$AAAAAAAAAAAAAAAA$" + "0" * 128
 
 
+def pengaturan_aktif():
+    if "_pengaturan" not in g:
+        raw = baca_pengaturan()
+        tz, kode, label, jam = waktu.info_zona(raw.get("zona_waktu"))
+        raw["zona_waktu"] = kode
+        raw["zona_label"] = kode
+        raw["zona_teks"] = label
+        raw["zona_offset"] = jam
+        raw["tz"] = tz
+        g._pengaturan = raw
+    return g._pengaturan
+
+
 @bp.app_context_processor
 def isi_template():
-    return {"pengguna": pengguna_aktif(), "csrf_token": csrf_token, "nama_peran": PERAN,
-            "boleh_kelola_pengguna": boleh("kelola_pengguna"), "boleh_rekam": boleh("kelola_rekam")}
+    org = pengaturan_aktif()
+    return {
+        "pengguna": pengguna_aktif(),
+        "csrf_token": csrf_token,
+        "nama_peran": PERAN,
+        "boleh_kelola_pengguna": boleh("kelola_pengguna"),
+        "boleh_rekam": boleh("kelola_rekam"),
+        "branding": org,
+        "zona_label": org["zona_label"],
+        "zona_teks": org["zona_teks"],
+    }
 
 
 @bp.app_template_filter("wita")
 def filter_wita(iso_utc):
-    return waktu.teks_wita(waktu.dari_iso(iso_utc))
+    return waktu.teks_wita(waktu.dari_iso(iso_utc), tz=pengaturan_aktif()["tz"])
 
 
 @bp.app_template_filter("direkam")
 def filter_direkam(nama):
-    return waktu.teks_wita(waktu.mulai_rekam(nama))
+    return waktu.teks_wita(waktu.mulai_rekam(nama), tz=pengaturan_aktif()["tz"])
 
 
 @bp.app_template_filter("lalu")
@@ -256,7 +278,7 @@ KATEGORI_AUDIT = [
     ("deteksi", "Periksa ulang & adaptasi", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
     ("model", "Manajemen model", ("MODEL_",)),
     ("ai", "Asisten AI", ("AI_", "TELEGRAM_AI")),
-    ("pengguna", "Login & hak akses", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
+    ("pengguna", "Login & hak akses", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "PENGATURAN_ORG", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
     ("rekaman", "Rekaman & unggah PCAP", ("UPLOAD_", "UNDUH", "REKAM_")),
 ]
 _AUDIT_KAT_MAP = {k: awalan for k, _, awalan in KATEGORI_AUDIT}
@@ -293,6 +315,7 @@ LABEL_AUDIT = {
     "AI_ANALISIS_IP": "Analisis IP oleh AI",
     "AI_CHAT_RESET": "Reset obrolan AI",
     "AI_GAGAL": "Permintaan AI gagal",
+    "PENGATURAN_ORG": "Ubah identitas & branding",
     "TELEGRAM_AI": "Perintah Asisten AI",
     "TELEGRAM_AI_GAGAL": "Perintah AI gagal",
     "REKAM_MULAI": "Mulai rekaman traffic",
@@ -467,6 +490,21 @@ def _dir_avatar():
     return os.path.join(current_app.config["DATA_DIR"], "avatar")
 
 
+def _dir_branding():
+    return os.path.join(current_app.config["DATA_DIR"], "branding")
+
+
+def _hapus_berkas_branding(nama_berkas):
+    if not nama_berkas:
+        return
+    p = os.path.join(_dir_branding(), os.path.basename(nama_berkas))
+    if os.path.isfile(p):
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+
+
 def _hapus_berkas_avatar(nama_berkas):
     if not nama_berkas:
         return
@@ -559,6 +597,76 @@ def _proses_ubah_profil(p, f, berkas_foto):
     return "Profil akun berhasil diperbarui.", None
 
 
+@bp.get("/branding/logo")
+def logo_organisasi():
+    """Logo kustom organisasi (publik agar tampil pada halaman login); 404 bila memakai wordmark ASUNA default."""
+    org = pengaturan_aktif()
+    nama = os.path.basename(org.get("logo_berkas") or "")
+    if not nama:
+        abort(404)
+    path = os.path.join(_dir_branding(), nama)
+    if not os.path.isfile(path):
+        abort(404)
+    ext = nama.rsplit(".", 1)[-1].lower()
+    mime = _AVATAR_MIME.get(ext)
+    if not mime:
+        abort(404)
+    return send_file(path, mimetype=mime, max_age=3600)
+
+
+@bp.post("/pengaturan/organisasi")
+@wajib_login
+def simpan_organisasi():
+    """Khusus administrator: atur nama organisasi, tagline, zona waktu, dan logo kustom (white-label)."""
+    cek_csrf()
+    wajib_hak("kelola_pengguna", "Hanya administrator yang dapat mengubah identitas organisasi.")
+    f = request.form
+    org_lama = pengaturan_aktif()
+    nama_org = (f.get("nama_organisasi") or "").strip()[:80]
+    tagline = (f.get("tagline_organisasi") or "").strip()[:80] or "Anomaly Detection"
+    zona = (f.get("zona_waktu") or "WITA").strip().upper()
+    if zona not in waktu.ZONA_MAP:
+        zona = "WITA"
+
+    logo_baru = org_lama.get("logo_berkas") or ""
+    if f.get("hapus_logo") == "1" and logo_baru:
+        _hapus_berkas_branding(logo_baru)
+        logo_baru = ""
+
+    berkas_logo = request.files.get("logo")
+    if berkas_logo and berkas_logo.filename:
+        data = berkas_logo.read(MAKS_AVATAR_BYTES + 1)
+        if len(data) > MAKS_AVATAR_BYTES:
+            session["_kilas_galat"] = "Ukuran logo organisasi maksimal 1 MB."
+            return redirect(url_for("web.pengguna"))
+        ext, _ = _deteksi_gambar(data)
+        if not ext:
+            session["_kilas_galat"] = "Format logo harus PNG, JPG, atau WEBP yang valid."
+            return redirect(url_for("web.pengguna"))
+        folder = _dir_branding()
+        os.makedirs(folder, exist_ok=True)
+        nama_file = "org_%s.%s" % (secrets.token_hex(5), ext)
+        with open(os.path.join(folder, nama_file), "wb") as out:
+            out.write(data)
+        _hapus_berkas_branding(logo_baru)
+        logo_baru = nama_file
+
+    simpan_pengaturan({
+        "nama_organisasi": nama_org,
+        "tagline_organisasi": tagline,
+        "zona_waktu": zona,
+        "logo_berkas": logo_baru,
+    })
+    g.pop("_pengaturan", None)
+    rincian = ["org=%s" % (nama_org or "(default ASUNA)"), "zona=%s" % zona]
+    if logo_baru != (org_lama.get("logo_berkas") or ""):
+        rincian.append("logo kustom diperbarui" if logo_baru else "kembali ke logo teks ASUNA")
+    catat_audit("PENGATURAN_ORG", aktor=pengguna_aktif()["username"], ip=ip_klien(), kode=200,
+                ket=", ".join(rincian))
+    session["_kilas_ok"] = "Identitas organisasi & branding berhasil diperbarui."
+    return redirect(url_for("web.pengguna"))
+
+
 @bp.get("/avatar/<int:uid>")
 @wajib_login
 def avatar_pengguna(uid):
@@ -641,7 +749,7 @@ def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None, ok=None):
     galat_kilas = session.pop("_kilas_galat", None)
     return render_template("pengguna.html", rows=daftar_pengguna(), pesan=pesan or galat_kilas, ok=ok or ok_kilas,
                            baru=baru, isi=isi or {}, ket_peran=KET_PERAN, min_sandi=MIN_SANDI,
-                           avatar_warna_opsi=AVATAR_WARNA, p=pengguna_aktif()), kode
+                           avatar_warna_opsi=AVATAR_WARNA, zona_opsi=waktu.ZONA_OPSI, p=pengguna_aktif()), kode
 
 
 @bp.route("/pengguna", methods=["GET", "POST"])

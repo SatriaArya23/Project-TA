@@ -38,6 +38,8 @@ def create_app(uji=None):
         REKAM_STATUS_PATH=os.environ.get("PENERIMA_REKAM_STATUS", "/var/lib/nids-bersama/rekam_status.json"),
         # konfigurasi multi-AI bersama dashboard & bot Telegram (OpenAI, Gemini, Claude, OpenAI-Compatible)
         AI_CONFIG_PATH=os.environ.get("PENERIMA_AI_CONFIG", "/var/lib/nids-bersama/ai_konfig.json"),
+        AI_USAGE_EKSTERNAL_PATH=os.environ.get("PENERIMA_AI_USAGE_EKSTERNAL",
+                                               "/var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl"),
         # antrean audit lintas layanan (Telegram Bot, worker impor model)
         AUDIT_EKSTERNAL_PATH=os.environ.get("PENERIMA_AUDIT_EKSTERNAL", "/var/lib/nids-bersama/audit_eksternal.jsonl"),
     )

@@ -4,8 +4,12 @@
 <div class="wz-login-center">
   <section class="login">
     <div class="login-merek">
-      <img class="login-logo" src="{{ aset('logo-hotdog.png') }}" alt="Hotdog" width="172" height="65">
-      <span class="wz-pill-root">ASUNA · Anomaly Detection</span>
+      {% if branding.logo_berkas %}
+      <img class="login-logo" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
+      {% else %}
+      <span class="asuna-wordmark besar"><svg class="asuna-mark-ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.8v5.6c0 5 3.2 9.4 7.5 10.6 4.3-1.2 7.5-5.6 7.5-10.6V5.8L12 2.5z"/><path d="M9.2 12.4 11.2 14.4 15.2 9.8"/></svg><span class="asuna-mark-teks">ASUNA</span></span>
+      {% endif %}
+      <span class="wz-pill-root">ASUNA · {{ branding.nama_organisasi or branding.tagline_organisasi or 'Anomaly Detection' }}</span>
     </div>
     <h1>Masuk ke ASUNA</h1>
     {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}

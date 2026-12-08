@@ -30,27 +30,31 @@
 {% if pengguna %}
 {% set ep = request.endpoint or '' %}
 {% set menu = [
-  ('Ringkasan', 'deteksi.ringkasan', ('deteksi.ringkasan',)),
-  ('Deteksi Anomali', 'deteksi.anomali', ('deteksi.anomali', 'deteksi.hampir', 'deteksi.rincian_ip')),
-  ('Model Deteksi', 'deteksi.model', ('deteksi.model',)),
-  ('Periksa Ulang', 'deteksi.umpan_balik', ('deteksi.umpan_balik', 'deteksi.rincian_umpan_balik')),
-  ('Asisten AI', 'deteksi.ai_halaman', ('deteksi.ai_halaman',)),
-  ('Blokir IP', 'deteksi.blokir', ('deteksi.blokir',)),
-  ('Rekaman Traffic', 'web.beranda', ('web.beranda', 'web.berkas', 'web.hari')),
-  ('Log Aktivitas', 'web.audit', ('web.audit',)),
+  ('Overview', 'deteksi.ringkasan', ('deteksi.ringkasan',)),
+  ('Anomalies', 'deteksi.anomali', ('deteksi.anomali', 'deteksi.hampir', 'deteksi.rincian_ip')),
+  ('Models', 'deteksi.model', ('deteksi.model',)),
+  ('Review', 'deteksi.umpan_balik', ('deteksi.umpan_balik', 'deteksi.rincian_umpan_balik')),
+  ('AI Assistant', 'deteksi.ai_halaman', ('deteksi.ai_halaman',)),
+  ('Blocked IPs', 'deteksi.blokir', ('deteksi.blokir',)),
+  ('Traffic Logs', 'web.beranda', ('web.beranda', 'web.berkas', 'web.hari')),
+  ('Audit Log', 'web.audit', ('web.audit',)),
 ] %}
-{% set ns = namespace(judul='Profil & Akun' if ep == 'web.akun' else ('Pengaturan' if ep in ('web.pengguna', 'web.ubah_pengguna') else 'Dashboard')) %}
+{% set ns = namespace(judul='Profile' if ep == 'web.akun' else ('Settings' if ep in ('web.pengguna', 'web.ubah_pengguna') else 'Dashboard')) %}
 {% for teks, _t, cocok in menu %}{% if ep in cocok %}{% set ns.judul = teks %}{% endif %}{% endfor %}
 {% set isi_alat = self.alat()|trim %}
 <body class="wz-shell">
 <header class="wz-topbar">
   <div class="wz-top-kiri">
     <button type="button" class="menu-tombol hp" data-ganti-sisi aria-label="Buka menu" aria-controls="sisi">{{ ikon('menu') }}</button>
-    <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}">
-      <img class="logo-gambar" src="{{ aset('logo-hotdog.png') }}" alt="Hotdog" width="84" height="32">
+    <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}" aria-label="{{ branding.nama_organisasi or 'ASUNA NIDS' }}">
+      {% if branding.logo_berkas %}
+      <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
+      {% else %}
+      <span class="asuna-wordmark"><svg class="asuna-mark-ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.8v5.6c0 5 3.2 9.4 7.5 10.6 4.3-1.2 7.5-5.6 7.5-10.6V5.8L12 2.5z"/><path d="M9.2 12.4 11.2 14.4 15.2 9.8"/></svg><span class="asuna-mark-teks">ASUNA</span></span>
+      {% endif %}
     </a>
     <nav class="wz-crumb" aria-label="Jejak halaman">
-      <span class="wz-pill-root">ASUNA</span>
+      <span class="wz-pill-root">{{ branding.nama_organisasi or ('ASUNA' if branding.logo_berkas else 'NIDS') }}</span>
       <span class="wz-sep">›</span>
       <h1 class="judul-hal">{{ ns.judul }}</h1>
     </nav>
@@ -94,7 +98,7 @@
 <main class="wz-main">
   {% block isi %}{% endblock %}
 </main>
-<footer class="kaki">WITA (UTC+8) · Header paket saja</footer>
+<footer class="kaki">{{ zona_teks }} · Header paket saja{% if branding.nama_organisasi %} · {{ branding.nama_organisasi }}{% endif %}</footer>
 {% else %}
 <body class="tanpa-sisi">
 <div class="login-sudut">{{ tombol_tema() }}</div>

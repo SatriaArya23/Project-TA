@@ -8,7 +8,22 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 WITA = timezone(timedelta(hours=8), "WITA")
+ZONA_OPSI = [
+    ("WIB", "WIB (UTC+7)", 7),
+    ("WITA", "WITA (UTC+8)", 8),
+    ("WIT", "WIT (UTC+9)", 9),
+    ("UTC", "UTC (UTC+0)", 0),
+]
+ZONA_MAP = {kode: (timezone(timedelta(hours=jam), kode), label, jam) for kode, label, jam in ZONA_OPSI}
 BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+def info_zona(kode="WITA"):
+    k = (kode or "WITA").strip().upper()
+    if k not in ZONA_MAP:
+        k = "WITA"
+    tz, label, jam = ZONA_MAP[k]
+    return tz, k, label, jam
 POLA_NAMA = re.compile(r"^cap_(\d{8})_(\d{6})")
 BATAS_MACET = timedelta(hours=2)        # tanpa kiriman selama ini -> peringatan
 
@@ -30,10 +45,10 @@ def mulai_rekam(nama):
         return None
 
 
-def teks_wita(dt):
+def teks_wita(dt, tz=None):
     if dt is None:
         return "—"
-    d = dt.astimezone(WITA)
+    d = dt.astimezone(tz or WITA)
     return "%d %s %d, %02d.%02d" % (d.day, BULAN[d.month - 1], d.year, d.hour, d.minute)
 
 
@@ -54,12 +69,12 @@ def macet(dt, sekarang=None):
     return dt is not None and (sekarang or datetime.now(timezone.utc)) - dt > BATAS_MACET
 
 
-def rentang_nama_untuk_tanggal_wita(teks):
-    """Tanggal WITA 'YYYY-MM-DD' -> (nama_awal, nama_akhir) berkas yang mulai direkam pada tanggal itu."""
+def rentang_nama_untuk_tanggal_wita(teks, tz=None):
+    """Tanggal lokal 'YYYY-MM-DD' -> (nama_awal, nama_akhir) berkas yang mulai direkam pada tanggal itu."""
     try:
         d = date.fromisoformat(teks)
     except (TypeError, ValueError):
         return None
-    awal = datetime(d.year, d.month, d.day, tzinfo=WITA).astimezone(timezone.utc)
+    awal = datetime(d.year, d.month, d.day, tzinfo=(tz or WITA)).astimezone(timezone.utc)
     akhir = awal + timedelta(days=1)
     return awal.strftime("cap_%Y%m%d_%H%M%S"), akhir.strftime("cap_%Y%m%d_%H%M%S")

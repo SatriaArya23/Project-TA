@@ -118,12 +118,37 @@ flowchart TB
 ## Fitur Utama
 
 - **Mesin Deteksi Real-Time & Adaptasi Online (`nids-deteksi`):** penangkapan header paket `tcpdump` tanpa hak *root* (`CAP_NET_RAW`), *micro-batching* (≤ 1 detik), filter lalu lintas keluar server, penyimpanan vektor fitur ternormalisasi (`aliran_fitur`), serta **lapisan adaptasi jarak vektor RMS (`adaptasi.py`)** dengan pemuatan ulang otomatis ≤ 5 detik tanpa *restart*.
-- **Dashboard Web ASUNA (`ta-nids-server`):** aplikasi Flask + Gunicorn + Nginx HTTPS dengan 8 menu utama (**Ringkasan**, **Deteksi Anomali**, **Model Deteksi**, **Periksa Ulang**, **Asisten AI**, **Blokir IP**, **Rekaman Traffic**, **Log Aktivitas**), ikon **Pengaturan** & **Profil Akun** (ubah profil/avatar, kelola pengguna, sandi Super Admin), grafik SVG sisi server, mode terang/gelap, serta RBAC 3 peran (**Admin / Analis / Pemantau**).
-- **Manajemen Katalog Model & Kendali Perekaman:** admin dapat beralih mode deteksi (`Dual-IF`, `IF-Flow saja`, `IF-Agg saja`), mengubah/melakukan *rollback* versi model secara *hot-reload*, mengunggah berkas `.joblib` baru yang divalidasi otomatis oleh layanan terisolasi `nids-model`, mengelola aturan adaptasi aktif, serta mengendalikan perekaman *traffic* (`nids-rekam-kendali`) dari tab **Rekaman Traffic**.
-- **Asisten Multi-AI Dinamis & Obrolan Multi-Turn:** mendukung banyak koneksi AI sekaligus (**OpenAI**, **Google Gemini**, **Anthropic Claude**, dan **OpenAI-Compatible** seperti Groq/OpenRouter/DeepSeek/Ollama), penemuan daftar model otomatis via `/models`, pemilihan koneksi + model secara bebas (termasuk model *reasoning* dan ID model kustom) pada obrolan *multi-turn* (`ai_chat`), ringkasan, IP, dan Telegram, dengan prinsip *on-demand* hanya mengirim statistik agregat tanpa *payload* paket.
+- **Dashboard Web ASUNA (`ta-nids-server`):** aplikasi Flask + Gunicorn + Nginx HTTPS dengan 8 menu utama (**Overview**, **Anomalies**, **Models**, **Review**, **AI Assistant**, **Blocked IPs**, **Traffic Logs**, **Audit Log**), menu **Settings** (white-label **Organization & Branding**: nama perusahaan, logo kustom atau logo teks default **ASUNA**, zona waktu `WIB/WITA/WIT/UTC`, kelola pengguna) & **Profile**, grafik SVG sisi server (termasuk tren *overhead* CPU/RAM + ekspor CSV), mode terang/gelap, serta RBAC 3 peran (**Admin / Analis / Pemantau**).
+- **Manajemen Katalog Model & Kendali Perekaman:** admin dapat beralih mode deteksi (`Dual-IF`, `IF-Flow saja`, `IF-Agg saja`), mengubah/melakukan *rollback* versi model secara *hot-reload*, mengunggah berkas `.joblib` baru yang divalidasi otomatis oleh layanan terisolasi `nids-model`, mengelola aturan adaptasi aktif, serta mengendalikan perekaman *traffic* (`nids-rekam-kendali`) dari tab **Traffic Logs**.
+- **Asisten Multi-AI Dinamis, Obrolan Multi-Turn, & Pelacakan Token:** mendukung banyak koneksi AI sekaligus (**OpenAI**, **Google Gemini**, **Anthropic Claude**, dan **OpenAI-Compatible** seperti Groq/OpenRouter/DeepSeek/Ollama), penemuan daftar model otomatis via `/models`, pemilihan koneksi + model secara bebas pada obrolan *multi-turn* (`ai_chat`), ringkasan, IP, dan Telegram (termasuk tombol inline **Analisis AI** langsung pada pesan alert), serta **pelacakan pemakaian token AI** (per pesan chat, total sesi, dan ringkasan harian/30 hari/kumulatif per model) dengan prinsip *on-demand* hanya mengirim statistik agregat tanpa *payload* paket.
 - **Pemblokiran IP Manual Terproteksi (`nids-blokir`):** administrator dapat memblokir maupun membuka blokir IP atau rentang jaringan (maksimal `/24` IPv4 dan `/64` IPv6) lewat dashboard maupun bot Telegram (`/blokir`, `/buka`, `/diblokir`) melalui firewall kernel `nftables` (`inet nids_blokir`), lengkap dengan validasi **anti-lockout**.
 - **Audit Lintas Layanan & Ekspor CSV:** pencatatan peristiwa terpusat di `/audit` yang mengagregasikan aksi web, bot Telegram, serta worker `nids-model` melalui antrean atomik `audit_eksternal.jsonl`, mencatat penolakan akses (`403`) & kegagalan operasi, isolasi ruang lingkup `viewer`, filter kategori/tanggal/pencarian, serta ekspor CSV.
 - **Notifikasi & Bot Telegram ASUNA (`nids-bot` + `nids-pantau`):** peringatan anomali anti-spam, perintah `/status`, `/ringkasan`, `/ip`, `/hampir`, `/blokir`, `/buka`, `/diblokir`, `/ai`, `/models`, `/modelai`, `/analisis`, `/ringkasai`, `/tanya`, serta pemantau kesehatan layanan tiap 2 menit.
+
+---
+
+## Instalasi Cepat di VPS Anda (Produk Self-Hosted ASUNA)
+
+ASUNA dirancang generik (*white-label*) sehingga dapat dipasang secara mandiri di server VPS Ubuntu 22.04/24.04 milik organisasi maupun individu mana pun — tanpa mengirim *payload* lalu lintas keluar server:
+
+```bash
+git clone https://github.com/SatriaArya23/Project-TA.git asuna-nids
+cd asuna-nids
+
+# Mode interaktif (dipandu: nama organisasi, zona waktu, HTTPS/SSH tunnel, baseline awal, admin, & Telegram):
+sudo bash install-asuna.sh
+
+# Atau mode otomatis 1 perintah:
+sudo bash install-asuna.sh \
+  --org "Nama Perusahaan Anda" \
+  --server-name "VPS Produksi" \
+  --domain nids.domainanda.com \
+  --timezone WIB \
+  --baseline-minutes 5 \
+  --admin-user admin
+```
+
+Setelah terpasang, admin dapat menyesuaikan logo perusahaan (default menggunakan wordmark teks **ASUNA**), nama organisasi, zona waktu (`WIB/WITA/WIT/UTC`), pengguna, serta koneksi API AI langsung dari menu **Settings** dan **AI Assistant**.
 
 ---
 
@@ -131,8 +156,9 @@ flowchart TB
 
 ```text
 Project-TA/
+├── install-asuna.sh          # Installer mandiri 1-perintah untuk memasang ASUNA di VPS Ubuntu mana pun
 ├── 1_perekam_traffic/        # Perekam header paket per jam (payload dinolkan, gzip, unggah HTTPS + SHA-256)
-├── 2_sistem_nids/            # Mesin deteksi Dual-IF + adaptasi, bot Telegram, pemantau, blokir nftables (34 uji)
+├── 2_sistem_nids/            # Mesin deteksi Dual-IF + adaptasi, bot Telegram, pemantau, blokir nftables (35 uji)
 │   ├── nids/                 # pcap, aliran (68), agregasi (7), model, adaptasi, katalog_model, asisten_ai,
 │   │                         # audit_bersama, rekam_kendali, umpan_balik, log_anomali, blokir, laporan
 │   ├── deteksi.py            # Program utama (mode langsung & putar-ulang identik)
@@ -143,7 +169,7 @@ Project-TA/
 │   ├── blokir.py             # Layanan sinkronisasi antrean IP ke firewall nftables
 │   ├── bot.py & pantau.py    # Bot Telegram ASUNA & pemantau kesehatan systemd
 │   └── tests/                # Unit test deteksi, adaptasi, katalog, AI dinamis, blokir, & periksa ulang
-├── 3_dashboard/              # Dashboard web ASUNA (Flask, RBAC, adaptasi, Multi-AI chat, audit CSV, 56 uji)
+├── 3_dashboard/              # Dashboard web ASUNA (Flask, RBAC, branding, Multi-AI token, audit CSV, 60 uji)
 ├── 4_notebook/               # Notebook Jupyter 00–07 (dataset, preprocessing, training, evaluasi, penalaan)
 ├── 5_simulasi_serangan/      # Simulator serangan terkendali & evaluator metrik + 4 uji
 └── docs/
@@ -156,13 +182,13 @@ Project-TA/
 
 ## Pengujian Otomatis
 
-Seluruh **94 pengujian otomatis** berjalan secara lokal tanpa koneksi ke server maupun panggilan API AI nyata (*mock transport*):
+Seluruh **99 pengujian otomatis** berjalan secara lokal tanpa koneksi ke server maupun panggilan API AI nyata (*mock transport*):
 
 ```bash
-# 1. Modul deteksi NIDS, adaptasi fitur, katalog model, AI dinamis, bot, & blokir IP (34 uji)
+# 1. Modul deteksi NIDS, adaptasi fitur, katalog model, AI dinamis, bot, & blokir IP (35 uji)
 python -m pytest -q 2_sistem_nids/tests
 
-# 2. Dashboard web ASUNA, adaptasi hampir anomali, Multi-AI chat, Log Aktivitas CSV, RBAC & keamanan (56 uji)
+# 2. Dashboard web ASUNA, adaptasi hampir anomali, Multi-AI & token, branding, audit CSV, RBAC & keamanan (60 uji)
 python -m pytest -q 3_dashboard/tests
 
 # 3. Simulator serangan lokal & perhitungan metrik evaluasi (4 uji)

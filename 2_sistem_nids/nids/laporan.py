@@ -569,16 +569,32 @@ def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport
     return None, None, "Tombol tidak dikenal", None
 
 
+def _teks_usage_ringkas(res):
+    u = res.get("usage") if isinstance(res, dict) else None
+    if res.get("dari_cache"):
+        return "⚡ dari cache (0 token baru)"
+    if not isinstance(u, dict) or not u.get("total"):
+        return ""
+    pref = "≈ " if u.get("perkiraan") else ""
+    tot = "{:,}".format(int(u["total"])).replace(",", ".")
+    in_t = "{:,}".format(int(u.get("masuk") or 0)).replace(",", ".")
+    out_t = "{:,}".format(int(u.get("keluar") or 0)).replace(",", ".")
+    return "📊 %s%s token (%s in · %s out)" % (pref, tot, in_t, out_t)
+
+
 def _format_balasan_ai(judul, res):
     teks_bersih = e(res["teks"])
     kepala = "🧠 <b>%s</b>\n<i>%s · %s%s</i>\n\n" % (
         e(judul), e(res["profil_nama"]), e(res["model"]),
         " (cache)" if res.get("dari_cache") else "",
     )
+    kaki = _teks_usage_ringkas(res)
+    ekor = ("\n\n<i>%s</i>" % e(kaki)) if kaki else ""
+    batas = 3950 - len(ekor)
     isi = kepala + teks_bersih
-    if len(isi) > 3950:
-        isi = isi[:3920] + "\n…"
-    return isi
+    if len(isi) > batas:
+        isi = isi[:batas - 30] + "\n…"
+    return isi + ekor
 
 
 def _pisah_profil_model(path_ai, sisa_tokens):
@@ -600,7 +616,7 @@ def _pisah_profil_model(path_ai, sisa_tokens):
 
 
 def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN,
-                     path_blokir=None, transport=None):
+                     path_blokir=None, transport=None, path_usage=None, aktor="telegram"):
     """Tangani /ai, /modelai, /models, /analisis, /ringkasai, dan /tanya dari bot Telegram."""
     perintah = (perintah or "").lower()
     arg = (argumen or "").strip()
@@ -685,6 +701,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
             diblokir = bool(daftar_blokir.cocok_dengan(_ambil_diblokir(path_blokir), ip)) if path_blokir else False
             res = asisten_ai.analisis_ip(path_ai, db, ip, profil_id=profil_req, model_override=model_req,
                                          diblokir=diblokir, **kw_tr)
+            asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_ip", aktor, res)
             return _format_balasan_ai("Analisis AI · %s" % ip, res)
 
         if perintah == "ringkasai":
@@ -694,6 +711,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
             profil_req, model_req = _pisah_profil_model(path_ai, sisa)
             res = asisten_ai.analisis_ringkasan(path_ai, db, hari=hari, profil_id=profil_req,
                                                 model_override=model_req, **kw_tr)
+            asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_ringkas", aktor, res)
             label = "7 hari" if hari == 7 else "24 jam"
             return _format_balasan_ai("Ringkasan AI (%s)" % label, res)
 
@@ -701,6 +719,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
             if not arg:
                 return "Format: <code>/tanya &lt;pertanyaan tentang keamanan server&gt;</code>"
             res = asisten_ai.tanya_keamanan(path_ai, db, arg, **kw_tr)
+            asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_tanya", aktor, res)
             return _format_balasan_ai("Jawaban Asisten AI", res)
 
         return "Perintah AI tidak dikenal."
@@ -710,7 +729,8 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
         db.close()
 
 
-def aksi_ai_ip_callback_telegram(ip_str, path_log, path_ai=asisten_ai.PATH_BAWAAN, path_blokir=None, transport=None):
+def aksi_ai_ip_callback_telegram(ip_str, path_log, path_ai=asisten_ai.PATH_BAWAAN, path_blokir=None,
+                                 transport=None, path_usage=None, aktor="telegram"):
     """Tangani tombol inline `ai:ip:<ip>` pada notifikasi anomali.
 
     Kembalikan (teks_html, reply_markup_blokir, audit_ket, berhasil_bool) agar pesan alert asli tidak tertimpa.
@@ -727,6 +747,7 @@ def aksi_ai_ip_callback_telegram(ip_str, path_log, path_ai=asisten_ai.PATH_BAWAA
     try:
         diblokir = bool(daftar_blokir.cocok_dengan(_ambil_diblokir(path_blokir), ip)) if path_blokir else False
         res = asisten_ai.analisis_ip(path_ai, db, ip, diblokir=diblokir, **kw_tr)
+        asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_tombol_ip", aktor, res)
         teks = _format_balasan_ai("Analisis AI · %s" % ip, res)
         if diblokir:
             markup = {"inline_keyboard": [[{"text": "🔓 Buka Blokir %s" % ip, "callback_data": "unblk:%s" % ip}]]}
