@@ -35,7 +35,7 @@
       });
       var optLain = document.createElement("option");
       optLain.value = "__kustom__";
-      optLain.textContent = "Ketik ID model lain...";
+      optLain.textContent = "Enter custom model ID...";
       selMod.appendChild(optLain);
       toggleKustom(false);
       selMod.removeAttribute("data-model-awal");

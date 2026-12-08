@@ -77,7 +77,7 @@ def filter_tanggal(t):
 
 @bp.app_template_filter("angka")
 def filter_angka(n):
-    return "{:,}".format(int(n or 0)).replace(",", ".")
+    return "{:,}".format(int(n or 0))
 
 
 @bp.app_template_filter("ukuran")
@@ -111,7 +111,7 @@ def login():
         ip = ip_klien()
         username = request.form.get("username", "").strip()[:64]
         if login_diblokir(ip):
-            pesan = "Terlalu banyak percobaan gagal. Coba lagi 15 menit lagi."
+            pesan = "Too many failed sign-in attempts. Try again in 15 minutes."
             catat_audit("LOGIN_DIBLOKIR", aktor=username, ip=ip, kode=429)
         else:
             p = koneksi().execute("SELECT * FROM pengguna WHERE username = ? AND aktif = 1", (username,)).fetchone()
@@ -127,7 +127,7 @@ def login():
                 return redirect(lanjut if aman else url_for("deteksi.ringkasan"))
             catat_gagal_login(ip)
             catat_audit("LOGIN_GAGAL", aktor=username, ip=ip, kode=401)
-            pesan = "Username atau password salah."
+            pesan = "Invalid username or password."
     return render_template("login.html", pesan=pesan), (401 if pesan else 200)
 
 
@@ -153,21 +153,40 @@ def _rekam_siap():
     return os.path.isdir(folder) and os.access(folder, os.W_OK)
 
 
+DURASI_REKAM_EN = [
+    ("1j", "1 hour", 3600),
+    ("6j", "6 hours", 21600),
+    ("24j", "24 hours", 86400),
+    ("3h", "3 days", 259200),
+    ("7h", "7 days", 604800),
+    ("terus", "Continuous", None),
+]
+_REKAM_LABEL_EN = {
+    "1 jam": "1 hour", "6 jam": "6 hours", "24 jam": "24 hours",
+    "3 hari": "3 days", "7 hari": "7 days", "Terus-menerus": "Continuous",
+}
+
+
 @bp.get("/rekaman")
 @wajib_login
 def beranda():
     lingk = lingkup()
+    org = pengaturan_aktif()
     rows = harian.baris(koneksi(), lingk)
     hari = harian.per_hari(rows)
     siap = _rekam_siap()
     rekam_st = rekam_kendali.baca_status(current_app.config.get("REKAM_STATUS_PATH")) if siap else None
+    if rekam_st and rekam_st.get("durasi_label"):
+        rekam_st = dict(rekam_st)
+        rekam_st["durasi_label"] = _REKAM_LABEL_EN.get(rekam_st["durasi_label"], rekam_st["durasi_label"])
     rekam_cmd = rekam_kendali.baca_perintah(current_app.config.get("REKAM_CMD_PATH")) if siap else None
     ok_pesan = session.pop("_rekam_ok", None)
     galat_pesan = session.pop("_rekam_galat", None)
     return render_template("beranda.html", ringkasan=[r for r in ringkasan(lingk) if r["aktif"] or r["jumlah"]],
                            hari=hari[:7], total=harian.total(hari), g_hari=harian.grafik_harian(hari),
-                           g_jam=harian.grafik_per_jam(rows), rekam_siap=siap, rekam_st=rekam_st,
-                           rekam_cmd=rekam_cmd, durasi_rekam=rekam_kendali.DURASI_OPSI,
+                           g_jam=harian.grafik_per_jam(rows, tz=org["tz"], zona_label=org["zona_label"]),
+                           rekam_siap=siap, rekam_st=rekam_st,
+                           rekam_cmd=rekam_cmd, durasi_rekam=DURASI_REKAM_EN,
                            ok_pesan=ok_pesan, galat_pesan=galat_pesan)
 
 
@@ -175,9 +194,9 @@ def beranda():
 @wajib_login
 def kendali_rekaman():
     cek_csrf()
-    wajib_hak("kelola_rekam", "Hanya administrator yang dapat memulai atau menghentikan perekaman.")
+    wajib_hak("kelola_rekam", "Only administrators can start or stop traffic recording.")
     if not _rekam_siap():
-        abort(503, "Folder bersama perekam belum tersedia di server ini (jalankan pasang-deteksi.sh).")
+        abort(503, "Shared recorder directory is not available on this server (run pasang-deteksi.sh).")
     f, p = request.form, pengguna_aktif()
     aksi = f.get("aksi", "")
     path_cmd = current_app.config["REKAM_CMD_PATH"]
@@ -186,16 +205,17 @@ def kendali_rekaman():
             durasi = f.get("durasi", "24j")
             catatan = f.get("catatan", "")[:120]
             cmd = rekam_kendali.minta_mulai(path_cmd, durasi=durasi, oleh=p["username"], catatan=catatan)
+            dur_en = _REKAM_LABEL_EN.get(cmd["durasi_label"], cmd["durasi_label"])
             catat_audit("REKAM_MULAI", aktor=p["username"], ip=ip_klien(), kode=200,
                         ket="durasi=%s (%s)" % (cmd["durasi_label"], cmd["catatan"] or "-"))
-            session["_rekam_ok"] = "Perintah mulai perekaman (%s) dikirim. Layanan perekam aktif dalam beberapa detik." % cmd["durasi_label"]
+            session["_rekam_ok"] = "Start recording command (%s) sent. Recorder service activates within a few seconds." % dur_en
         elif aksi == "berhenti":
             rekam_kendali.minta_berhenti(path_cmd, oleh=p["username"])
-            catat_audit("REKAM_BERHENTI", aktor=p["username"], ip=ip_klien(), kode=200, ket="hentikan & simpan")
-            session["_rekam_ok"] = "Perintah hentikan perekaman dikirim. Berkas header terbaru sedang diproses & diunggah ke arsip."
+            catat_audit("REKAM_BERHENTI", aktor=p["username"], ip=ip_klien(), kode=200, ket="stop & save")
+            session["_rekam_ok"] = "Stop recording command sent. Latest packet headers are being finalized and archived."
         else:
-            catat_audit("REKAM_MULAI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="aksi tidak dikenal: " + aksi)
-            raise ValueError("Aksi kendali perekaman tidak dikenal.")
+            catat_audit("REKAM_MULAI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="unknown action: " + aksi)
+            raise ValueError("Unknown recording control action.")
     except ValueError as e:
         catat_audit("REKAM_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket=str(e))
         session["_rekam_galat"] = str(e)
@@ -272,67 +292,67 @@ def unduh_hari(instalasi, tanggal):
 
 
 KATEGORI_AUDIT = [
-    ("aksi", "Aksi keamanan & admin", None),
-    ("semua", "Semua catatan (termasuk upload)", ()),
-    ("blokir", "Blokir & firewall", ("BLOKIR_", "TELEGRAM_BLOKIR", "TELEGRAM_BUKA")),
-    ("deteksi", "Periksa ulang & adaptasi", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
-    ("model", "Manajemen model", ("MODEL_",)),
-    ("ai", "Asisten AI", ("AI_", "TELEGRAM_AI")),
-    ("pengguna", "Login & hak akses", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "PENGATURAN_ORG", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
-    ("rekaman", "Rekaman & unggah PCAP", ("UPLOAD_", "UNDUH", "REKAM_")),
+    ("aksi", "Security & Admin Actions", None),
+    ("semua", "All Records (incl. uploads)", ()),
+    ("blokir", "Blocking & Firewall", ("BLOKIR_", "TELEGRAM_BLOKIR", "TELEGRAM_BUKA")),
+    ("deteksi", "Review & Adaptation", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
+    ("model", "Model Management", ("MODEL_",)),
+    ("ai", "AI Assistant", ("AI_", "TELEGRAM_AI")),
+    ("pengguna", "Auth, Users & Branding", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "PENGATURAN_ORG", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
+    ("rekaman", "Traffic Capture & PCAP", ("UPLOAD_", "UNDUH", "REKAM_")),
 ]
 _AUDIT_KAT_MAP = {k: awalan for k, _, awalan in KATEGORI_AUDIT}
 
 LABEL_AUDIT = {
-    "BLOKIR_TAMBAH": "Blokir IP manual",
-    "BLOKIR_HAPUS": "Buka blokir IP",
-    "BLOKIR_GAGAL": "Blokir IP ditolak",
-    "TELEGRAM_BLOKIR": "Blokir IP",
-    "TELEGRAM_BLOKIR_GAGAL": "Blokir IP gagal",
-    "TELEGRAM_BUKA": "Buka blokir IP",
-    "ADAPTASI_TAMBAH": "Tambah adaptasi model",
-    "ADAPTASI_HAPUS": "Hapus adaptasi model",
-    "ADAPTASI_GAGAL": "Adaptasi model gagal",
-    "MODEL_MODE": "Ubah mode deteksi",
-    "MODEL_AKTIFKAN": "Aktifkan versi model",
-    "MODEL_NAMA": "Ubah nama model",
-    "MODEL_AMBANG": "Sesuaikan ambang model",
-    "MODEL_HAPUS": "Hapus versi model",
-    "MODEL_UNGGAH": "Unggah model baru",
-    "MODEL_IMPOR_OK": "Validasi model selesai",
-    "MODEL_IMPOR_GAGAL": "Validasi model gagal",
-    "MODEL_GAGAL": "Pengaturan model gagal",
-    "UMPAN_BALIK": "Periksa ulang traffic",
-    "UNDUH_KASUS": "Ekspor kasus pelatihan",
-    "AI_TAMBAH": "Tambah koneksi AI",
-    "AI_AKTIFKAN": "Ubah koneksi AI default",
-    "AI_MODEL": "Ubah model AI default",
-    "AI_SYNC_MODEL": "Muat ulang daftar model",
-    "AI_UJI": "Uji koneksi AI",
-    "AI_HAPUS": "Hapus koneksi AI",
-    "AI_TANYA": "Chat Asisten AI",
-    "AI_RINGKAS": "Ringkasan keamanan AI",
-    "AI_ANALISIS_IP": "Analisis IP oleh AI",
-    "AI_CHAT_RESET": "Reset obrolan AI",
-    "AI_GAGAL": "Permintaan AI gagal",
-    "PENGATURAN_ORG": "Ubah identitas & branding",
-    "TELEGRAM_AI": "Perintah Asisten AI",
-    "TELEGRAM_AI_GAGAL": "Perintah AI gagal",
-    "REKAM_MULAI": "Mulai rekaman traffic",
-    "REKAM_BERHENTI": "Hentikan rekaman traffic",
-    "UPLOAD_DITERIMA": "Arsip PCAP diterima",
-    "UPLOAD_DUPLIKAT": "Arsip PCAP duplikat",
-    "UNDUH": "Unduh arsip PCAP",
-    "UNDUH_HARIAN": "Unduh arsip harian",
-    "LOGIN_OK": "Login berhasil",
-    "LOGIN_GAGAL": "Login gagal",
-    "LOGOUT": "Keluar sesi",
-    "AKSES_DITOLAK": "Akses ditolak (RBAC)",
-    "PENGGUNA_TAMBAH": "Tambah akun pengguna",
-    "PENGGUNA_UBAH": "Ubah akun pengguna",
-    "PROFIL_UBAH": "Ubah profil akun",
-    "GANTI_SANDI": "Ganti kata sandi",
-    "AUDIT_EKSPOR": "Ekspor audit CSV",
+    "BLOKIR_TAMBAH": "Manual IP Block",
+    "BLOKIR_HAPUS": "Unblock IP",
+    "BLOKIR_GAGAL": "IP Block Rejected",
+    "TELEGRAM_BLOKIR": "Block IP",
+    "TELEGRAM_BLOKIR_GAGAL": "Block IP Failed",
+    "TELEGRAM_BUKA": "Unblock IP",
+    "ADAPTASI_TAMBAH": "Add Model Adaptation",
+    "ADAPTASI_HAPUS": "Remove Model Adaptation",
+    "ADAPTASI_GAGAL": "Model Adaptation Failed",
+    "MODEL_MODE": "Change Detection Mode",
+    "MODEL_AKTIFKAN": "Activate Model Version",
+    "MODEL_NAMA": "Rename Model Profile",
+    "MODEL_AMBANG": "Adjust Model Threshold",
+    "MODEL_HAPUS": "Delete Model Version",
+    "MODEL_UNGGAH": "Upload New Model",
+    "MODEL_IMPOR_OK": "Model Validation Passed",
+    "MODEL_IMPOR_GAGAL": "Model Validation Failed",
+    "MODEL_GAGAL": "Model Update Failed",
+    "UMPAN_BALIK": "Traffic Review",
+    "UNDUH_KASUS": "Export Retraining Cases",
+    "AI_TAMBAH": "Add AI Connection",
+    "AI_AKTIFKAN": "Set Default AI Connection",
+    "AI_MODEL": "Change Default AI Model",
+    "AI_SYNC_MODEL": "Refresh AI Model List",
+    "AI_UJI": "Test AI Connection",
+    "AI_HAPUS": "Delete AI Connection",
+    "AI_TANYA": "AI Assistant Chat",
+    "AI_RINGKAS": "AI Security Summary",
+    "AI_ANALISIS_IP": "AI IP Analysis",
+    "AI_CHAT_RESET": "Reset AI Chat",
+    "AI_GAGAL": "AI Request Failed",
+    "PENGATURAN_ORG": "Update Organization Branding",
+    "TELEGRAM_AI": "AI Assistant Command",
+    "TELEGRAM_AI_GAGAL": "AI Command Failed",
+    "REKAM_MULAI": "Start Traffic Recording",
+    "REKAM_BERHENTI": "Stop Traffic Recording",
+    "UPLOAD_DITERIMA": "PCAP Archive Received",
+    "UPLOAD_DUPLIKAT": "Duplicate PCAP Archive",
+    "UNDUH": "Download PCAP Archive",
+    "UNDUH_HARIAN": "Download Daily Archive",
+    "LOGIN_OK": "Sign-In Succeeded",
+    "LOGIN_GAGAL": "Sign-In Failed",
+    "LOGOUT": "Sign Out",
+    "AKSES_DITOLAK": "Access Denied (RBAC)",
+    "PENGGUNA_TAMBAH": "Create User Account",
+    "PENGGUNA_UBAH": "Update User Account",
+    "PROFIL_UBAH": "Update Profile",
+    "GANTI_SANDI": "Change Password",
+    "AUDIT_EKSPOR": "Export Audit CSV",
 }
 
 
@@ -345,19 +365,19 @@ def _meta_audit(row):
         kls = "model"
     elif j.startswith(("TELEGRAM_BLOKIR", "TELEGRAM_BUKA", "BLOKIR_", "REKAM_")) or j == "AI_HAPUS":
         kls = "waspada"
-    elif j.startswith(("AI_", "TELEGRAM_AI", "PENGGUNA_")) or j in ("UMPAN_BALIK", "LOGIN_OK", "PROFIL_UBAH", "GANTI_SANDI"):
+    elif j.startswith(("AI_", "TELEGRAM_AI", "PENGGUNA_")) or j in ("UMPAN_BALIK", "LOGIN_OK", "PROFIL_UBAH", "GANTI_SANDI", "PENGATURAN_ORG"):
         kls = "ok"
     else:
         kls = "netral"
 
     if j.startswith("TELEGRAM_") or aktor.startswith(("telegram", "tg:")):
-        sumber = "Bot Telegram"
+        sumber = "Telegram Bot"
     elif j.startswith("UPLOAD_"):
-        sumber = "Perekam / API"
+        sumber = "Recorder / API"
     elif j.startswith("MODEL_IMPOR"):
-        sumber = "Layanan Model"
+        sumber = "Model Service"
     else:
-        sumber = "Dashboard Web"
+        sumber = "Web Dashboard"
 
     label = LABEL_AUDIT.get(j) or j.replace("_", " ").capitalize()
     return {"label": label, "kls": kls, "sumber": sumber}
@@ -464,12 +484,12 @@ def audit():
 POLA_USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 MIN_SANDI = 10
 AVATAR_WARNA = [
-    ("emas", "Emas"),
-    ("biru", "Biru"),
-    ("hijau", "Hijau"),
-    ("ungu", "Ungu"),
-    ("merah", "Merah"),
-    ("gelap", "Grafit"),
+    ("emas", "Gold"),
+    ("biru", "Blue"),
+    ("hijau", "Green"),
+    ("ungu", "Purple"),
+    ("merah", "Red"),
+    ("gelap", "Graphite"),
 ]
 _AVATAR_WARNA_VALID = {k for k, _ in AVATAR_WARNA}
 _AVATAR_MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
@@ -516,8 +536,22 @@ def _hapus_berkas_avatar(nama_berkas):
             pass
 
 
+SETTINGS_TABS = ("branding", "users", "profile")
+
+
+def _settings_tab(val=None, default="branding"):
+    t = (val if val is not None else (request.args.get("tab") or request.form.get("tab") or default)).strip().lower()
+    return t if t in SETTINGS_TABS else default
+
+
 def _tujuan_akun(lanjut):
-    return url_for("web.pengguna") if lanjut == "/pengguna" and boleh("kelola_pengguna") else None
+    if not boleh("kelola_pengguna"):
+        return None
+    if lanjut == "/pengguna":
+        return url_for("web.pengguna", tab="profile")
+    if lanjut in ("/pengguna?tab=profile", "/pengguna?tab=branding", "/pengguna?tab=users"):
+        return lanjut
+    return None
 
 
 def sandi_sementara():
@@ -526,13 +560,13 @@ def sandi_sementara():
 
 def cek_sandi_baru(p, baru, ulang):
     if len(baru) < MIN_SANDI:
-        return "Password baru minimal %d karakter." % MIN_SANDI
+        return "New password must be at least %d characters." % MIN_SANDI
     if baru != ulang:
-        return "Ulangi password tidak sama."
+        return "Password confirmation does not match."
     if baru.lower() == p["username"].lower():
-        return "Password tidak boleh sama dengan username."
+        return "Password cannot be the same as the username."
     if check_password_hash(p["hash_sandi"], baru):
-        return "Password baru harus berbeda dari password sekarang."
+        return "New password must differ from the current password."
     return None
 
 
@@ -545,13 +579,13 @@ def _proses_ubah_profil(p, f, berkas_foto):
         warna_req = "emas"
 
     if not POLA_USERNAME.match(username_baru):
-        return None, "Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung."
+        return None, "Username must be 3–32 characters: lowercase letters, digits, dot, underscore, or hyphen."
 
     db = koneksi()
     if username_baru != p["username"]:
         sudah = db.execute("SELECT 1 FROM pengguna WHERE username = ? AND id != ?", (username_baru, p["id"])).fetchone()
         if sudah:
-            return None, "Username '%s' sudah dipakai." % username_baru
+            return None, "Username '%s' is already in use." % username_baru
 
     avatar_berkas_baru = p["avatar_berkas"]
     if f.get("hapus_foto") == "1" and avatar_berkas_baru:
@@ -561,10 +595,10 @@ def _proses_ubah_profil(p, f, berkas_foto):
     if berkas_foto and berkas_foto.filename:
         data = berkas_foto.read(MAKS_AVATAR_BYTES + 1)
         if len(data) > MAKS_AVATAR_BYTES:
-            return None, "Ukuran foto profil maksimal 1 MB."
+            return None, "Profile photo must not exceed 1 MB."
         ext, _ = _deteksi_gambar(data)
         if not ext:
-            return None, "Format foto profil harus PNG, JPG, atau WEBP yang valid."
+            return None, "Profile photo must be a valid PNG, JPG, or WEBP image."
         folder = _dir_avatar()
         os.makedirs(folder, exist_ok=True)
         nama_file = "u%d_%s.%s" % (p["id"], secrets.token_hex(4), ext)
@@ -587,14 +621,14 @@ def _proses_ubah_profil(p, f, berkas_foto):
     if username_baru != username_lama:
         rincian.append("username %s->%s" % (username_lama, username_baru))
     if nama_baru != (p["nama"] or ""):
-        rincian.append("nama diperbarui")
+        rincian.append("name updated")
     if avatar_berkas_baru != p["avatar_berkas"]:
-        rincian.append("foto profil diperbarui" if avatar_berkas_baru else "foto profil dihapus")
+        rincian.append("photo updated" if avatar_berkas_baru else "photo removed")
     if warna_req != (p["avatar_warna"] or "emas"):
-        rincian.append("warna=%s" % warna_req)
+        rincian.append("color=%s" % warna_req)
     catat_audit("PROFIL_UBAH", aktor=username_baru, ip=ip_klien(), kode=200,
-                ket=", ".join(rincian) or "profil disimpan")
-    return "Profil akun berhasil diperbarui.", None
+                ket=", ".join(rincian) or "profile saved")
+    return "Account profile updated successfully.", None
 
 
 @bp.get("/branding/logo")
@@ -619,7 +653,7 @@ def logo_organisasi():
 def simpan_organisasi():
     """Khusus administrator: atur nama organisasi, tagline, zona waktu, dan logo kustom (white-label)."""
     cek_csrf()
-    wajib_hak("kelola_pengguna", "Hanya administrator yang dapat mengubah identitas organisasi.")
+    wajib_hak("kelola_pengguna", "Only administrators can change organization branding.")
     f = request.form
     org_lama = pengaturan_aktif()
     nama_org = (f.get("nama_organisasi") or "").strip()[:80]
@@ -637,12 +671,12 @@ def simpan_organisasi():
     if berkas_logo and berkas_logo.filename:
         data = berkas_logo.read(MAKS_AVATAR_BYTES + 1)
         if len(data) > MAKS_AVATAR_BYTES:
-            session["_kilas_galat"] = "Ukuran logo organisasi maksimal 1 MB."
-            return redirect(url_for("web.pengguna"))
+            session["_kilas_galat"] = "Organization logo must not exceed 1 MB."
+            return redirect(url_for("web.pengguna", tab="branding"))
         ext, _ = _deteksi_gambar(data)
         if not ext:
-            session["_kilas_galat"] = "Format logo harus PNG, JPG, atau WEBP yang valid."
-            return redirect(url_for("web.pengguna"))
+            session["_kilas_galat"] = "Logo must be a valid PNG, JPG, or WEBP image."
+            return redirect(url_for("web.pengguna", tab="branding"))
         folder = _dir_branding()
         os.makedirs(folder, exist_ok=True)
         nama_file = "org_%s.%s" % (secrets.token_hex(5), ext)
@@ -658,13 +692,13 @@ def simpan_organisasi():
         "logo_berkas": logo_baru,
     })
     g.pop("_pengaturan", None)
-    rincian = ["org=%s" % (nama_org or "(default ASUNA)"), "zona=%s" % zona]
+    rincian = ["org=%s" % (nama_org or "(default ASUNA)"), "tz=%s" % zona]
     if logo_baru != (org_lama.get("logo_berkas") or ""):
-        rincian.append("logo kustom diperbarui" if logo_baru else "kembali ke logo teks ASUNA")
+        rincian.append("custom logo updated" if logo_baru else "reverted to ASUNA wordmark")
     catat_audit("PENGATURAN_ORG", aktor=pengguna_aktif()["username"], ip=ip_klien(), kode=200,
                 ket=", ".join(rincian))
-    session["_kilas_ok"] = "Identitas organisasi & branding berhasil diperbarui."
-    return redirect(url_for("web.pengguna"))
+    session["_kilas_ok"] = "Organization identity & branding updated successfully."
+    return redirect(url_for("web.pengguna", tab="branding"))
 
 
 @bp.get("/avatar/<int:uid>")
@@ -698,7 +732,7 @@ def akun():
 
         if aksi == "profil":
             if p["wajib_ganti_sandi"]:
-                pesan_profil = "Ganti password sementara terlebih dahulu sebelum mengubah profil."
+                pesan_profil = "Change your temporary password first before editing your profile."
             else:
                 ok_p, err_p = _proses_ubah_profil(p, f, request.files.get("foto"))
                 if err_p:
@@ -711,7 +745,7 @@ def akun():
                         return redirect(kembali)
         else:
             if not check_password_hash(p["hash_sandi"], f.get("sandi_lama", "")):
-                pesan_sandi = "Password sekarang salah."
+                pesan_sandi = "Current password is incorrect."
             else:
                 pesan_sandi = cek_sandi_baru(p, f.get("sandi_baru", ""), f.get("ulang", ""))
             if pesan_sandi is None:
@@ -723,7 +757,7 @@ def akun():
                 catat_audit("GANTI_SANDI", aktor=p["username"], ip=ip_klien(), kode=200)
                 if p["wajib_ganti_sandi"]:
                     return redirect(url_for("deteksi.ringkasan"))
-                ok = "Password berhasil diganti. Sesi di perangkat lain otomatis keluar."
+                ok = "Password updated successfully. Active sessions on other devices have been signed out."
                 if kembali:
                     session["_kilas_ok"] = ok
                     return redirect(kembali)
@@ -744,19 +778,21 @@ def daftar_pengguna():
                              "WHEN 'analis' THEN 1 ELSE 2 END, username").fetchall()
 
 
-def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None, ok=None):
+def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None, ok=None, tab=None):
     ok_kilas = session.pop("_kilas_ok", None)
     galat_kilas = session.pop("_kilas_galat", None)
+    cur_tab = _settings_tab(tab)
     return render_template("pengguna.html", rows=daftar_pengguna(), pesan=pesan or galat_kilas, ok=ok or ok_kilas,
                            baru=baru, isi=isi or {}, ket_peran=KET_PERAN, min_sandi=MIN_SANDI,
-                           avatar_warna_opsi=AVATAR_WARNA, zona_opsi=waktu.ZONA_OPSI, p=pengguna_aktif()), kode
+                           avatar_warna_opsi=AVATAR_WARNA, zona_opsi=waktu.ZONA_OPSI, p=pengguna_aktif(),
+                           tab=cur_tab), kode
 
 
 @bp.route("/pengguna", methods=["GET", "POST"])
 @wajib_login
 def pengguna():
-    """Khusus administrator: tambah akun bawahan (analis / pemantau) atau administrator lain."""
-    wajib_hak("kelola_pengguna", "Hanya administrator yang dapat mengelola pengguna.")
+    """Khusus administrator: pengaturan organisasi, pengguna, & profil admin."""
+    wajib_hak("kelola_pengguna", "Only administrators can manage settings and users.")
     if request.method == "GET":
         return tampil_pengguna()
     cek_csrf()
@@ -764,13 +800,13 @@ def pengguna():
     isi = {"username": f.get("username", "").strip().lower()[:32], "nama": f.get("nama", "").strip()[:80],
            "peran": f.get("peran", "")}
     if not POLA_USERNAME.match(isi["username"]):
-        return tampil_pengguna("Username 3–32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.",
-                               kode=400, isi=isi)
+        return tampil_pengguna("Username must be 3–32 characters: lowercase letters, digits, dot, underscore, or hyphen.",
+                               kode=400, isi=isi, tab="users")
     if isi["peran"] not in PERAN:
-        return tampil_pengguna("Pilih peran.", kode=400, isi=isi)
+        return tampil_pengguna("Select a valid role.", kode=400, isi=isi, tab="users")
     db = koneksi()
     if db.execute("SELECT 1 FROM pengguna WHERE username = ?", (isi["username"],)).fetchone():
-        return tampil_pengguna("Username '%s' sudah dipakai." % isi["username"], kode=400, isi=isi)
+        return tampil_pengguna("Username '%s' is already in use." % isi["username"], kode=400, isi=isi, tab="users")
     sandi = sandi_sementara()
     admin = pengguna_aktif()["username"]
     db.execute("INSERT INTO pengguna (username, hash_sandi, peran, dibuat_utc, nama, dibuat_oleh, wajib_ganti_sandi) "
@@ -778,14 +814,14 @@ def pengguna():
                                                  sekarang(), isi["nama"] or None, admin))
     db.commit()
     catat_audit("PENGGUNA_TAMBAH", aktor=admin, ip=ip_klien(), kode=200,
-                ket="%s (peran: %s)" % (isi["username"], isi["peran"]))
-    return tampil_pengguna(baru={"username": isi["username"], "sandi": sandi, "aksi": "dibuat"})
+                ket="%s (role: %s)" % (isi["username"], isi["peran"]))
+    return tampil_pengguna(baru={"username": isi["username"], "sandi": sandi, "aksi": "created"}, tab="users")
 
 
 @bp.post("/pengguna/<int:uid>")
 @wajib_login
 def ubah_pengguna(uid):
-    wajib_hak("kelola_pengguna", "Hanya administrator yang dapat mengelola pengguna.")
+    wajib_hak("kelola_pengguna", "Only administrators can manage users.")
     cek_csrf()
     saya = pengguna_aktif()
     db = koneksi()
@@ -794,26 +830,26 @@ def ubah_pengguna(uid):
         abort(404)
     if r["id"] == saya["id"]:
         # mencegah administrator mengunci dirinya sendiri (dan menghilangkan admin terakhir)
-        return tampil_pengguna("Akun Anda sendiri tidak dapat diubah dari sini; ganti password lewat halaman Akun.",
-                               kode=400)
+        return tampil_pengguna("You cannot modify your own account here; update it in Profile & Security.",
+                               kode=400, tab="users")
     aksi = request.form.get("aksi")
     baru = None
     if aksi == "peran" and request.form.get("peran") in PERAN:
         db.execute("UPDATE pengguna SET peran = ? WHERE id = ?", (request.form["peran"], uid))
-        ket = "%s -> peran %s" % (r["username"], request.form["peran"])
+        ket = "%s -> role %s" % (r["username"], request.form["peran"])
     elif aksi in ("nonaktif", "aktif"):
         db.execute("UPDATE pengguna SET aktif = ? WHERE id = ?", (1 if aksi == "aktif" else 0, uid))
-        ket = "%s -> %s" % (r["username"], "diaktifkan" if aksi == "aktif" else "dinonaktifkan")
+        ket = "%s -> %s" % (r["username"], "activated" if aksi == "aktif" else "deactivated")
     elif aksi == "reset":
         sandi = sandi_sementara()
         db.execute("UPDATE pengguna SET hash_sandi = ?, wajib_ganti_sandi = 1 WHERE id = ?",
                    (generate_password_hash(sandi), uid))
-        ket = "%s -> password di-reset" % r["username"]
-        baru = {"username": r["username"], "sandi": sandi, "aksi": "di-reset"}
+        ket = "%s -> password reset" % r["username"]
+        baru = {"username": r["username"], "sandi": sandi, "aksi": "reset"}
     else:
-        abort(400, "Tindakan tidak dikenal.")
+        abort(400, "Unknown action.")
     db.commit()
     catat_audit("PENGGUNA_UBAH", aktor=saya["username"], ip=ip_klien(), kode=200, ket=ket)
     if baru:
-        return tampil_pengguna(baru=baru)
-    return redirect(url_for("web.pengguna"))
+        return tampil_pengguna(baru=baru, tab="users")
+    return redirect(url_for("web.pengguna", tab="users"))

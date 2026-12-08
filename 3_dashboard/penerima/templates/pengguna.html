@@ -1,18 +1,27 @@
 {% extends "dasar.html" %}
 {% block judul %}Settings{% endblock %}
 {% block isi %}
+{% set cur_tab = tab or 'branding' %}
+<nav class="wz-page-tabs" aria-label="Settings sections">
+  <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if cur_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Branding</a>
+  <a href="{{ url_for('web.pengguna', tab='users') }}"{% if cur_tab == 'users' %} class="aktif" aria-current="page"{% endif %}>Users &amp; Roles <span class="wz-count-pill">{{ rows|length }}</span></a>
+  <a href="{{ url_for('web.pengguna', tab='profile') }}"{% if cur_tab == 'profile' %} class="aktif" aria-current="page"{% endif %}>Profile &amp; Security</a>
+</nav>
+
 {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
 {% if ok %}<p class="berhasil">{{ ok }}</p>{% endif %}
 {% if baru %}
 <div class="kotak-sandi" role="status">
-  <p>Akun <strong class="mono">{{ baru.username }}</strong> {{ baru.aksi }}. Password sementara (tampil sekali):</p>
+  <p>Account <strong class="mono">{{ baru.username }}</strong> {{ baru.aksi }}. Temporary password (shown once):</p>
   <p class="sandi mono">{{ baru.sandi }}</p>
 </div>
 {% endif %}
 
+{# ================================================================ TAB 1: ORGANIZATION & BRANDING #}
+{% if cur_tab == 'branding' %}
 <section class="panel-kartu">
   <div class="panel-kepala">
-    <h2>Organisasi &amp; Branding</h2>
+    <h2>Organization &amp; Branding</h2>
     <span class="wz-tag">Self-Hosted · White-Label</span>
   </div>
   <div class="branding-baris">
@@ -20,53 +29,155 @@
       {% if branding.logo_berkas %}
       <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
       {% else %}
-      <span class="asuna-wordmark"><svg class="asuna-mark-ikon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.8v5.6c0 5 3.2 9.4 7.5 10.6 4.3-1.2 7.5-5.6 7.5-10.6V5.8L12 2.5z"/><path d="M9.2 12.4 11.2 14.4 15.2 9.8"/></svg><span class="asuna-mark-teks">ASUNA</span></span>
+      <span class="asuna-wordmark"><span class="asuna-mark-teks">ASUNA</span></span>
       {% endif %}
       <div class="profil-identitas">
         <strong>{{ branding.nama_organisasi or 'ASUNA NIDS (Default)' }}</strong>
         <span class="kecil redup">{{ branding.tagline_organisasi or 'Anomaly Detection' }} · {{ zona_teks }}</span>
       </div>
     </div>
-    <p class="kecil redup branding-ket">Sesuaikan nama perusahaan, zona waktu tampilan, dan logo (opsional) agar ASUNA siap digunakan di VPS organisasi mana pun.</p>
+    <p class="kecil redup branding-ket">Customize your organization name, display timezone, and optional logo so ASUNA adapts cleanly to any self-hosted VPS deployment.</p>
   </div>
   <form method="post" action="{{ url_for('web.simpan_organisasi') }}" enctype="multipart/form-data" class="formulir form-penuh atas-jarak">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <div class="model-form-grid">
-      <label><span class="lbl-judul">Nama organisasi / perusahaan <span class="redup">(opsional)</span></span>
-        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="mis. PT Hotdog Water Sport">
+      <label><span class="lbl-judul">Organization / Company Name <span class="redup">(optional)</span></span>
+        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. PT Hotdog Water Sport">
       </label>
-      <label><span class="lbl-judul">Tagline halaman masuk</span>
+      <label><span class="lbl-judul">Sign-In Tagline</span>
         <input name="tagline_organisasi" value="{{ branding.tagline_organisasi or 'Anomaly Detection' }}" maxlength="80" placeholder="Anomaly Detection">
       </label>
     </div>
     <div class="model-form-grid atas-jarak">
-      <label><span class="lbl-judul">Zona waktu tampilan</span>
+      <label><span class="lbl-judul">Display Timezone</span>
         <select name="zona_waktu">
           {% for kode, label, _jam in zona_opsi %}
           <option value="{{ kode }}" {% if branding.zona_waktu == kode %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </label>
-      <label><span class="lbl-judul">Logo kustom <span class="redup">(PNG/JPG/WEBP, maks 1 MB · kosong = teks ASUNA)</span></span>
+      <label><span class="lbl-judul">Custom Logo <span class="redup">(PNG/JPG/WEBP, max 1 MB · empty = ASUNA wordmark)</span></span>
         <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
       </label>
     </div>
     {% if branding.logo_berkas %}
     <label class="cek-baris atas-jarak">
       <input type="checkbox" name="hapus_logo" value="1">
-      <span>Hapus logo kustom dan kembali ke logo teks ASUNA</span>
+      <span>Remove custom logo and revert to ASUNA text wordmark</span>
     </label>
     {% endif %}
     <div class="aksi-form akhir">
-      <button type="submit" class="utama sedang">Simpan branding</button>
+      <button type="submit" class="utama sedang">Save Branding</button>
     </div>
   </form>
 </section>
 
+{# ================================================================ TAB 2: USERS & ROLES #}
+{% elif cur_tab == 'users' %}
 <div class="panel-grid-2">
   <section class="panel-kartu">
     <div class="panel-kepala">
-      <h2>Ubah profil saya</h2>
+      <h2>Add User</h2>
+    </div>
+    <form method="post" action="{{ url_for('web.pengguna', tab='users') }}" class="formulir form-penuh">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="tab" value="users">
+      <div class="model-form-grid">
+        <label><span class="lbl-judul">Username</span>
+          <input name="username" value="{{ isi.username or '' }}" required maxlength="32"
+                 pattern="[a-z0-9][a-z0-9._\-]{2,31}" placeholder="e.g. budi.s" autocomplete="off">
+        </label>
+        <label><span class="lbl-judul">Full Name <span class="redup">(optional)</span></span>
+          <input name="nama" value="{{ isi.nama or '' }}" maxlength="80" placeholder="User display name">
+        </label>
+      </div>
+      <fieldset class="pilihan tegak">
+        <legend>Role</legend>
+        {% for k, nama in nama_peran.items() %}
+        <label><input type="radio" name="peran" value="{{ k }}" {% if (isi.peran or 'analis') == k %}checked{% endif %}>
+          <strong>{{ nama }}</strong> <small class="redup">{{ ket_peran[k] }}</small></label>
+        {% endfor %}
+      </fieldset>
+      <div class="aksi-form akhir">
+        <button type="submit" class="utama sedang">Create Account</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel-kartu">
+    <div class="panel-kepala">
+      <h2>Role Permissions</h2>
+    </div>
+    <div class="gulir"><table class="hak">
+      <thead><tr><th>Capability</th><th>Administrator</th><th>Analyst</th><th>Viewer</th></tr></thead>
+      <tbody>
+        <tr><td>View overview, anomalies, models, traffic logs, and audit log</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Update own profile and password</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Report missed attacks / false alarms, run reviews, use AI Assistant</td><td>✓</td><td>✓</td><td class="redup">—</td></tr>
+        <tr><td>Resolve reviews, adapt models, block IPs, manage AI API keys</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
+        <tr><td>Manage organization branding, users, and role assignments</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<section class="panel-kartu">
+  <div class="panel-kepala">
+    <h2>User Directory <span class="lencana netral">{{ rows|length }} {{ 'account' if rows|length == 1 else 'accounts' }}</span></h2>
+  </div>
+  <div class="gulir"><table>
+    <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th>Created</th><th>Last Sign-In</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr {% if not r.aktif %}class="kosong"{% endif %}>
+        <td class="mono">
+          <span class="wz-avatar kecil avatar-{{ r.avatar_warna or 'emas' }}">
+            {%- if r.avatar_berkas -%}<img class="wz-avatar-img" src="{{ url_for('web.avatar_pengguna', uid=r.id, v=r.avatar_berkas) }}" alt="">{%- else -%}{{ (r.nama or r.username or 'u')[:1] }}{%- endif -%}
+          </span>
+          {{ r.username }}{% if r.id == pengguna.id %} <span class="redup">(You)</span>{% endif %}
+        </td>
+        <td>{{ r.nama or '—' }}</td>
+        <td><span class="lencana peran-{{ r.peran }}">{{ nama_peran.get(r.peran, r.peran) }}</span></td>
+        <td>{% if not r.aktif %}<span class="lencana mati">Inactive</span>
+          {% elif r.wajib_ganti_sandi %}<span class="lencana">Password reset required</span>
+          {% else %}<span class="lencana ok">Active</span>{% endif %}</td>
+        <td class="redup">{{ r.dibuat_utc|wita }}{% if r.dibuat_oleh %} · {{ r.dibuat_oleh }}{% endif %}</td>
+        <td class="redup">{{ r.login_terakhir_utc|lalu if r.login_terakhir_utc else 'never' }}</td>
+        <td>
+          {% if r.id != pengguna.id %}
+          <div class="aksi-baris">
+            <form method="post" action="{{ url_for('web.ubah_pengguna', uid=r.id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="peran"><input type="hidden" name="tab" value="users">
+              <label class="sr" for="peran-{{ r.id }}">Role for {{ r.username }}</label>
+              <select id="peran-{{ r.id }}" name="peran">
+                {% for k, nama in nama_peran.items() %}<option value="{{ k }}" {% if r.peran == k %}selected{% endif %}>{{ nama }}</option>{% endfor %}
+              </select>
+              <button type="submit">Save</button>
+            </form>
+            <form method="post" action="{{ url_for('web.ubah_pengguna', uid=r.id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="reset"><input type="hidden" name="tab" value="users">
+              <button type="submit">Reset password</button>
+            </form>
+            <form method="post" action="{{ url_for('web.ubah_pengguna', uid=r.id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="tab" value="users">
+              <input type="hidden" name="aksi" value="{{ 'aktif' if not r.aktif else 'nonaktif' }}">
+              <button type="submit" {% if r.aktif %}class="bahaya"{% endif %}>{{ 'Activate' if not r.aktif else 'Deactivate' }}</button>
+            </form>
+          </div>
+          {% else %}<a class="kecil" href="{{ url_for('web.pengguna', tab='profile') }}">Manage in Profile &amp; Security</a>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{# ================================================================ TAB 3: PROFILE & SECURITY #}
+{% elif cur_tab == 'profile' %}
+<div class="panel-grid-2">
+  <section class="panel-kartu">
+    <div class="panel-kepala">
+      <h2>Edit My Profile</h2>
       <span class="lencana peran-{{ p.peran }}">{{ nama_peran.get(p.peran, p.peran) }}</span>
     </div>
     <div class="profil-kepala">
@@ -85,10 +196,10 @@
     <form method="post" action="{{ url_for('web.akun') }}" enctype="multipart/form-data" class="formulir form-penuh atas-jarak">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="aksi" value="profil">
-      <input type="hidden" name="lanjut" value="/pengguna">
+      <input type="hidden" name="lanjut" value="/pengguna?tab=profile">
       <div class="model-form-grid">
-        <label><span class="lbl-judul">Nama lengkap</span>
-          <input name="nama" value="{{ p.nama or '' }}" maxlength="80" placeholder="Nama tampilan Anda">
+        <label><span class="lbl-judul">Full Name</span>
+          <input name="nama" value="{{ p.nama or '' }}" maxlength="80" placeholder="Your display name">
         </label>
         <label><span class="lbl-judul">Username</span>
           <input name="username" value="{{ p.username }}" required maxlength="32"
@@ -96,151 +207,55 @@
         </label>
       </div>
       <div class="model-form-grid atas-jarak">
-        <label><span class="lbl-judul">Warna avatar</span>
+        <label><span class="lbl-judul">Avatar Color</span>
           <select name="avatar_warna">
             {% for kode, label in avatar_warna_opsi %}
             <option value="{{ kode }}" {% if (p.avatar_warna or 'emas') == kode %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
         </label>
-        <label><span class="lbl-judul">Foto profil <span class="redup">(maks 1 MB)</span></span>
+        <label><span class="lbl-judul">Profile Photo <span class="redup">(max 1 MB)</span></span>
           <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
         </label>
       </div>
       {% if p.avatar_berkas %}
       <label class="cek-baris atas-jarak">
         <input type="checkbox" name="hapus_foto" value="1">
-        <span>Hapus foto profil saat ini</span>
+        <span>Remove current profile photo</span>
       </label>
       {% endif %}
       <div class="aksi-form akhir">
-        <button type="submit" class="utama sedang">Simpan profil</button>
+        <button type="submit" class="utama sedang">Save Profile</button>
       </div>
     </form>
   </section>
 
   <section class="panel-kartu">
     <div class="panel-kepala">
-      <h2>Ubah password super admin</h2>
+      <h2>Change Administrator Password</h2>
       <span class="lencana netral mono">{{ p.username }}</span>
     </div>
     <form method="post" action="{{ url_for('web.akun') }}" class="formulir form-penuh" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="aksi" value="sandi">
-      <input type="hidden" name="lanjut" value="/pengguna">
-      <label><span class="lbl-judul">Password sekarang</span>
+      <input type="hidden" name="lanjut" value="/pengguna?tab=profile">
+      <label><span class="lbl-judul">Current Password</span>
         <input type="password" name="sandi_lama" required autocomplete="current-password">
       </label>
       <div class="model-form-grid atas-jarak">
-        <label><span class="lbl-judul">Password baru <span class="redup">(min. {{ min_sandi }} karakter)</span></span>
+        <label><span class="lbl-judul">New Password <span class="redup">(min. {{ min_sandi }} chars)</span></span>
           <input type="password" name="sandi_baru" required minlength="{{ min_sandi }}" autocomplete="new-password">
         </label>
-        <label><span class="lbl-judul">Ulangi password baru</span>
+        <label><span class="lbl-judul">Confirm New Password</span>
           <input type="password" name="ulang" required minlength="{{ min_sandi }}" autocomplete="new-password">
         </label>
       </div>
       <div class="aksi-form antara">
-        <span class="kecil redup">Mengeluarkan sesi login akun ini di perangkat lain.</span>
-        <button type="submit" class="utama sedang">Simpan password</button>
+        <span class="kecil redup">Signs out active sessions on other devices.</span>
+        <button type="submit" class="utama sedang">Save Password</button>
       </div>
     </form>
   </section>
 </div>
-
-<div class="panel-grid-2">
-  <section class="panel-kartu">
-    <div class="panel-kepala">
-      <h2>Tambah pengguna</h2>
-    </div>
-    <form method="post" action="{{ url_for('web.pengguna') }}" class="formulir form-penuh">
-      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <div class="model-form-grid">
-        <label><span class="lbl-judul">Username</span>
-          <input name="username" value="{{ isi.username or '' }}" required maxlength="32"
-                 pattern="[a-z0-9][a-z0-9._\-]{2,31}" placeholder="mis. budi.s" autocomplete="off">
-        </label>
-        <label><span class="lbl-judul">Nama lengkap <span class="redup">(opsional)</span></span>
-          <input name="nama" value="{{ isi.nama or '' }}" maxlength="80" placeholder="Nama lengkap pengguna">
-        </label>
-      </div>
-      <fieldset class="pilihan tegak">
-        <legend>Peran</legend>
-        {% for k, nama in nama_peran.items() %}
-        <label><input type="radio" name="peran" value="{{ k }}" {% if (isi.peran or 'analis') == k %}checked{% endif %}>
-          <strong>{{ nama }}</strong> <small class="redup">{{ ket_peran[k]|capitalize }}</small></label>
-        {% endfor %}
-      </fieldset>
-      <div class="aksi-form akhir">
-        <button type="submit" class="utama sedang">Buat akun</button>
-      </div>
-    </form>
-  </section>
-
-  <section class="panel-kartu">
-    <div class="panel-kepala">
-      <h2>Hak akses tiap peran</h2>
-    </div>
-    <div class="gulir"><table class="hak">
-      <thead><tr><th></th><th>Administrator</th><th>Analis</th><th>Pemantau</th></tr></thead>
-      <tbody>
-        <tr><td>Melihat ringkasan, anomali, model, rekaman, audit</td><td>✓</td><td>✓</td><td>✓</td></tr>
-        <tr><td>Mengubah profil &amp; password akun sendiri</td><td>✓</td><td>✓</td><td>✓</td></tr>
-        <tr><td>Melaporkan serangan lolos / alarm palsu, periksa ulang, pakai AI</td><td>✓</td><td>✓</td><td class="redup">—</td></tr>
-        <tr><td>Menandai laporan selesai, adaptasi model, blokir IP, kelola AI</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
-        <tr><td>Menambah, mengubah peran, menonaktifkan pengguna</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
-      </tbody>
-    </table></div>
-  </section>
-</div>
-
-<section class="panel-kartu">
-  <div class="panel-kepala">
-    <h2>Daftar pengguna <span class="lencana netral">{{ rows|length }} akun</span></h2>
-  </div>
-  <div class="gulir"><table>
-    <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Status</th><th>Dibuat</th><th>Masuk terakhir</th><th>Tindakan</th></tr></thead>
-    <tbody>
-    {% for r in rows %}
-      <tr {% if not r.aktif %}class="kosong"{% endif %}>
-        <td class="mono">
-          <span class="wz-avatar kecil avatar-{{ r.avatar_warna or 'emas' }}">
-            {%- if r.avatar_berkas -%}<img class="wz-avatar-img" src="{{ url_for('web.avatar_pengguna', uid=r.id, v=r.avatar_berkas) }}" alt="">{%- else -%}{{ (r.nama or r.username or 'u')[:1] }}{%- endif -%}
-          </span>
-          {{ r.username }}{% if r.id == pengguna.id %} <span class="redup">(Anda)</span>{% endif %}
-        </td>
-        <td>{{ r.nama or '—' }}</td>
-        <td><span class="lencana peran-{{ r.peran }}">{{ nama_peran.get(r.peran, r.peran) }}</span></td>
-        <td>{% if not r.aktif %}<span class="lencana mati">nonaktif</span>
-          {% elif r.wajib_ganti_sandi %}<span class="lencana">belum ganti password</span>
-          {% else %}<span class="lencana ok">aktif</span>{% endif %}</td>
-        <td class="redup">{{ r.dibuat_utc|wita }}{% if r.dibuat_oleh %} · {{ r.dibuat_oleh }}{% endif %}</td>
-        <td class="redup">{{ r.login_terakhir_utc|lalu if r.login_terakhir_utc else 'belum pernah' }}</td>
-        <td>
-          {% if r.id != pengguna.id %}
-          <div class="aksi-baris">
-            <form method="post" action="{{ url_for('web.ubah_pengguna', uid=r.id) }}">
-              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="peran">
-              <label class="sr" for="peran-{{ r.id }}">Peran {{ r.username }}</label>
-              <select id="peran-{{ r.id }}" name="peran">
-                {% for k, nama in nama_peran.items() %}<option value="{{ k }}" {% if r.peran == k %}selected{% endif %}>{{ nama }}</option>{% endfor %}
-              </select>
-              <button type="submit">Simpan</button>
-            </form>
-            <form method="post" action="{{ url_for('web.ubah_pengguna', uid=r.id) }}">
-              <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="reset">
-              <button type="submit">Reset password</button>
-            </form>
-            <form method="post" action="{{ url_for('web.ubah_pengguna', uid=r.id) }}">
-              <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-              <input type="hidden" name="aksi" value="{{ 'aktif' if not r.aktif else 'nonaktif' }}">
-              <button type="submit" {% if r.aktif %}class="bahaya"{% endif %}>{{ 'Aktifkan' if not r.aktif else 'Nonaktifkan' }}</button>
-            </form>
-          </div>
-          {% else %}<span class="redup kecil">Kelola di panel atas</span>{% endif %}
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-</section>
+{% endif %}
 {% endblock %}

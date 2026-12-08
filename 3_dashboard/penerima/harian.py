@@ -109,7 +109,7 @@ def grafik(titik, tinggi=155, lebar=1000, label_setiap=1):
         batang.append({"d": d, "tip": tip, "x": x, "w": lebar_batang, "y_atas": atas, "h_penuh": h})
         if i % label_setiap == 0:
             label.append({"x": x + lebar_batang / 2, "teks": lab})
-    garis = [{"y": atas + h - h * f, "teks": "{:,}".format(int(maks * f)).replace(",", ".")} for f in (0, 0.5, 1)]
+    garis = [{"y": atas + h - h * f, "teks": "{:,}".format(int(maks * f))} for f in (0, 0.5, 1)]
     return {"lebar": lebar, "tinggi": tinggi, "batang": batang, "label": label, "garis": garis,
             "kiri": kiri, "kanan": lebar - kanan, "dasar": atas + h, "y_label": tinggi - 8}
 
@@ -117,13 +117,13 @@ def grafik(titik, tinggi=155, lebar=1000, label_setiap=1):
 def grafik_harian(hari, n=14):
     pilih = sorted(hari, key=lambda h: h["tanggal"])[-n:]
     return grafik([("%d/%d" % (h["tanggal"].day, h["tanggal"].month), h["syn_masuk"],
-                    "%s: %s percobaan koneksi dari %s IP luar" % (
-                        teks_tanggal(h["tanggal"]), "{:,}".format(h["syn_masuk"]).replace(",", "."),
-                        "{:,}".format(h["ip_luar"]).replace(",", ".")))
+                    "%s: %s connection attempts from %s external IPs" % (
+                        teks_tanggal(h["tanggal"]), "{:,}".format(h["syn_masuk"]),
+                        "{:,}".format(h["ip_luar"])))
                    for h in pilih])
 
 
-def grafik_per_jam(rows, jam=48, sekarang=None):
+def grafik_per_jam(rows, jam=48, sekarang=None, tz=None, zona_label="WITA"):
     """Percobaan koneksi per jam rekaman, jam terakhir."""
     akhir = (sekarang or datetime.now(timezone.utc)).replace(minute=0, second=0, microsecond=0)
     awal = akhir - timedelta(hours=jam - 1)
@@ -137,10 +137,10 @@ def grafik_per_jam(rows, jam=48, sekarang=None):
             slot[k] = (slot[k] or 0) + (r["syn_masuk"] or 0)
     titik = []
     for k, v in slot.items():
-        w = k.astimezone(waktu.WITA)
-        lab = "%02d.00" % w.hour if w.hour % 6 == 0 else ""
-        tip = "%d %s %02d.00 WITA: %s" % (w.day, waktu.BULAN[w.month - 1], w.hour,
-                                          "tidak ada rekaman" if v is None else "%d percobaan koneksi" % v)
+        w = k.astimezone(tz or waktu.WITA)
+        lab = "%02d:00" % w.hour if w.hour % 6 == 0 else ""
+        tip = "%d %s %02d:00 %s: %s" % (w.day, waktu.BULAN[w.month - 1], w.hour, zona_label,
+                                        "no capture" if v is None else "%d connection attempts" % v)
         titik.append((lab, v or 0, tip))
     g = grafik(titik)
     g["label"] = [l for l in g["label"] if l["teks"]]

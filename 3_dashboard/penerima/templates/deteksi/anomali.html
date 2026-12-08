@@ -1,5 +1,5 @@
 {% extends "dasar.html" %}
-{% block judul %}Deteksi Anomali{% endblock %}
+{% block judul %}Anomalies{% endblock %}
 {% block alat %}
 {% set sub = 'ditandai' %}{% include "deteksi/_sub_anomali.html" %}
 {% include "deteksi/_cari_ip.html" %}
@@ -10,24 +10,24 @@
 
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Daftar anomali</h2>
-    <span class="wz-tag">{{ total|angka }} aliran</span>
+    <h2>Flagged Anomalies</h2>
+    <span class="wz-tag">{{ total|angka }} flows</span>
   </div>
   <form class="anomali-saring" method="get">
-    <label><span class="lbl-judul">IP sumber</span>
-      <input name="ip" value="{{ ip }}" placeholder="Semua IP">
+    <label><span class="lbl-judul">Source IP</span>
+      <input name="ip" value="{{ ip }}" placeholder="All IPs">
     </label>
-    <label><span class="lbl-judul">Tanggal (WITA)</span>
+    <label><span class="lbl-judul">Date ({{ zona_label }})</span>
       <input type="date" name="tanggal" value="{{ tanggal }}">
     </label>
     <label><span class="lbl-judul">Model</span>
       <select name="oleh">
-        <option value="">Semua</option>
+        <option value="">All</option>
         {% for o in ('A', 'C', 'A+C') %}<option value="{{ o }}" {% if oleh == o %}selected{% endif %}>{{ o|nama_model }}</option>{% endfor %}
       </select>
     </label>
     <div class="aksi-baris">
-      <button type="submit" class="utama sedang">Saring</button>
+      <button type="submit" class="utama sedang">Filter</button>
       {% if ip or tanggal or oleh %}<a class="tombol-sekunder tinggi-form" href="{{ url_for('deteksi.anomali') }}">Reset</a>{% endif %}
     </div>
   </form>

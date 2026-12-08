@@ -1,43 +1,43 @@
 {% extends "dasar.html" %}
-{% block judul %}Periksa Ulang{% endblock %}
+{% block judul %}Review{% endblock %}
 {% block isi %}
 <ol class="alur-ringkas">
-  <li><strong>Laporan</strong> IP &amp; rentang</li>
-  <li><strong>Periksa ulang</strong> batas aman IF-Flow ≤ {{ batas.A }}, IF-Agg ≤ {{ batas.C }}</li>
-  <li><strong>Hasil</strong> usulan ambang atau pelatihan ulang</li>
+  <li><strong>Report</strong> IP &amp; time range</li>
+  <li><strong>Re-evaluate</strong> safe limits IF-Flow ≤ {{ batas.A }}, IF-Agg ≤ {{ batas.C }}</li>
+  <li><strong>Outcome</strong> threshold suggestion or retraining queue</li>
 </ol>
 
 {% if boleh_lapor %}
 <section class="panel-kartu">
   <div class="panel-kepala">
-    <h2>Laporan baru</h2>
+    <h2>New Report</h2>
   </div>
   {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
   <form method="post" class="formulir">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <fieldset class="pilihan">
       <label><input type="radio" name="jenis" value="lolos" {% if isi.jenis != 'palsu' %}checked{% endif %}>
-        Serangan lolos <small class="redup">(tidak ditandai)</small></label>
+        Missed attack <small class="redup">(not flagged)</small></label>
       <label><input type="radio" name="jenis" value="palsu" {% if isi.jenis == 'palsu' %}checked{% endif %}>
-        Alarm palsu <small class="redup">(lalu lintas normal)</small></label>
+        False alarm <small class="redup">(benign traffic)</small></label>
     </fieldset>
     <div class="baris baris-3">
-      <label><span class="lbl-judul">IP sumber</span>
-        <input name="ip" value="{{ isi.ip }}" required placeholder="mis. 203.0.113.7">
+      <label><span class="lbl-judul">Source IP</span>
+        <input name="ip" value="{{ isi.ip }}" required placeholder="e.g. 203.0.113.7">
       </label>
-      <label><span class="lbl-judul">Mulai (WITA)</span>
+      <label><span class="lbl-judul">Start ({{ zona_label }})</span>
         <input type="datetime-local" name="mulai" value="{{ isi.mulai }}" required>
       </label>
-      <label><span class="lbl-judul">Sampai (WITA)</span>
+      <label><span class="lbl-judul">End ({{ zona_label }})</span>
         <input type="datetime-local" name="akhir" value="{{ isi.akhir }}" required>
       </label>
     </div>
-    <label><span class="lbl-judul">Keterangan</span>
+    <label><span class="lbl-judul">Notes</span>
       <input name="ket" value="{{ isi.ket }}" maxlength="500" class="penuh"
-             placeholder="mis. simulasi brute force SSH lambat">
+             placeholder="e.g. slow SSH brute-force simulation">
     </label>
     <div class="aksi-form akhir">
-      <button type="submit" class="utama sedang">Kirim &amp; periksa ulang</button>
+      <button type="submit" class="utama sedang">Submit &amp; Re-evaluate</button>
     </div>
   </form>
 </section>
@@ -45,23 +45,23 @@
 
 <section class="panel-kartu">
   <div class="panel-kepala">
-    <h2>Daftar laporan <span class="lencana netral">{{ rows|length }}</span></h2>
-    {% if boleh_putuskan and antre %}<a class="tombol" href="{{ url_for('deteksi.ekspor_kasus') }}">Unduh {{ antre }} kasus pelatihan ulang (JSON)</a>{% endif %}
+    <h2>Review Reports <span class="lencana netral">{{ rows|length }}</span></h2>
+    {% if boleh_putuskan and antre %}<a class="tombol" href="{{ url_for('deteksi.ekspor_kasus') }}">Download {{ antre }} retraining {{ 'case' if antre == 1 else 'cases' }} (JSON)</a>{% endif %}
   </div>
   <div class="gulir"><table>
-    <thead><tr><th>#</th><th>Dibuat (WITA)</th><th>Jenis</th><th>IP sumber</th><th>Rentang kejadian (WITA)</th><th>Status</th><th>Pelapor</th><th>Aksi</th></tr></thead>
+    <thead><tr><th>#</th><th>Created ({{ zona_label }})</th><th>Type</th><th>Source IP</th><th>Event Window ({{ zona_label }})</th><th>Status</th><th>Reporter</th><th>Action</th></tr></thead>
     <tbody>
     {% for r in rows %}<tr>
       <td class="mono">#{{ r.id }}</td>
       <td>{{ r.dibuat_utc|wita }}</td>
-      <td>{{ 'Serangan lolos' if r.jenis == 'lolos' else 'Alarm palsu' }}</td>
+      <td>{{ 'Missed attack' if r.jenis == 'lolos' else 'False alarm' }}</td>
       <td class="mono"><a href="{{ url_for('deteksi.rincian_ip', ip=r.src_ip) }}">{{ r.src_ip }}</a></td>
       <td>{{ r.mulai_us|wita_us }} – {{ r.akhir_us|wita_us }}</td>
       <td><span class="lencana status-{{ r.status }}">{{ r.status|teks_status }}</span></td>
       <td class="redup">{{ r.pelapor }}</td>
-      <td><a class="tombol" href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=r.id) }}">Detail</a></td>
+      <td><a class="tombol" href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=r.id) }}">Details</a></td>
     </tr>{% else %}
-      <tr><td colspan="8" class="redup">Belum ada laporan.</td></tr>
+      <tr><td colspan="8" class="redup">No review reports yet.</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

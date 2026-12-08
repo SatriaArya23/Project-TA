@@ -15,7 +15,7 @@ ZONA_OPSI = [
     ("UTC", "UTC (UTC+0)", 0),
 ]
 ZONA_MAP = {kode: (timezone(timedelta(hours=jam), kode), label, jam) for kode, label, jam in ZONA_OPSI}
-BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+BULAN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 def info_zona(kode="WITA"):
@@ -49,7 +49,7 @@ def teks_wita(dt, tz=None):
     if dt is None:
         return "—"
     d = dt.astimezone(tz or WITA)
-    return "%d %s %d, %02d.%02d" % (d.day, BULAN[d.month - 1], d.year, d.hour, d.minute)
+    return "%d %s %d, %02d:%02d" % (d.day, BULAN[d.month - 1], d.year, d.hour, d.minute)
 
 
 def teks_lalu(dt, sekarang=None):
@@ -57,12 +57,12 @@ def teks_lalu(dt, sekarang=None):
         return ""
     detik = int(((sekarang or datetime.now(timezone.utc)) - dt).total_seconds())
     if detik < 60:
-        return "baru saja"
+        return "just now"
     if detik < 3600:
-        return "%d menit lalu" % (detik // 60)
+        return "%d min ago" % (detik // 60)
     if detik < 86400:
-        return "%d jam lalu" % (detik // 3600)
-    return "%d hari lalu" % (detik // 86400)
+        return "%d hr ago" % (detik // 3600)
+    return "%d days ago" % (detik // 86400)
 
 
 def macet(dt, sekarang=None):

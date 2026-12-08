@@ -10,7 +10,7 @@ from .harian import _bulat
 
 
 def _fmt(n):
-    return "{:,}".format(int(n)).replace(",", ".")
+    return "{:,}".format(int(n))
 
 
 def _tick(maks):

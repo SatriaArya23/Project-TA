@@ -1,34 +1,41 @@
 {% extends "dasar.html" %}
 {% from "_grafik.html" import bilah %}
-{% block judul %}Model Deteksi{% endblock %}
+{% block judul %}Detection Models{% endblock %}
 {% block isi %}
+{% set cur_tab = tab or 'overview' %}
+<nav class="wz-page-tabs" aria-label="Model sections">
+  <a href="{{ url_for('deteksi.model', tab='overview') }}"{% if cur_tab == 'overview' %} class="aktif" aria-current="page"{% endif %}>Overview &amp; Mode</a>
+  <a href="{{ url_for('deteksi.model', tab='catalog') }}"{% if cur_tab == 'catalog' %} class="aktif" aria-current="page"{% endif %}>Catalog &amp; Upload <span class="wz-count-pill">{{ daftar_model|length }}</span></a>
+  <a href="{{ url_for('deteksi.model', tab='rules') }}"{% if cur_tab == 'rules' %} class="aktif" aria-current="page"{% endif %}>Thresholds &amp; Rules <span class="wz-count-pill">{{ aturan_aktif|length }}</span></a>
+</nav>
+
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 
 {% if not info %}
-<section class="wz-card"><p class="redup">Belum ada model yang tercatat.</p></section>
+<section class="wz-card"><p class="redup">No detection model recorded yet.</p></section>
 {% else %}
 
-{# ================================================================ 1. RINGKASAN RINGKAS MODEL AKTIF #}
+{# ================================================================ ACTIVE MODEL TELEMETRY STRIP #}
 <dl class="wz-strip">
   <div class="wz-strip-item">
-    <dt>Model aktif</dt>
+    <dt>Active Model</dt>
     <dd>{{ info.nama or info.versi }}</dd>
   </div>
   <div class="wz-strip-item">
-    <dt>Versi</dt>
+    <dt>Version</dt>
     <dd class="mono">{{ info.versi }}</dd>
   </div>
   <div class="wz-strip-item">
     <dt>Mode</dt>
-    <dd>{{ mode_label.get(mode_aktif, mode_aktif) }}{% if siap and katalog.model and not sinkron %} <span class="lencana waspada">memuat…</span>{% endif %}</dd>
+    <dd>{{ mode_label.get(mode_aktif, mode_aktif) }}{% if siap and katalog.model and not sinkron %} <span class="lencana waspada">loading…</span>{% endif %}</dd>
   </div>
   <div class="wz-strip-item">
-    <dt>IF-Flow (68 fitur)</dt>
+    <dt>IF-Flow (68 features)</dt>
     <dd class="mono">{{ info.A.contamination|persen(2) if info.A.contamination is not none else 'manual' }} <span class="redup">({{ info.A.ambang|desimal(4) }})</span></dd>
   </div>
   <div class="wz-strip-item">
-    <dt>IF-Agg (7 fitur · {{ info.jendela_detik }} dtk)</dt>
+    <dt>IF-Agg (7 features · {{ info.jendela_detik }}s)</dt>
     <dd class="mono">{{ info.C.contamination|persen(2) if info.C.contamination is not none else 'manual' }} <span class="redup">({{ info.C.ambang|desimal(4) }})</span></dd>
   </div>
   {% if info.versi_sklearn %}
@@ -39,18 +46,19 @@
   {% endif %}
 </dl>
 
-{# ================================================================ 2. KENDALI MODE & UNGGAH MODEL (ADMIN) #}
-{% if siap and katalog.model %}
-  {% if boleh_model %}
-  <div class="wz-grid-2">
+{# ================================================================ TAB 1: OVERVIEW & MODE #}
+{% if cur_tab == 'overview' %}
+  {% if siap and katalog.model %}
+    {% if boleh_model %}
     <section class="wz-card">
       <div class="wz-card-head">
-        <h2>Mode deteksi aktif</h2>
+        <h2>Active Detection Mode</h2>
         <span class="wz-tag">{{ mode_label.get(mode_aktif, mode_aktif) }}</span>
       </div>
       <form method="post" class="model-form">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="aksi" value="mode">
+        <input type="hidden" name="tab" value="overview">
         <div class="mode-opsi">
           {% for kode, judul, ket in mode_opsi %}
           <label class="mode-kartu{% if mode_aktif == kode %} terpilih{% endif %}">
@@ -63,268 +71,327 @@
           {% endfor %}
         </div>
         <div class="aksi-form akhir">
-          <button type="submit" class="utama sedang">Simpan mode</button>
+          <button type="submit" class="utama sedang">Save Mode</button>
         </div>
       </form>
     </section>
+    {% else %}
+    <p class="catatan atas">Only administrators can change detection mode, upload models, or switch model versions.</p>
+    {% endif %}
+  {% endif %}
 
+  {% if info.evaluasi and info.evaluasi.bagian %}
+    {% for b in info.evaluasi.bagian %}
+    {% set judul_ev = b.judul|replace('Rancangan A+C', 'Dual-IF (IF-Flow + IF-Agg)')|replace('Rancangan Dual-IF', 'Dual-IF')|replace(' pada CIC-IDS2017 (data uji)', '')|replace(' pada CIC-IDS2017', '')|trim %}
     <section class="wz-card">
       <div class="wz-card-head">
-        <h2>Tambah / unggah model baru</h2>
-        <span class="wz-tag">Maks {{ maks_mb }} MB · .joblib</span>
+        <h2>Design Evaluation{% if judul_ev and judul_ev != 'Rancangan' %} · {{ judul_ev }}{% endif %}</h2>
+        <span class="wz-tag">CIC-IDS2017 · Test Set</span>
+      </div>
+
+      {% set ns = namespace(utama=[], deteksi=[]) %}
+      {% for k, v in b.metrik.items() %}
+        {% if k.startswith('Deteksi ') or k.startswith('Detection ') %}
+          {% set _ = ns.deteksi.append((k, v)) %}
+        {% else %}
+          {% set _ = ns.utama.append((k, v)) %}
+        {% endif %}
+      {% endfor %}
+
+      {% if ns.utama %}
+      <div class="kpi-grid">
+        {% for k, v in ns.utama %}
+        <div class="kpi-kartu{% if 'F1' in k %} utama{% endif %}">
+          <p class="kpi-label">{{ k|replace('Akurasi', 'Accuracy')|replace('Presisi', 'Precision')|replace('Alarm palsu', 'False Alarm Rate') }}</p>
+          <p class="kpi-nilai">{{ v }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if ns.deteksi %}
+      <div class="deteksi-blok">
+        <p class="deteksi-subjudul">Detection Rate by Attack Scenario</p>
+        <div class="deteksi-grid">
+          {% for k, v in ns.deteksi %}
+          {% set angka_p = (v|string)|replace('%', '')|replace(',', '.')|trim|float(0) %}
+          <div class="deteksi-item">
+            <div class="deteksi-baris">
+              <span class="deteksi-nama">{{ k|replace('Deteksi ', '')|replace('Detection ', '') }}</span>
+              <span class="deteksi-angka">{{ v }}</span>
+            </div>
+            {{ bilah(angka_p, 'hijau') }}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if b.keterangan %}
+      <details class="catatan-lipat">
+        <summary>Methodology &amp; Benchmark Notes</summary>
+        <p>{{ b.keterangan }}</p>
+      </details>
+      {% endif %}
+    </section>
+    {% endfor %}
+  {% endif %}
+
+  {% if info.evaluasi_umpan_balik %}
+  {% set e = info.evaluasi_umpan_balik %}
+  <section class="wz-card">
+    <div class="wz-card-head">
+      <h2>Retraining from Analyst Reviews</h2>
+      <span class="wz-tag">{{ e.jumlah_lolos }} missed · {{ e.jumlah_palsu }} false alarms</span>
+    </div>
+    <p class="catatan atas">Cases: {% for k in e.kasus %}<a href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=k) }}">#{{ k }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    <dl class="meta-grid">
+      <div class="meta-item"><dt>Selected Contamination</dt><dd class="mono">IF-Flow = {{ e.pilihan.contamination_a }}, IF-Agg = {{ e.pilihan.contamination_c }}</dd></div>
+      <div class="meta-item"><dt>Missed Attacks Captured</dt><dd>{{ e.pilihan.kasus_lolos_terdeteksi }} / {{ e.jumlah_lolos }} <span class="sub">{{ e.pilihan.aliran_lolos_tertangkap }} of {{ e.pilihan.aliran_lolos }} flows</span></dd></div>
+      <div class="meta-item"><dt>False Alarm Flows Flagged</dt><dd>{{ e.pilihan.aliran_palsu_ditandai }} / {{ e.pilihan.aliran_palsu }}</dd></div>
+      <div class="meta-item"><dt>Training Data Flagged</dt><dd>{{ e.pilihan.proporsi_latih_ditandai|persen }}</dd></div>
+    </dl>
+  </section>
+  {% endif %}
+
+{# ================================================================ TAB 2: CATALOG & UPLOAD #}
+{% elif cur_tab == 'catalog' %}
+  {% if siap and katalog.model %}
+    {% if boleh_model %}
+    <section class="wz-card">
+      <div class="wz-card-head">
+        <h2>Upload New Model</h2>
+        <span class="wz-tag">Max {{ maks_mb }} MB · .joblib</span>
       </div>
       {% if status_impor %}
       <p class="{{ 'berhasil' if status_impor.status == 'berhasil' else ('galat' if status_impor.status == 'gagal' else 'info-baris') }}">
-        <strong>Status impor ({{ status_impor.status }}):</strong> {{ status_impor.pesan }}
+        <strong>Import status ({{ status_impor.status }}):</strong> {{ status_impor.pesan }}
         {% if status_impor.peringatan %}<br><small>{{ status_impor.peringatan|join('; ') }}</small>{% endif %}
       </p>
       {% endif %}
       <form method="post" action="{{ url_for('deteksi.unggah_model') }}" enctype="multipart/form-data" class="model-form">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <label>
-          <span class="lbl-judul">Berkas model <span class="redup">(.joblib)</span></span>
+          <span class="lbl-judul">Model File <span class="redup">(.joblib)</span></span>
           <input name="berkas" type="file" accept=".joblib" class="unggah-berkas" required>
         </label>
         <div class="model-form-grid">
           <label>
-            <span class="lbl-judul">Nama profil <span class="redup">(opsional)</span></span>
-            <input name="nama" maxlength="80" placeholder="Model Eksperimen v2">
+            <span class="lbl-judul">Profile Name <span class="redup">(optional)</span></span>
+            <input name="nama" maxlength="80" placeholder="Experiment Model v2">
           </label>
           <label>
-            <span class="lbl-judul">Catatan <span class="redup">(opsional)</span></span>
-            <input name="alasan" maxlength="200" placeholder="Latih rekaman 14 hari">
+            <span class="lbl-judul">Notes <span class="redup">(optional)</span></span>
+            <input name="alasan" maxlength="200" placeholder="Trained on 14-day baseline capture">
           </label>
         </div>
         <details class="opsi-lanjutan">
-          <summary>Verifikasi integritas SHA-256 (opsional)</summary>
+          <summary>SHA-256 Integrity Verification (optional)</summary>
           <div class="opsi-lanjutan-isi">
-            <input name="sha256" maxlength="64" class="mono" placeholder="64 karakter hex SHA-256">
+            <input name="sha256" maxlength="64" class="mono" placeholder="64-character hex SHA-256 checksum">
           </div>
         </details>
         <div class="aksi-form antara">
           <label class="cek-baris">
             <input type="checkbox" name="aktifkan" value="1">
-            <span>Langsung aktifkan</span>
+            <span>Activate immediately</span>
           </label>
-          <button type="submit" class="utama sedang">Unggah &amp; validasi</button>
+          <button type="submit" class="utama sedang">Upload &amp; Validate</button>
         </div>
       </form>
     </section>
-  </div>
-  {% else %}
-  <p class="catatan atas">Pengaturan mode, unggah model, dan pergantian versi model hanya dapat dilakukan oleh administrator.</p>
+    {% else %}
+    <p class="catatan atas">Only administrators can upload or switch model versions.</p>
+    {% endif %}
   {% endif %}
-{% endif %}
 
-{# ================================================================ 3. DAFTAR & RIWAYAT VERSI MODEL (TERPADU) #}
-<section class="wz-card">
-  <div class="wz-card-head">
-    <h2>Riwayat versi model</h2>
-    <span class="wz-tag">{{ daftar_model|length }} versi</span>
-  </div>
-  <div class="wz-inner-table">
-    <table>
-      <thead>
-        <tr>
-          <th>Model &amp; versi</th>
-          <th>Data latih</th>
-          <th>Ambang (IF-Flow / IF-Agg)</th>
-          <th class="kanan">Aliran dinilai</th>
-          <th>Keterangan</th>
-          <th>Status</th>
-          {% if siap and boleh_model %}<th>Aksi</th>{% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for m in daftar_model %}
-        <tr class="{% if m.aktif %}baris-aktif{% endif %}">
-          <td>
-            <div class="tebal">{{ m.nama }}</div>
-            <div class="mono kecil redup">{{ m.versi }}{% if m.induk %} ← {{ m.induk }}{% endif %}</div>
-          </td>
-          <td>
-            {% if m.jumlah_aliran_latih %}{{ m.jumlah_aliran_latih|angka }} aliran{% else %}—{% endif %}
-            {% if m.periode_latih %}<div class="mono kecil redup">{{ m.periode_latih[0][:10] }} – {{ m.periode_latih[1][:10] }}</div>{% endif %}
-          </td>
-          <td class="mono">
-            <div>IF-Flow: {{ m.A.contamination|persen(2) if m.A.contamination is not none else 'manual' }} <span class="redup">({{ m.A.ambang|desimal(4) }})</span></div>
-            <div>IF-Agg: {{ m.C.contamination|persen(2) if m.C.contamination is not none else 'manual' }} <span class="redup">({{ m.C.ambang|desimal(4) }})</span></div>
-          </td>
-          <td class="kanan">
-            {% if m.aliran %}
-              {{ m.aliran|angka }}
-              <div class="kecil redup">{{ m.ditandai|angka }} ({{ (m.ditandai / m.aliran)|persen }})</div>
-            {% else %}—{% endif %}
-          </td>
-          <td class="redup">{{ m.alasan }}</td>
-          <td>
-            {% if m.aktif %}
-              <span class="lencana ok">Aktif</span>
-            {% else %}
-              <span class="lencana netral">Tersimpan</span>
-            {% endif %}
-          </td>
-          {% if siap and boleh_model %}
-          <td>
-            {% if m.dalam_katalog %}
-            <div class="aksi-baris">
-              {% if not m.aktif %}
-              <form method="post">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-                <input type="hidden" name="aksi" value="aktifkan">
-                <input type="hidden" name="versi" value="{{ m.versi }}">
-                <button type="submit">Aktifkan</button>
-              </form>
-              {% endif %}
-              <details class="nama-popover">
-                <summary>Ubah nama</summary>
-                <form method="post" class="nama-popover-form">
-                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-                  <input type="hidden" name="aksi" value="nama">
-                  <input type="hidden" name="versi" value="{{ m.versi }}">
-                  <input name="nama" maxlength="80" value="{{ m.nama }}" placeholder="Nama profil" required>
-                  <button type="submit">Simpan</button>
-                </form>
-              </details>
-              {% if not m.aktif and katalog.model|length > 1 %}
-              <form method="post">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-                <input type="hidden" name="aksi" value="hapus">
-                <input type="hidden" name="versi" value="{{ m.versi }}">
-                <button type="submit" class="bahaya">Hapus</button>
-              </form>
-              {% endif %}
-            </div>
-            {% else %}—{% endif %}
-          </td>
-          {% endif %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-
-{% if aturan_aktif %}
-<section class="wz-card">
-  <div class="wz-card-head">
-    <h2>Aturan adaptasi aktif</h2>
-    <span class="wz-tag">{{ aturan_aktif|length }} aturan</span>
-  </div>
-  <div class="wz-inner-table">
-    <table>
-      <thead>
-        <tr>
-          <th>Keputusan</th>
-          <th>IP contoh</th>
-          <th>Model</th>
-          <th>Port tujuan</th>
-          <th>Keterangan</th>
-          <th>Ditambahkan (WITA)</th>
-          {% if siap and boleh_model %}<th>Aksi</th>{% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for at in aturan_aktif %}
-        {% set ts = at.dibuat_utc or at.waktu_utc %}
-        <tr>
-          <td><span class="lencana {{ 'mati' if at.label == 'anomali' else 'ok' }}">{{ 'Anomali' if at.label == 'anomali' else 'Normal' }}</span></td>
-          <td class="mono">{{ at.src_ip or '—' }}</td>
-          <td><span class="lencana model">{{ at.fokus|nama_model if at.fokus else '—' }}</span></td>
-          <td class="mono">{{ at.dst_ports|join(', ') if at.dst_ports else 'semua' }}</td>
-          <td class="teks-bungkus">{{ at.keterangan or '—' }}</td>
-          <td class="nowrap">{{ ts|wita if ts else '—' }}{% if at.oleh %}<span class="redup"> · {{ at.oleh }}</span>{% endif %}</td>
-          {% if siap and boleh_model %}
-          <td>
-            <form method="post" class="aksi-baris">
-              <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-              <input type="hidden" name="aksi" value="hapus_adaptasi">
-              <input type="hidden" name="id_aturan" value="{{ at.id }}">
-              <button type="submit" class="bahaya">Hapus</button>
-            </form>
-          </td>
-          {% endif %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
-
-{# ================================================================ 4. EVALUASI RANCANGAN #}
-{% if info.evaluasi and info.evaluasi.bagian %}
-  {% for b in info.evaluasi.bagian %}
-  {% set judul_ev = b.judul|replace('Rancangan A+C', 'Dual-IF (IF-Flow + IF-Agg)')|replace('Rancangan Dual-IF', 'Dual-IF')|replace(' pada CIC-IDS2017 (data uji)', '')|replace(' pada CIC-IDS2017', '')|trim %}
   <section class="wz-card">
     <div class="wz-card-head">
-      <h2>Evaluasi rancangan{% if judul_ev and judul_ev != 'Rancangan' %} · {{ judul_ev }}{% endif %}</h2>
-      <span class="wz-tag">CIC-IDS2017 · Data uji</span>
+      <h2>Model Version History</h2>
+      <span class="wz-tag">{{ daftar_model|length }} {{ 'version' if daftar_model|length == 1 else 'versions' }}</span>
     </div>
+    <div class="wz-inner-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Model &amp; Version</th>
+            <th>Training Data</th>
+            <th>Thresholds (IF-Flow / IF-Agg)</th>
+            <th class="kanan">Flows Scored</th>
+            <th>Notes</th>
+            <th>Status</th>
+            {% if siap and boleh_model %}<th>Actions</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in daftar_model %}
+          <tr class="{% if m.aktif %}baris-aktif{% endif %}">
+            <td>
+              <div class="tebal">{{ m.nama }}</div>
+              <div class="mono kecil redup">{{ m.versi }}{% if m.induk %} ← {{ m.induk }}{% endif %}</div>
+            </td>
+            <td>
+              {% if m.jumlah_aliran_latih %}{{ m.jumlah_aliran_latih|angka }} flows{% else %}—{% endif %}
+              {% if m.periode_latih %}<div class="mono kecil redup">{{ m.periode_latih[0][:10] }} – {{ m.periode_latih[1][:10] }}</div>{% endif %}
+            </td>
+            <td class="mono">
+              <div>IF-Flow: {{ m.A.contamination|persen(2) if m.A.contamination is not none else 'manual' }} <span class="redup">({{ m.A.ambang|desimal(4) }})</span></div>
+              <div>IF-Agg: {{ m.C.contamination|persen(2) if m.C.contamination is not none else 'manual' }} <span class="redup">({{ m.C.ambang|desimal(4) }})</span></div>
+            </td>
+            <td class="kanan">
+              {% if m.aliran %}
+                {{ m.aliran|angka }}
+                <div class="kecil redup">{{ m.ditandai|angka }} ({{ (m.ditandai / m.aliran)|persen }})</div>
+              {% else %}—{% endif %}
+            </td>
+            <td class="redup">{{ m.alasan }}</td>
+            <td>
+              {% if m.aktif %}
+                <span class="lencana ok">Active</span>
+              {% else %}
+                <span class="lencana netral">Stored</span>
+              {% endif %}
+            </td>
+            {% if siap and boleh_model %}
+            <td>
+              {% if m.dalam_katalog %}
+              <div class="aksi-baris">
+                {% if not m.aktif %}
+                <form method="post">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="aksi" value="aktifkan">
+                  <input type="hidden" name="tab" value="catalog">
+                  <input type="hidden" name="versi" value="{{ m.versi }}">
+                  <button type="submit">Activate</button>
+                </form>
+                {% endif %}
+                <details class="nama-popover">
+                  <summary>Rename</summary>
+                  <form method="post" class="nama-popover-form">
+                    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                    <input type="hidden" name="aksi" value="nama">
+                    <input type="hidden" name="tab" value="catalog">
+                    <input type="hidden" name="versi" value="{{ m.versi }}">
+                    <input name="nama" maxlength="80" value="{{ m.nama }}" placeholder="Profile name" required>
+                    <button type="submit">Save</button>
+                  </form>
+                </details>
+                {% if not m.aktif and katalog.model|length > 1 %}
+                <form method="post">
+                  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                  <input type="hidden" name="aksi" value="hapus">
+                  <input type="hidden" name="tab" value="catalog">
+                  <input type="hidden" name="versi" value="{{ m.versi }}">
+                  <button type="submit" class="bahaya">Delete</button>
+                </form>
+                {% endif %}
+              </div>
+              {% else %}—{% endif %}
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-    {% set ns = namespace(utama=[], deteksi=[]) %}
-    {% for k, v in b.metrik.items() %}
-      {% if k.startswith('Deteksi ') %}
-        {% set _ = ns.deteksi.append((k, v)) %}
-      {% else %}
-        {% set _ = ns.utama.append((k, v)) %}
-      {% endif %}
-    {% endfor %}
-
-    {% if ns.utama %}
-    <div class="kpi-grid">
-      {% for k, v in ns.utama %}
-      <div class="kpi-kartu{% if 'F1' in k %} utama{% endif %}">
-        <p class="kpi-label">{{ k }}</p>
-        <p class="kpi-nilai">{{ v }}</p>
+{# ================================================================ TAB 3: THRESHOLDS & RULES #}
+{% elif cur_tab == 'rules' %}
+  <section class="wz-card">
+    <div class="wz-card-head">
+      <h2>Sub-Model Thresholds</h2>
+      <div class="aksi-baris">
+        <a class="tombol-sekunder" href="{{ url_for('deteksi.hampir') }}">Near-Threshold IPs</a>
+        <a class="tombol-sekunder" href="{{ url_for('deteksi.umpan_balik') }}">Review Cases</a>
       </div>
-      {% endfor %}
     </div>
-    {% endif %}
-
-    {% if ns.deteksi %}
-    <div class="deteksi-blok">
-      <p class="deteksi-subjudul">Deteksi per skenario serangan</p>
-      <div class="deteksi-grid">
-        {% for k, v in ns.deteksi %}
-        {% set angka_p = (v|string)|replace('%', '')|replace(',', '.')|trim|float(0) %}
-        <div class="deteksi-item">
-          <div class="deteksi-baris">
-            <span class="deteksi-nama">{{ k|replace('Deteksi ', '')|capitalize }}</span>
-            <span class="deteksi-angka">{{ v }}</span>
-          </div>
-          {{ bilah(angka_p, 'hijau') }}
+    <div class="submodel-grid">
+      <div class="submodel-box{% if mode_aktif == 'C' %} nonaktif{% endif %}">
+        <div class="submodel-kepala">
+          <div><span class="submodel-nama">IF-Flow</span> <span class="redup">· {{ info.A.jumlah_fitur or 68 }} flow features</span></div>
+          <span class="lencana {{ 'ok' if mode_aktif in ('A+C', 'A') else 'netral' }}">{{ 'Enabled' if mode_aktif in ('A+C', 'A') else 'Standby' }}</span>
         </div>
-        {% endfor %}
+        <dl class="submodel-metrik">
+          <div><dt>Contamination</dt><dd>{{ info.A.contamination|persen(2) if info.A.contamination is not none else 'manual' }}</dd></div>
+          <div><dt>Score Threshold</dt><dd class="mono">{{ info.A.ambang|desimal(4) }}</dd></div>
+          <div><dt>Transform</dt><dd class="mono">{{ 'signed log1p' if info.A.transformasi == 'log' else (info.A.transformasi or 'standard') }}</dd></div>
+        </dl>
+      </div>
+      <div class="submodel-box{% if mode_aktif == 'A' %} nonaktif{% endif %}">
+        <div class="submodel-kepala">
+          <div><span class="submodel-nama">IF-Agg</span> <span class="redup">· {{ info.C.jumlah_fitur or 7 }} aggregated features ({{ info.jendela_detik }}s)</span></div>
+          <span class="lencana {{ 'ok' if mode_aktif in ('A+C', 'C') else 'netral' }}">{{ 'Enabled' if mode_aktif in ('A+C', 'C') else 'Standby' }}</span>
+        </div>
+        <dl class="submodel-metrik">
+          <div><dt>Contamination</dt><dd>{{ info.C.contamination|persen(2) if info.C.contamination is not none else 'manual' }}</dd></div>
+          <div><dt>Score Threshold</dt><dd class="mono">{{ info.C.ambang|desimal(4) }}</dd></div>
+          <div><dt>Transform</dt><dd class="mono">{{ 'signed log1p' if info.C.transformasi == 'log' else (info.C.transformasi or 'standard') }}</dd></div>
+        </dl>
       </div>
     </div>
-    {% endif %}
-
-    {% if b.keterangan %}
-    <details class="catatan-lipat">
-      <summary>Catatan metodologi &amp; pembanding</summary>
-      <p>{{ b.keterangan }}</p>
+    {% if info.riwayat_ambang %}
+    <details class="catatan-lipat atas-jarak" open>
+      <summary>Threshold Adjustment History ({{ info.riwayat_ambang|length }} changes)</summary>
+      <ul class="poin lipat-poin">
+        {% for ra in info.riwayat_ambang %}
+        <li><strong>{{ ra.model|nama_model }}</strong>: <span class="mono">{{ ra.dari|desimal(4) }}</span> → <span class="mono">{{ ra.ke|desimal(4) }}</span>{% if ra.contamination is defined and ra.contamination is not none %} <span class="redup">(contamination {{ ra.contamination|persen(2) }})</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
     </details>
     {% endif %}
   </section>
-  {% endfor %}
+
+  <section class="wz-card">
+    <div class="wz-card-head">
+      <h2>Active Adaptation Rules</h2>
+      <span class="wz-tag">{{ aturan_aktif|length }} {{ 'rule' if aturan_aktif|length == 1 else 'rules' }}</span>
+    </div>
+    {% if aturan_aktif %}
+    <div class="wz-inner-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>Example IP</th>
+            <th>Model</th>
+            <th>Target Ports</th>
+            <th>Notes</th>
+            <th>Added ({{ zona_label }})</th>
+            {% if siap and boleh_model %}<th>Actions</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for at in aturan_aktif %}
+          {% set ts = at.dibuat_utc or at.waktu_utc %}
+          <tr>
+            <td><span class="lencana {{ 'mati' if at.label == 'anomali' else 'ok' }}">{{ 'Anomaly' if at.label == 'anomali' else 'Normal' }}</span></td>
+            <td class="mono">{{ at.src_ip or '—' }}</td>
+            <td><span class="lencana model">{{ at.fokus|nama_model if at.fokus else '—' }}</span></td>
+            <td class="mono">{{ at.dst_ports|join(', ') if at.dst_ports else 'all' }}</td>
+            <td class="teks-bungkus">{{ at.keterangan or '—' }}</td>
+            <td class="nowrap">{{ ts|wita if ts else '—' }}{% if at.oleh %}<span class="redup"> · {{ at.oleh }}</span>{% endif %}</td>
+            {% if siap and boleh_model %}
+            <td>
+              <form method="post" class="aksi-baris">
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="aksi" value="hapus_adaptasi">
+                <input type="hidden" name="tab" value="rules">
+                <input type="hidden" name="id_aturan" value="{{ at.id }}">
+                <button type="submit" class="bahaya">Delete</button>
+              </form>
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="redup">No active adaptation rules on this model version yet. Classify borderline traffic from <a href="{{ url_for('deteksi.hampir') }}">Near-Threshold</a> or apply a case from <a href="{{ url_for('deteksi.umpan_balik') }}">Review</a> to adapt the model online.</p>
+    {% endif %}
+  </section>
 {% endif %}
 
-{% if info.evaluasi_umpan_balik %}
-{% set e = info.evaluasi_umpan_balik %}
-<section class="wz-card">
-  <div class="wz-card-head">
-    <h2>Pelatihan ulang dari periksa ulang</h2>
-    <span class="wz-tag">{{ e.jumlah_lolos }} lolos · {{ e.jumlah_palsu }} palsu</span>
-  </div>
-  <p class="catatan atas">Laporan: {% for k in e.kasus %}<a href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=k) }}">#{{ k }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
-  <dl class="meta-grid">
-    <div class="meta-item"><dt>Contamination terpilih</dt><dd class="mono">IF-Flow = {{ e.pilihan.contamination_a }}, IF-Agg = {{ e.pilihan.contamination_c }}</dd></div>
-    <div class="meta-item"><dt>Kasus lolos terdeteksi</dt><dd>{{ e.pilihan.kasus_lolos_terdeteksi }} / {{ e.jumlah_lolos }} <span class="sub">{{ e.pilihan.aliran_lolos_tertangkap }} dari {{ e.pilihan.aliran_lolos }} aliran</span></dd></div>
-    <div class="meta-item"><dt>Aliran alarm palsu ditandai</dt><dd>{{ e.pilihan.aliran_palsu_ditandai }} / {{ e.pilihan.aliran_palsu }}</dd></div>
-    <div class="meta-item"><dt>Data latih ditandai</dt><dd>{{ e.pilihan.proporsi_latih_ditandai|persen }}</dd></div>
-  </dl>
-</section>
-{% endif %}
 {% endif %}
 {% endblock %}

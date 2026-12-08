@@ -2,9 +2,9 @@
 <div class="gulir">
 <table>
   <thead><tr>
-    <th>Mulai direkam (WITA)</th><th>Instalasi</th><th>Nama berkas</th><th class="kanan">Paket</th>
-    <th class="kanan">Percobaan koneksi</th><th class="kanan">IP luar</th><th class="kanan">Ukuran</th>
-    <th>Diterima server (WITA)</th><th>SHA-256</th><th></th>
+    <th>Capture Start ({{ zona_label }})</th><th>Installation</th><th>Filename</th><th class="kanan">Packets</th>
+    <th class="kanan">Connections</th><th class="kanan">External IPs</th><th class="kanan">Size</th>
+    <th>Received ({{ zona_label }})</th><th>SHA-256</th><th></th>
   </tr></thead>
   <tbody>
   {% for b in daftar %}
@@ -18,10 +18,10 @@
       <td class="kanan">{{ b.ukuran|ukuran }}</td>
       <td class="redup">{{ b.diterima_utc|wita }}</td>
       <td class="mono redup" title="{{ b.sha256 }}">{{ b.sha256[:12] }}…</td>
-      <td><a href="{{ url_for('web.unduh', berkas_id=b.id) }}">unduh</a></td>
+      <td><a href="{{ url_for('web.unduh', berkas_id=b.id) }}">download</a></td>
     </tr>
   {% else %}
-    <tr><td colspan="10" class="redup">Belum ada berkas.</td></tr>
+    <tr><td colspan="10" class="redup">No archive files yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>

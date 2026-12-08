@@ -212,7 +212,7 @@ def test_batas_percobaan_login(c):
     for _ in range(5):
         masuk(c, "paktut", "salah")
     r = masuk(c, "paktut", "sandi-paktut-123")          # benar, tapi IP sudah diblokir
-    assert r.status_code == 401 and "Terlalu banyak" in r.get_data(as_text=True)
+    assert r.status_code == 401 and "Too many failed" in r.get_data(as_text=True)
 
 
 def test_redirect_lanjut_tidak_ke_luar(c):
@@ -230,8 +230,8 @@ def test_header_keamanan(c):
 def test_konversi_waktu_wita():
     from datetime import datetime, timedelta, timezone
     from penerima import waktu
-    assert waktu.teks_wita(waktu.mulai_rekam("cap_20261023_200451.hdr.pcap.gz")) == "24 Okt 2026, 04.04"
-    assert waktu.teks_wita(waktu.dari_iso("2026-10-24T06:40:15Z")) == "24 Okt 2026, 14.40"
+    assert waktu.teks_wita(waktu.mulai_rekam("cap_20261023_200451.hdr.pcap.gz")) == "24 Oct 2026, 04:04"
+    assert waktu.teks_wita(waktu.dari_iso("2026-10-24T06:40:15Z")) == "24 Oct 2026, 14:40"
     assert waktu.rentang_nama_untuk_tanggal_wita("2026-10-24") == ("cap_20261023_160000", "cap_20261024_160000")
     assert waktu.rentang_nama_untuk_tanggal_wita("bukan") is None
     kini = datetime(2026, 10, 24, 12, tzinfo=timezone.utc)
@@ -239,14 +239,14 @@ def test_konversi_waktu_wita():
 
 
 def test_saring_tanggal_wita_dan_urutan(c):
-    # 23 Okt 15:30 UTC = 23 Okt 23.30 WITA ; 23 Okt 16:30 UTC = 24 Okt 00.30 WITA
+    # 23 Oct 15:30 UTC = 23 Oct 23:30 WITA ; 23 Oct 16:30 UTC = 24 Oct 00:30 WITA
     kirim(c, "cap_20261023_163000.hdr.pcap.gz", isi(1)); kirim(c, "cap_20261023_153000.hdr.pcap.gz", isi(2))
     masuk(c, "satria", "sandi-admin-123")
     html = c.get("/berkas?tanggal=2026-10-24").get_data(as_text=True)
     assert "cap_20261023_163000" in html and "cap_20261023_153000" not in html
-    assert "24 Okt 2026, 00.30" in html
+    assert "24 Oct 2026, 00:30" in html
     html = c.get("/berkas").get_data(as_text=True)                                   # tampilan per hari
-    assert html.index("24 Okt 2026") < html.index("23 Okt 2026")                     # hari terbaru dulu
+    assert html.index("24 Oct 2026") < html.index("23 Oct 2026")                     # hari terbaru dulu
     assert "cap_20261023_163000" not in html
     j = c.get("/api/v1/files", headers={"Authorization": "Bearer " + TOK_BACA_SEMUA}).get_json()
     assert j["items"][0]["recording_start"] == "2026-10-23T16:30:00Z"
@@ -298,8 +298,8 @@ def test_beranda_per_hari_dan_grafik(c):
     masuk(c, "satria", "sandi-admin-123")
     assert c.get("/").headers["Location"].endswith("/deteksi")
     html = c.get("/rekaman").get_data(as_text=True)
-    assert "Lalu lintas yang terekam" in html and "<svg" in html and "<title>" in html
-    assert "24 Okt 2026" in html and "unduh 1 hari" in html
+    assert "Recorded Traffic Summary" in html and "<svg" in html and "<title>" in html
+    assert "24 Oct 2026" in html and "download day" in html
     html = c.get("/berkas").get_data(as_text=True)
     assert "2<span" in html                          # 2 jam terekam pada 24 Okt
     assert ">22<" in html                            # 11 + 11 percobaan koneksi

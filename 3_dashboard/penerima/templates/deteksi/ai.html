@@ -1,25 +1,35 @@
 {% extends "dasar.html" %}
 {% block judul %}AI Assistant{% endblock %}
 {% block isi %}
-{% if not siap %}<p class="peringatan">Folder konfigurasi AI bersama belum ada di server ini; jalankan <code>pasang-deteksi.sh</code> terlebih dahulu.</p>{% endif %}
+{% set cur_tab = tab or 'chat' %}
+<nav class="wz-page-tabs" aria-label="AI Assistant sections">
+  <a href="{{ url_for('deteksi.ai_halaman', tab='chat') }}"{% if cur_tab == 'chat' %} class="aktif" aria-current="page"{% endif %}>AI Chat</a>
+  <a href="{{ url_for('deteksi.ai_halaman', tab='usage') }}"{% if cur_tab == 'usage' %} class="aktif" aria-current="page"{% endif %}>Token Usage</a>
+  <a href="{{ url_for('deteksi.ai_halaman', tab='connections') }}"{% if cur_tab == 'connections' %} class="aktif" aria-current="page"{% endif %}>API Connections <span class="wz-count-pill">{{ ai_list.profil|length }}</span></a>
+</nav>
+
+{% if not siap %}<p class="peringatan">Shared AI configuration directory does not exist on this server yet; run <code>pasang-deteksi.sh</code> first.</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 
+{% if cur_tab == 'chat' %}
 <section class="wz-card ai-chat-card">
   <div class="wz-card-head">
-    <h2>Obrolan Asisten AI</h2>
+    <h2>AI Assistant Chat</h2>
     <div class="aksi-baris">
-      <span class="wz-tag">{{ riwayat_chat|length }} pesan</span>
+      <span class="wz-tag">{{ riwayat_chat|length }} {{ 'message' if riwayat_chat|length == 1 else 'messages' }}</span>
       {% if sesi_token_total %}
-      <span class="token-pill" title="Input {{ sesi_token_masuk|angka }} · Output {{ sesi_token_keluar|angka }} token">
-        {{ sesi_token_total|angka }} token sesi ini
+      <span class="token-pill" title="Input {{ sesi_token_masuk|angka }} · Output {{ sesi_token_keluar|angka }} tokens">
+        {{ sesi_token_total|angka }} tokens this session
       </span>
       {% endif %}
+      <a class="tombol-sekunder" href="{{ url_for('deteksi.ai_halaman', tab='usage') }}">View usage</a>
       {% if boleh_pakai_ai and riwayat_chat %}
       <form method="post">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="aksi" value="chat_baru">
-        <button type="submit">Chat baru</button>
+        <input type="hidden" name="tab" value="chat">
+        <button type="submit">New chat</button>
       </form>
       {% endif %}
     </div>
@@ -27,30 +37,32 @@
 
   {% if boleh_pakai_ai and ai_list.profil %}
   <div class="ai-chip-bar">
-    <button type="button" class="ai-chip" data-ai-contoh="Ringkas kejadian keamanan paling penting 24 jam terakhir.">Ringkas 24 jam</button>
-    <button type="button" class="ai-chip" data-ai-contoh="IP mana yang paling berbahaya saat ini dan apa tindakan terbaiknya?">IP paling berbahaya</button>
-    <button type="button" class="ai-chip" data-ai-contoh="Bagaimana kondisi lalu lintas hampir anomali yang perlu diverifikasi?">Cek hampir anomali</button>
-    <button type="button" class="ai-chip" data-ai-contoh="Berikan rekomendasi prioritas IP yang perlu diblokir atau diawasi dari ringkasan saat ini.">Rekomendasi blokir</button>
+    <button type="button" class="ai-chip" data-ai-contoh="Summarize the most critical security events from the last 24 hours.">Summarize 24h</button>
+    <button type="button" class="ai-chip" data-ai-contoh="Which source IP is highest risk right now and what is the best mitigation?">Highest-risk IP</button>
+    <button type="button" class="ai-chip" data-ai-contoh="Review the near-threshold traffic patterns that need analyst verification.">Check near-threshold</button>
+    <button type="button" class="ai-chip" data-ai-contoh="Recommend priority IPs to block or monitor based on the current security summary.">Block recommendations</button>
   </div>
+  {% elif not ai_list.profil and boleh_ai %}
+  <p class="info-baris">No AI API connection configured yet. <a href="{{ url_for('deteksi.ai_halaman', tab='connections') }}">Add an API connection →</a></p>
   {% endif %}
 
   <div class="ai-chat-riwayat">
     {% for m in riwayat_chat %}
     <div class="ai-pesan ai-pesan-{{ m.role }}">
       <div class="ai-pesan-meta">
-        <strong>{{ 'Anda' if m.role == 'user' else ('Asisten · ' + (m.koneksi_nama or 'AI')) }}</strong>
+        <strong>{{ 'You' if m.role == 'user' else ('Assistant · ' + (m.koneksi_nama or 'AI')) }}</strong>
         {% if m.model %}<span class="lencana model">{{ m.model }}</span>{% endif %}
         {% if m.role == 'assistant' and m.token_total %}
-        <span class="token-pill kecil" title="Token masuk: {{ (m.token_masuk or 0)|angka }} · Token keluar: {{ (m.token_keluar or 0)|angka }}">
-          {% if m.token_perkiraan %}≈ {% endif %}{{ m.token_total|angka }} token ({{ (m.token_masuk or 0)|angka }} in · {{ (m.token_keluar or 0)|angka }} out)
+        <span class="token-pill kecil" title="Input tokens: {{ (m.token_masuk or 0)|angka }} · Output tokens: {{ (m.token_keluar or 0)|angka }}">
+          {% if m.token_perkiraan %}≈ {% endif %}{{ m.token_total|angka }} tokens ({{ (m.token_masuk or 0)|angka }} in · {{ (m.token_keluar or 0)|angka }} out)
         </span>
         {% endif %}
-        <span class="redup">{{ m.waktu_utc|wita }}</span>
+        <span class="redup">{{ m.waktu_utc|wita }} {{ zona_label }}</span>
       </div>
       <div class="ai-teks">{{ m.konten }}</div>
     </div>
     {% else %}
-    <p class="redup">Belum ada percakapan aktif. Pilih koneksi dan model AI di bawah, lalu mulai obrolan.</p>
+    <p class="redup">No active conversation yet. Select an AI connection and model below, then send a security question.</p>
     {% endfor %}
   </div>
 
@@ -58,64 +70,69 @@
   <form method="post" class="ai-composer" data-ai-pemilih data-ai-profil='{{ ai_list.profil|tojson }}'>
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="aksi" value="tanya">
+    <input type="hidden" name="tab" value="chat">
     <div class="ai-pemilih">
-      <label>Koneksi API
+      <label>API Connection
         <select name="profil_id" {% if not ai_list.profil %}disabled{% endif %}>
           {% for pr in ai_list.profil %}
           <option value="{{ pr.id }}" {% if (isi.profil_id == pr.id) or (not isi.profil_id and pr.aktif) %}selected{% endif %}>{{ pr.nama }} ({{ pr.provider_label }})</option>
           {% else %}
-          <option value="">Belum ada koneksi AI</option>
+          <option value="">No AI connections</option>
           {% endfor %}
         </select>
       </label>
-      <label>Model AI
+      <label>AI Model
         <select name="model_pilih" data-model-awal="{{ isi.model_pilih }}" {% if not ai_list.profil %}disabled{% endif %}>
           <option value="">—</option>
         </select>
       </label>
-      <label data-ai-kustom-bungkus hidden>ID model lain
+      <label data-ai-kustom-bungkus hidden>Custom model ID
         <input name="model_kustom" value="" maxlength="120" class="mono" placeholder="gpt-4.1-mini / gemini-2.5-pro">
       </label>
     </div>
     <div class="ai-composer-baris">
       <textarea name="pertanyaan" rows="2" maxlength="1000" required
-        placeholder="Tanyakan ringkasan serangan, analisis IP, atau rekomendasi mitigasi…"
+        placeholder="Ask for an attack summary, IP investigation, or mitigation advice…"
         {% if not ai_list.profil %}disabled{% endif %}>{{ isi.tanya }}</textarea>
-      <button type="submit" class="utama sedang" {% if not ai_list.profil %}disabled{% endif %}>Kirim</button>
+      <button type="submit" class="utama sedang" {% if not ai_list.profil %}disabled{% endif %}>Send</button>
     </div>
   </form>
   {% else %}
-  <p class="redup">Hanya administrator dan analis yang dapat mengirim pertanyaan ke asisten AI.</p>
+  <p class="redup">Only administrators and analysts can send prompts to the AI Assistant.</p>
   {% endif %}
 </section>
 
+{% elif cur_tab == 'usage' %}
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Pemakaian Token AI</h2>
-    <span class="wz-tag">Chat · Ringkasan · Analisis IP · Telegram</span>
+    <h2>AI Token Usage</h2>
+    <div class="aksi-baris">
+      <span class="wz-tag">Chat · Summary · IP Analysis · Telegram</span>
+      <a class="tombol-sekunder" href="{{ url_for('deteksi.ai_halaman', tab='chat') }}">Open AI Chat</a>
+    </div>
   </div>
   <div class="sd-inner">
     <div class="ai-usage-grid">
       <div class="sd-tile">
         <div class="sd-tile-head">
-          <span class="sd-tile-label">Hari ini ({{ zona_label }})</span>
-          <span class="sd-tile-sub">{{ usage_ringkas.hari_ini.panggilan|angka }} panggilan</span>
+          <span class="sd-tile-label">Today ({{ zona_label }})</span>
+          <span class="sd-tile-sub">{{ usage_ringkas.hari_ini.panggilan|angka }} {{ 'call' if usage_ringkas.hari_ini.panggilan == 1 else 'calls' }}</span>
         </div>
         <p class="angka-besar">{{ usage_ringkas.hari_ini.total|angka }}</p>
-        <div class="kecil redup">{{ usage_ringkas.hari_ini.masuk|angka }} in · {{ usage_ringkas.hari_ini.keluar|angka }} out{% if usage_ringkas.hari_ini.cache_hit %} · {{ usage_ringkas.hari_ini.cache_hit }} cache{% endif %}</div>
+        <div class="kecil redup">{{ usage_ringkas.hari_ini.masuk|angka }} in · {{ usage_ringkas.hari_ini.keluar|angka }} out{% if usage_ringkas.hari_ini.cache_hit %} · {{ usage_ringkas.hari_ini.cache_hit }} cached{% endif %}</div>
       </div>
       <div class="sd-tile">
         <div class="sd-tile-head">
-          <span class="sd-tile-label">30 hari terakhir</span>
-          <span class="sd-tile-sub">{{ usage_ringkas.bulan_ini.panggilan|angka }} panggilan</span>
+          <span class="sd-tile-label">Last 30 Days</span>
+          <span class="sd-tile-sub">{{ usage_ringkas.bulan_ini.panggilan|angka }} {{ 'call' if usage_ringkas.bulan_ini.panggilan == 1 else 'calls' }}</span>
         </div>
         <p class="angka-besar">{{ usage_ringkas.bulan_ini.total|angka }}</p>
         <div class="kecil redup">{{ usage_ringkas.bulan_ini.masuk|angka }} in · {{ usage_ringkas.bulan_ini.keluar|angka }} out</div>
       </div>
       <div class="sd-tile">
         <div class="sd-tile-head">
-          <span class="sd-tile-label">Total akumulasi</span>
-          <span class="sd-tile-sub">{{ usage_ringkas.total.panggilan|angka }} panggilan</span>
+          <span class="sd-tile-label">All-Time Total</span>
+          <span class="sd-tile-sub">{{ usage_ringkas.total.panggilan|angka }} {{ 'call' if usage_ringkas.total.panggilan == 1 else 'calls' }}</span>
         </div>
         <p class="angka-besar">{{ usage_ringkas.total.total|angka }}</p>
         <div class="kecil redup">{{ usage_ringkas.total.masuk|angka }} in · {{ usage_ringkas.total.keluar|angka }} out</div>
@@ -126,13 +143,13 @@
       <table>
         <thead>
           <tr>
-            <th>Koneksi</th>
+            <th>Connection</th>
             <th>Model</th>
-            <th class="kanan">Panggilan</th>
+            <th class="kanan">Calls</th>
             <th class="kanan">Input</th>
             <th class="kanan">Output</th>
-            <th class="kanan">Total token</th>
-            <th>Terakhir ({{ zona_label }})</th>
+            <th class="kanan">Total Tokens</th>
+            <th>Last Used ({{ zona_label }})</th>
           </tr>
         </thead>
         <tbody>
@@ -151,26 +168,27 @@
       </table>
     </div>
     {% else %}
-    <p class="redup kecil">Belum ada pemakaian token tercatat. Jumlah token otomatis direkam setiap kali Anda mengirim pertanyaan ke Asisten AI.</p>
+    <p class="redup kecil">No token usage recorded yet. Token counts are tracked automatically whenever you query the AI Assistant.</p>
     {% endif %}
   </div>
 </section>
 
+{% elif cur_tab == 'connections' %}
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Koneksi API AI</h2>
-    <span class="wz-tag">{{ ai_list.profil|length }} profil</span>
+    <h2>AI API Connections</h2>
+    <span class="wz-tag">{{ ai_list.profil|length }} {{ 'profile' if ai_list.profil|length == 1 else 'profiles' }}</span>
   </div>
   <div class="wz-inner-table">
     <table>
       <thead>
         <tr>
-          <th>Nama</th>
+          <th>Name</th>
           <th>Provider</th>
-          <th>Model default</th>
-          <th>Kunci</th>
+          <th>Default Model</th>
+          <th>API Key</th>
           <th>Status</th>
-          {% if boleh_ai and siap %}<th>Aksi</th>{% endif %}
+          {% if boleh_ai and siap %}<th>Actions</th>{% endif %}
         </tr>
       </thead>
       <tbody>
@@ -178,10 +196,10 @@
         <tr {% if p.aktif %}class="baris-aktif"{% endif %}>
           <td><strong>{{ p.nama }}</strong></td>
           <td>{{ p.provider_label }}</td>
-          <td class="mono">{{ p.model }} <span class="wz-tag">{{ (p.models or [p.model])|length }} model</span></td>
+          <td class="mono">{{ p.model }} <span class="wz-tag">{{ (p.models or [p.model])|length }} models</span></td>
           <td class="mono redup">{{ p.kunci_samar }}</td>
           <td>
-            {% if p.aktif %}<span class="lencana ok">Default</span>{% else %}<span class="lencana netral">Siap</span>{% endif %}
+            {% if p.aktif %}<span class="lencana ok">Default</span>{% else %}<span class="lencana netral">Ready</span>{% endif %}
             {% if p.dari_env %}<span class="lencana netral">env</span>{% endif %}
           </td>
           {% if boleh_ai and siap %}
@@ -190,45 +208,46 @@
             <div class="aksi-baris">
               {% if not p.aktif %}
               <form method="post">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="aktifkan"><input type="hidden" name="id" value="{{ p.id }}">
-                <button type="submit">Jadikan default</button>
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="aktifkan"><input type="hidden" name="tab" value="connections"><input type="hidden" name="id" value="{{ p.id }}">
+                <button type="submit">Set default</button>
               </form>
               {% endif %}
               <details class="nama-popover">
-                <summary>Ganti model</summary>
+                <summary>Change model</summary>
                 <form method="post" class="nama-popover-form">
                   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                   <input type="hidden" name="aksi" value="ubah_model">
+                  <input type="hidden" name="tab" value="connections">
                   <input type="hidden" name="id" value="{{ p.id }}">
                   <select name="model" class="mono">
                     {% for m in (p.models or [p.model]) %}
                     <option value="{{ m }}" {% if m == p.model %}selected{% endif %}>{{ m }}</option>
                     {% endfor %}
                   </select>
-                  <button type="submit">Simpan</button>
+                  <button type="submit">Save</button>
                 </form>
               </details>
               <form method="post">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="segarkan"><input type="hidden" name="id" value="{{ p.id }}">
-                <button type="submit">Muat ulang</button>
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="segarkan"><input type="hidden" name="tab" value="connections"><input type="hidden" name="id" value="{{ p.id }}">
+                <button type="submit">Refresh</button>
               </form>
               <form method="post">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="uji"><input type="hidden" name="id" value="{{ p.id }}">
-                <button type="submit">Uji</button>
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="uji"><input type="hidden" name="tab" value="connections"><input type="hidden" name="id" value="{{ p.id }}">
+                <button type="submit">Test</button>
               </form>
               <form method="post">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="hapus"><input type="hidden" name="id" value="{{ p.id }}">
-                <button type="submit" class="bahaya">Hapus</button>
+                <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="aksi" value="hapus"><input type="hidden" name="tab" value="connections"><input type="hidden" name="id" value="{{ p.id }}">
+                <button type="submit" class="bahaya">Delete</button>
               </form>
             </div>
             {% else %}
-            <span class="redup">variabel lingkungan</span>
+            <span class="redup">environment variable</span>
             {% endif %}
           </td>
           {% endif %}
         </tr>
       {% else %}
-        <tr class="kosong"><td colspan="6">Belum ada koneksi AI. Tambahkan API Key penyedia AI di bawah.</td></tr>
+        <tr class="kosong"><td colspan="6">No AI connections yet. Add an AI provider API key below.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -238,19 +257,20 @@
 {% if boleh_ai and siap %}
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Tambah koneksi AI</h2>
+    <h2>Add AI Connection</h2>
     <span class="wz-tag">OpenAI · Gemini · Claude · OpenAI-Compatible</span>
   </div>
   <form method="post" class="model-form">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="aksi" value="tambah">
+    <input type="hidden" name="tab" value="connections">
     <div class="model-form-grid">
       <label>
-        <span class="lbl-judul">Nama koneksi</span>
-        <input name="nama" value="{{ isi.nama }}" required maxlength="60" placeholder="OpenAI Utama atau Gemini Kantor">
+        <span class="lbl-judul">Connection Name</span>
+        <input name="nama" value="{{ isi.nama }}" required maxlength="60" placeholder="Primary OpenAI or Office Gemini">
       </label>
       <label>
-        <span class="lbl-judul">Penyedia AI (Provider)</span>
+        <span class="lbl-judul">AI Provider</span>
         <select name="provider">
           {% for item in provider_opsi %}
           <option value="{{ item[0] }}" {% if isi.provider == item[0] %}selected{% endif %}>{{ item[1] }}</option>
@@ -262,12 +282,12 @@
         <input type="password" name="api_key" required autocomplete="off" placeholder="sk-... / AIza... / sk-ant-...">
       </label>
       <label>
-        <span class="lbl-judul">Model default <span class="redup">(opsional)</span></span>
-        <input name="model" value="{{ isi.model }}" maxlength="120" class="mono" placeholder="Otomatis dari API jika dikosongkan">
+        <span class="lbl-judul">Default Model <span class="redup">(optional)</span></span>
+        <input name="model" value="{{ isi.model }}" maxlength="120" class="mono" placeholder="Auto-detected from API if left empty">
       </label>
     </div>
     <details class="opsi-lanjutan">
-      <summary>Base URL khusus / OpenAI-Compatible (opsional)</summary>
+      <summary>Custom Base URL / OpenAI-Compatible (optional)</summary>
       <div class="opsi-lanjutan-isi">
         <input name="base_url" value="{{ isi.base_url }}" maxlength="240" class="mono" placeholder="https://api.groq.com/openai/v1">
       </div>
@@ -275,11 +295,14 @@
     <div class="aksi-form antara">
       <label class="cek-baris">
         <input type="checkbox" name="aktifkan" value="1" {% if not ai_list.profil %}checked{% endif %}>
-        <span>Jadikan koneksi default</span>
+        <span>Set as default connection</span>
       </label>
-      <button type="submit" class="utama sedang">Simpan &amp; muat model</button>
+      <button type="submit" class="utama sedang">Save &amp; load models</button>
     </div>
   </form>
 </section>
+{% else %}
+<p class="catatan atas">Only administrators can add or modify AI API connections.</p>
+{% endif %}
 {% endif %}
 {% endblock %}

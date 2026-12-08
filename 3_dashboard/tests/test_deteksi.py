@@ -77,17 +77,20 @@ def lapor(c, jenis, ip, mulai, akhir, token=None):
 
 def test_halaman_deteksi(c):
     h = c.get("/deteksi").get_data(as_text=True)
-    assert "Jenis anomali" in h and "<svg" in h and PENYERANG in h and "m20251030-000000" in h
-    assert "Aliran diperiksa" in h and "350" in h                  # 300 + 40 + 5 + 5 aliran
-    assert "Model penanda" in h and "Kondisi server" in h and "data-grafik" in h and 'style="' not in h
+    assert "Anomaly Types" in h and "<svg" in h and PENYERANG in h and "m20251030-000000" in h
+    assert "Flows Inspected" in h and "350" in h                  # 300 + 40 + 5 + 5 aliran
+    assert "Triggering Model" in h and "Server Health" in h and "data-grafik" in h and 'style="' not in h
+    assert "asuna-wordmark" in h and "asuna-mark-ikon" not in h   # pure text ASUNA logo (no shield SVG)
     h7 = c.get("/deteksi?rentang=7h").get_data(as_text=True)
-    assert "7 hari" in h7 and h7.count("g-sasaran") >= 2 * 168      # dua grafik garis, satu titik per jam
+    assert "7 days" in h7 and h7.count("g-sasaran") >= 2 * 168      # dua grafik garis, satu titik per jam
     h = c.get("/deteksi/anomali?ip=" + PENYERANG).get_data(as_text=True)
-    assert "40 aliran" in h and "198.18.0.1<" not in h
+    assert "40 flows" in h and "198.18.0.1<" not in h
     h = c.get("/deteksi/ip/" + PENYERANG).get_data(as_text=True)
-    assert "Ditandai anomali" in h and "Laporkan serangan lolos" in h
-    h = c.get("/deteksi/model").get_data(as_text=True)
-    assert "F1-score" in h and "0,874" in h and "Riwayat versi model" in h
+    assert "Flagged Anomalies" in h and "Report Missed Attack" in h
+    h = c.get("/deteksi/model?tab=overview").get_data(as_text=True)
+    assert "F1-score" in h and "0,874" in h
+    h_cat = c.get("/deteksi/model?tab=catalog").get_data(as_text=True)
+    assert "Model Version History" in h_cat
     assert c.get("/deteksi/ip/bukan-ip").status_code == 404
     assert c.get("/deteksi/ip/192.0.2.99").status_code == 404
 
@@ -95,23 +98,23 @@ def test_halaman_deteksi(c):
 def test_hampir_anomali_dan_cari_ip(c):
     h = c.get("/deteksi/hampir").get_data(as_text=True)
     # hanya NYARIS (skor C 0,59, ambang 0,60) di atas batas aman; LAMBAT terlalu jauh, PENYERANG sudah ditandai
-    assert NYARIS in h and LAMBAT not in h and PENYERANG + "<" not in h and "1 IP sumber" in h
-    assert "Periksa ulang" in h and "jenis=lolos" in h and 'style="' not in h
+    assert NYARIS in h and LAMBAT not in h and PENYERANG + "<" not in h and "1 source IP" in h
+    assert "Review" in h and "jenis=lolos" in h and 'style="' not in h
     assert 'aria-current="page">' in h and '<h1 class="judul-hal">Anomalies</h1>' in h   # menu Anomalies aktif
     # cari IP: IP normal tetap bisa dibuka rinciannya, lengkap dengan skor tertinggi vs ambang
     r = c.get("/deteksi/anomali?cari=" + LAMBAT)
     assert r.status_code == 302 and r.headers["Location"].endswith("/deteksi/ip/" + LAMBAT)
     h = c.get("/deteksi/ip/" + LAMBAT).get_data(as_text=True)
-    assert "Skor tertinggi IF-Agg" in h and "0.500" in h and "Laporkan serangan lolos" in h
-    assert "belum pernah tercatat" in c.get("/deteksi/anomali?cari=192.0.2.99").get_data(as_text=True)
-    assert "bukan alamat IP" in c.get("/deteksi/anomali?cari=halo").get_data(as_text=True)
+    assert "Peak IF-Agg Score" in h and "0.500" in h and "Report Missed Attack" in h
+    assert "has not been recorded" in c.get("/deteksi/anomali?cari=192.0.2.99").get_data(as_text=True)
+    assert "not a valid IP address" in c.get("/deteksi/anomali?cari=halo").get_data(as_text=True)
 
 
 def test_tanpa_log_deteksi(app_dasar, tmp_path):
     app_dasar.config["DETEKSI_DB"] = str(tmp_path / "tidak-ada.db")
     k = app_dasar.test_client()
     masuk(k, "satria", "sandi-admin-123")
-    assert "belum terhubung" in k.get("/deteksi").get_data(as_text=True)
+    assert "not connected" in k.get("/deteksi").get_data(as_text=True).lower()
 
 
 def test_loop_umpan_balik_di_dashboard(c, db_deteksi):
@@ -119,16 +122,16 @@ def test_loop_umpan_balik_di_dashboard(c, db_deteksi):
     r = lapor(c, "lolos", NYARIS, T0 + 209 * MENIT, T0 + 216 * MENIT)
     assert r.status_code == 302
     h = c.get(r.headers["Location"]).get_data(as_text=True)
-    assert "Terdeteksi setelah penyesuaian ambang" in h and "--ambang-c 0.58999999" in h
+    assert "Detected after threshold adjustment" in h and "--ambang-c 0.58999999" in h
     # 2) serangan lambat jauh di bawah ambang -> pelatihan ulang
     r = lapor(c, "lolos", LAMBAT, T0 + 199 * MENIT, T0 + 206 * MENIT)
-    assert "Masuk antrean pelatihan ulang" in c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "Queued for retraining" in c.get(r.headers["Location"]).get_data(as_text=True)
     # 3) penyerang yang sudah tertangkap
     r = lapor(c, "lolos", PENYERANG, T0 + 99 * MENIT, T0 + 102 * MENIT)
-    assert "Sudah terdeteksi" in c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "Already detected" in c.get(r.headers["Location"]).get_data(as_text=True)
     # 4) alarm palsu -> pelatihan ulang sebagai data normal
     r = lapor(c, "palsu", PENYERANG, T0 + 99 * MENIT, T0 + 102 * MENIT)
-    assert "dipelajari sebagai lalu lintas" in c.get(r.headers["Location"]).get_data(as_text=True)
+    assert "learned as benign traffic" in c.get(r.headers["Location"]).get_data(as_text=True)
     # ekspor kasus untuk latih_model.py --umpan-balik
     kasus = json.loads(c.get("/deteksi/umpan-balik/kasus.json").get_data(as_text=True))["kasus"]
     assert sorted((k["jenis"], k["src_ip"]) for k in kasus) == [("lolos", LAMBAT), ("palsu", PENYERANG)]
@@ -152,7 +155,7 @@ def test_validasi_dan_hak_akses(c, app_dasar, db_deteksi):
     v = app_dasar.test_client()
     masuk(v, "paktut", "sandi-paktut-123")
     assert v.get("/deteksi").status_code == 200
-    assert "Laporan baru" not in v.get("/deteksi/umpan-balik").get_data(as_text=True)
+    assert "New Report" not in v.get("/deteksi/umpan-balik").get_data(as_text=True)
     assert lapor(v, "lolos", NYARIS, T0, T0 + MENIT).status_code == 403
     assert v.get("/deteksi/umpan-balik/kasus.json").status_code == 403
 
@@ -161,8 +164,11 @@ def test_tepercaya_dihapus(c):
     assert c.get("/deteksi/tepercaya").status_code == 404
     nav = c.get("/deteksi").get_data(as_text=True)
     assert "IP tepercaya" not in nav and "/deteksi/tepercaya" not in nav
-    for label in ("Overview", "Anomalies", "Models", "Review",
-                  "AI Assistant", "Blocked IPs", "Traffic Logs", "Audit Log"):
+    for label in ("Overview", "Anomalies", "All Anomalies", "Near-Threshold",
+                  "Models", "Overview &amp; Mode", "Catalog &amp; Upload", "Thresholds &amp; Rules",
+                  "Review", "AI Assistant", "AI Chat", "Token Usage", "API Connections",
+                  "Blocked IPs", "Traffic Logs", "Audit Log",
+                  "Settings", "Organization &amp; Branding", "Users &amp; Roles", "Profile &amp; Security"):
         assert label in nav
 
 
@@ -173,7 +179,7 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
     app_dasar.config["BLOKIR_STATUS_PATH"] = str(folder / "ip_diblokir_status.json")
 
     h = c.get("/deteksi/blokir").get_data(as_text=True)
-    assert "Belum" not in h and "Tidak ada IP yang sedang diblokir" in h and 'style="' not in h
+    assert "does not exist" not in h and "No IP addresses are currently blocked" in h and 'style="' not in h
 
     blokir = lambda ip, dur="1j", ket="", lanjut="": c.post("/deteksi/blokir", data={
         "csrf": csrf(c, "/deteksi/blokir"), "aksi": "tambah", "ip": ip, "durasi": dur, "ket": ket, "lanjut": lanjut})
@@ -181,14 +187,14 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
     assert blokir("10.0.0.0/8").status_code == 400
 
     r = blokir(PENYERANG, "1j", "port scan")
-    assert r.status_code == 200 and "diblokir" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "blocked" in r.get_data(as_text=True).lower()
     assert blokir(PENYERANG).status_code == 400                      # duplikat
 
     # indikator diblokir tampil di rincian IP dan daftar anomali
     hi = c.get("/deteksi/ip/" + PENYERANG).get_data(as_text=True)
-    assert "diblokir</span>" in hi and "Buka blokir IP" in hi and 'style="' not in hi
+    assert "Blocked</span>" in hi and "Unblock IP" in hi and 'style="' not in hi
     ha = c.get("/deteksi/anomali").get_data(as_text=True)
-    assert "diblokir</span>" in ha and ">Buka</button>" in ha and 'style="' not in ha
+    assert "Blocked</span>" in ha and ">Unblock</button>" in ha and 'style="' not in ha
     assert "BLOKIR_TAMBAH" in c.get("/audit").get_data(as_text=True)
 
     # blokir/buka dengan redirect cepat dari halaman rincian IP
@@ -196,14 +202,14 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
                                              "cidr": PENYERANG + "/32", "lanjut": "/deteksi/ip/" + PENYERANG})
     assert r_buka.status_code == 302 and r_buka.headers["Location"].endswith("/deteksi/ip/" + PENYERANG)
     hi2 = c.get("/deteksi/ip/" + PENYERANG).get_data(as_text=True)
-    assert "dibuka" in hi2 and "Blokir IP</button>" in hi2
+    assert "Unblocked" in hi2 and "Block IP</button>" in hi2
     assert "BLOKIR_HAPUS" in c.get("/audit").get_data(as_text=True)
 
     # pemantau (viewer) tidak dapat memblokir
     v = app_dasar.test_client()
     masuk(v, "paktut", "sandi-paktut-123")
     hv = v.get("/deteksi/blokir").get_data(as_text=True)
-    assert "Hanya administrator" in hv and 'name="ip"' not in hv
+    assert "Only administrators" in hv and 'name="ip"' not in hv
     assert v.post("/deteksi/blokir", data={"csrf": csrf(v, "/deteksi/blokir"), "aksi": "tambah",
                                            "ip": PENYERANG, "durasi": "1j"}).status_code == 403
 
@@ -211,7 +217,8 @@ def test_ip_diblokir(c, app_dasar, tmp_path):
 def test_login_tengah_tanpa_foto_latar(app_dasar):
     k = app_dasar.test_client()
     h = k.get("/login").get_data(as_text=True)
-    assert "ASUNA · Anomaly Detection" in h and "Masuk ke ASUNA" in h and "asuna-wordmark" in h
+    assert "ASUNA · Anomaly Detection" in h and "Sign in to ASUNA" in h and "asuna-wordmark" in h
+    assert "asuna-mark-ikon" not in h
     assert "logo-hotdog.png" not in h and "foto-anemon" not in h and "foto-karang" not in h and "wz-login-media" not in h
     assert 'style="' not in h
 
@@ -239,40 +246,41 @@ def test_kelola_model_katalog_dan_terapkan_umpan_balik(c, app_dasar, tmp_path):
     katalog_model.daftar_dari_file(mdir, str(f1), info1, nama="Baseline Normal", oleh="sistem", aktifkan=True)
     katalog_model.daftar_dari_file(mdir, str(f2), info2, nama="Profil Hari Ramai", oleh="satria", aktifkan=False)
 
-    # Halaman model tampil rapi tanpa inline style, tanpa teks panjang, 1 tabel terpadu
-    h = c.get("/deteksi/model").get_data(as_text=True)
-    assert "Baseline Normal" in h and "Profil Hari Ramai" in h
-    assert "Mode deteksi aktif" in h and "Tambah / unggah model baru" in h and "Riwayat versi model" in h
-    assert "Penyesuaian sensitivitas (ambang)" not in h and "Katalog model tersimpan" not in h
-    assert "worker terisolasi" not in h and "Skor kedua model tetap dicatat" not in h
-    assert 'style="' not in h
+    # Halaman model terpecah rapi ke 3 sub-tab tanpa inline style
+    h = c.get("/deteksi/model?tab=overview").get_data(as_text=True)
+    assert "Baseline Normal" in h and "Active Detection Mode" in h and "Upload New Model" not in h and 'style="' not in h
+    hc = c.get("/deteksi/model?tab=catalog").get_data(as_text=True)
+    assert "Baseline Normal" in hc and "Profil Hari Ramai" in hc
+    assert "Upload New Model" in hc and "Model Version History" in hc and 'style="' not in hc
+    hr = c.get("/deteksi/model?tab=rules").get_data(as_text=True)
+    assert "Sub-Model Thresholds" in hr and "Active Adaptation Rules" in hr and 'style="' not in hr
 
     # 1) Ubah mode ke IF-Agg saja
     r = c.post("/deteksi/model", data={"csrf": csrf(c, "/deteksi/model"), "aksi": "mode", "mode": "C"})
-    assert r.status_code == 302
+    assert r.status_code == 302 and "tab=overview" in r.headers["Location"]
     assert katalog_model.baca(mdir)["mode"] == "C"
-    assert "IF-Agg saja" in c.get("/deteksi/model").get_data(as_text=True)
+    assert "IF-Agg only" in c.get("/deteksi/model?tab=overview").get_data(as_text=True)
 
     # 1b) Unggah berkas .joblib masuk ke antrean validasi worker nids-model
     import io
     r_up = c.post("/deteksi/model/unggah", data={
-        "csrf": csrf(c, "/deteksi/model"),
+        "csrf": csrf(c, "/deteksi/model?tab=catalog"),
         "berkas": (io.BytesIO(b"isi-model-dummy-joblib"), "eksperimen_v3.joblib"),
         "nama": "Model Baru V3",
         "alasan": "hasil latih laptop",
     }, content_type="multipart/form-data")
-    assert r_up.status_code == 302
+    assert r_up.status_code == 302 and "tab=catalog" in r_up.headers["Location"]
     antre = katalog_model.baca_antrean_impor(mdir)
     assert antre is not None and antre["nama"] == "Model Baru V3"
     assert "MODEL_UNGGAH" in c.get("/audit").get_data(as_text=True)
 
     # Tolak ekstensi bukan .joblib
     r_up_bad = c.post("/deteksi/model/unggah", data={
-        "csrf": csrf(c, "/deteksi/model"),
+        "csrf": csrf(c, "/deteksi/model?tab=catalog"),
         "berkas": (io.BytesIO(b"halo"), "bukan_model.txt"),
     }, content_type="multipart/form-data")
     assert r_up_bad.status_code == 302
-    assert "harus berekstensi .joblib" in c.get("/deteksi/model").get_data(as_text=True)
+    assert "must have a .joblib extension" in c.get("/deteksi/model?tab=catalog").get_data(as_text=True)
 
     # 2) Ubah ambang di luar batas aman -> 400
     r_bad = c.post("/deteksi/model", data={
@@ -312,18 +320,18 @@ def test_kelola_model_katalog_dan_terapkan_umpan_balik(c, app_dasar, tmp_path):
         "csrf": csrf(c, "/deteksi/model"), "aksi": "hapus", "versi": "m20251105-000000"
     }).status_code == 400
 
-    # 5) Tombol 1-klik "Terapkan ambang usulan sekarang" dari Umpan Balik
+    # 5) Tombol 1-klik "Apply suggested threshold now" dari Review
     katalog_model.aktifkan(mdir, "m20251030-000000", oleh="satria")
     r_ub = lapor(c, "lolos", NYARIS, T0 + 209 * MENIT, T0 + 216 * MENIT)
     url_ub = r_ub.headers["Location"]
     h_ub = c.get(url_ub).get_data(as_text=True)
-    assert "Terapkan ambang usulan sekarang" in h_ub and 'style="' not in h_ub
+    assert "Apply suggested threshold now" in h_ub and 'style="' not in h_ub
     r_terap = c.post(url_ub + "/terapkan", data={"csrf": csrf(c, url_ub)})
     assert r_terap.status_code == 302
     h_ub2 = c.get(url_ub).get_data(as_text=True)
-    assert "diterapkan otomatis pada model" in h_ub2 and "selesai</span>" in h_ub2
-    assert "Riwayat penyesuaian ambang" in h_ub2 and "IF-Agg" in h_ub2
-    assert ">Detail</a>" in c.get("/deteksi/umpan-balik").get_data(as_text=True)
+    assert "automatically applied on model" in h_ub2 and "Resolved</span>" in h_ub2
+    assert "Threshold Adjustment History" in h_ub2 and "IF-Agg" in h_ub2
+    assert ">Details</a>" in c.get("/deteksi/umpan-balik").get_data(as_text=True)
 
     # 6) Audit log mencatat aksi & pemantau (viewer) tidak bisa mengubah model
     audit = c.get("/audit").get_data(as_text=True)
@@ -333,7 +341,7 @@ def test_kelola_model_katalog_dan_terapkan_umpan_balik(c, app_dasar, tmp_path):
     v = app_dasar.test_client()
     masuk(v, "paktut", "sandi-paktut-123")
     hv = v.get("/deteksi/model").get_data(as_text=True)
-    assert "hanya dapat dilakukan oleh administrator" in hv and 'name="mode"' not in hv
+    assert "Only administrators can change" in hv and 'name="mode"' not in hv
     assert v.post("/deteksi/model", data={
         "csrf": csrf(v, "/deteksi/model"), "aksi": "mode", "mode": "A"
     }).status_code == 403
@@ -348,7 +356,7 @@ def test_kontrol_rekam_tab_rekaman(c, app_dasar, tmp_path):
     app_dasar.config["REKAM_STATUS_PATH"] = str(folder / "rekam_status.json")
 
     h = c.get("/rekaman").get_data(as_text=True)
-    assert "Kontrol perekaman lalu lintas" in h and "Mulai rekam lalu lintas" in h and 'style="' not in h
+    assert "Traffic Capture Control" in h and "Start Traffic Recording" in h and 'style="' not in h
 
     r = c.post("/rekaman/kendali", data={
         "csrf": csrf(c, "/rekaman"), "aksi": "mulai", "durasi": "6j", "catatan": "uji rekam"
@@ -357,12 +365,12 @@ def test_kontrol_rekam_tab_rekaman(c, app_dasar, tmp_path):
     cmd = rekam_kendali.baca_perintah(app_dasar.config["REKAM_CMD_PATH"])
     assert cmd["aksi"] == "mulai" and cmd["durasi"] == "6j"
 
-    # Simulasikan worker sudah menyalakan perekam -> tombol Hentikan tampil
+    # Simulasikan worker sudah menyalakan perekam -> tombol Stop tampil
     rekam_kendali.simpan_status(app_dasar.config["REKAM_STATUS_PATH"], {
-        "terpasang": True, "aktif": True, "durasi_label": "6 jam", "pesan": "Sedang merekam"
+        "terpasang": True, "aktif": True, "durasi_label": "6 jam", "pesan": "Recording active"
     })
     h2 = c.get("/rekaman").get_data(as_text=True)
-    assert "Sedang merekam" in h2 and "Hentikan &amp; simpan rekaman sekarang" in h2
+    assert "Recording" in h2 and "6 hours" in h2 and "Stop &amp; Save Recording Now" in h2
 
     r_stop = c.post("/rekaman/kendali", data={"csrf": csrf(c, "/rekaman"), "aksi": "berhenti"})
     assert r_stop.status_code == 302
@@ -393,21 +401,20 @@ def test_multi_ai_dashboard_ringkasan_dan_ip(c, app_dasar, tmp_path):
 
     # Tambah 2 profil AI (OpenAI + Gemini)
     r1 = c.post("/deteksi/ai", data={
-        "csrf": csrf(c, "/deteksi/ai"), "aksi": "tambah",
+        "csrf": csrf(c, "/deteksi/ai?tab=connections"), "aksi": "tambah",
         "nama": "OpenAI Utama", "provider": "openai", "model": "gpt-4o-mini",
         "api_key": "sk-rahasia-asli-99887766", "aktifkan": "1",
     })
-    assert r1.status_code == 302
+    assert r1.status_code == 302 and "tab=connections" in r1.headers["Location"]
     r2 = c.post("/deteksi/ai", data={
-        "csrf": csrf(c, "/deteksi/ai"), "aksi": "tambah",
+        "csrf": csrf(c, "/deteksi/ai?tab=connections"), "aksi": "tambah",
         "nama": "Gemini Kedua", "provider": "gemini", "model": "gemini-2.5-flash",
         "api_key": "AIzaSecretKey554433",
     })
-    assert r2.status_code == 302
+    assert r2.status_code == 302 and "tab=connections" in r2.headers["Location"]
 
-    hai = c.get("/deteksi/ai").get_data(as_text=True)
-    assert "OpenAI Utama" in hai and "Gemini Kedua" in hai and "2 profil" in hai
-    assert "Deteksi anomali tetap 100%" not in hai
+    hai = c.get("/deteksi/ai?tab=connections").get_data(as_text=True)
+    assert "OpenAI Utama" in hai and "Gemini Kedua" in hai and "2 profiles" in hai
     assert "sk-rahasia-asli-99887766" not in hai and "AIzaSecretKey554433" not in hai   # kunci tak pernah bocor!
     assert 'style="' not in hai
 
@@ -416,9 +423,9 @@ def test_multi_ai_dashboard_ringkasan_dan_ip(c, app_dasar, tmp_path):
     id_openai = next(p["id"] for p in profil if p["nama"] == "OpenAI Utama")
     id_gemini = next(p["id"] for p in profil if p["nama"] == "Gemini Kedua")
 
-    r_uji = c.post("/deteksi/ai", data={"csrf": csrf(c, "/deteksi/ai"), "aksi": "uji", "id": id_openai})
+    r_uji = c.post("/deteksi/ai", data={"csrf": csrf(c, "/deteksi/ai?tab=connections"), "aksi": "uji", "id": id_openai})
     assert r_uji.status_code == 302
-    assert "berhasil dalam" in c.get("/deteksi/ai").get_data(as_text=True)
+    assert "succeeded in" in c.get("/deteksi/ai?tab=connections").get_data(as_text=True)
 
     r_ringkas = c.post("/deteksi/ringkas-ai", data={
         "csrf": csrf(c, "/deteksi"), "rentang": "24j", "profil_id": id_openai
@@ -431,14 +438,14 @@ def test_multi_ai_dashboard_ringkasan_dan_ip(c, app_dasar, tmp_path):
     assert r_ip.status_code == 200 and "Analisis Gemini" in r_ip.get_data(as_text=True)
 
     r_tanya = c.post("/deteksi/ai", data={
-        "csrf": csrf(c, "/deteksi/ai"), "aksi": "tanya", "pertanyaan": "Apa ancaman terbesar hari ini?"
+        "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya", "pertanyaan": "Apa ancaman terbesar hari ini?"
     })
     assert r_tanya.status_code == 200 and "Analisis OpenAI" in r_tanya.get_data(as_text=True)
 
     # Switch default & hapus profil
-    assert c.post("/deteksi/ai", data={"csrf": csrf(c, "/deteksi/ai"), "aksi": "aktifkan", "id": id_gemini}).status_code == 302
+    assert c.post("/deteksi/ai", data={"csrf": csrf(c, "/deteksi/ai?tab=connections"), "aksi": "aktifkan", "id": id_gemini}).status_code == 302
     assert asisten_ai.baca(app_dasar.config["AI_CONFIG_PATH"])["aktif"] == id_gemini
-    assert c.post("/deteksi/ai", data={"csrf": csrf(c, "/deteksi/ai"), "aksi": "hapus", "id": id_openai}).status_code == 302
+    assert c.post("/deteksi/ai", data={"csrf": csrf(c, "/deteksi/ai?tab=connections"), "aksi": "hapus", "id": id_openai}).status_code == 302
     assert len(asisten_ai.baca(app_dasar.config["AI_CONFIG_PATH"])["profil"]) == 1
 
     # Audit log & RBAC viewer
@@ -470,10 +477,10 @@ def test_tren_overhead_sumber_daya_dan_csv(c, db_deteksi):
     assert log.catat_sumber_daya(None) is False
     log.tutup()
 
-    # Halaman Ringkasan menampilkan ringkasan tren overhead + 2 grafik SVG + tombol Unduh CSV (tanpa inline style)
+    # Halaman Overview menampilkan ringkasan tren overhead + 2 grafik SVG + tombol Download CSV (tanpa inline style)
     h = c.get("/deteksi").get_data(as_text=True)
-    assert "Tren overhead" in h and "6 sampel" in h and "/deteksi/sumber-daya.csv" in h
-    assert "Tren penggunaan CPU VPS (%)" in h and "Tren penggunaan RAM VPS (%)" in h
+    assert "Resource Overhead Trend" in h and "6 samples" in h and "/deteksi/sumber-daya.csv" in h
+    assert "VPS CPU usage trend (%)" in h and "VPS RAM usage trend (%)" in h
     assert 'style="' not in h
 
     # Verifikasi grafik.garis melewati celah None (tidak menarik garis turun ke 0% sebelum sampel tersedia)
@@ -543,28 +550,28 @@ def test_ai_token_usage_multi_provider_dan_telegram(c, app_dasar, db_deteksi, tm
 
     profs = {p["nama"]: p["id"] for p in asisten_ai.daftar_aman(path_ai)["profil"]}
 
-    # 1) Chat di dashboard (OpenAI -> 1.050 token)
+    # 1) Chat di dashboard (OpenAI -> 1,050 tokens)
     r_chat = c.post("/deteksi/ai", data={
-        "csrf": csrf(c, "/deteksi/ai"), "aksi": "tanya",
+        "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
         "profil_id": profs["OpenAI Token"], "pertanyaan": "Ringkas ancaman saat ini",
     })
     assert r_chat.status_code == 200
     h_chat = r_chat.get_data(as_text=True)
-    assert "1.050 token sesi ini" in h_chat
-    assert "1.050 token (800 in · 250 out)" in h_chat
-    assert "Pemakaian Token AI" in h_chat and 'style="' not in h_chat
+    assert "1,050 tokens this session" in h_chat
+    assert "1,050 tokens (800 in · 250 out)" in h_chat
+    assert 'style="' not in h_chat
 
-    # 2) Analisis IP pakai Claude (750 token) + panggil ulang (cache -> 0 token baru)
+    # 2) Analisis IP pakai Claude (750 tokens) + panggil ulang (cache -> 0 new tokens)
     r_ip1 = c.post("/deteksi/ip/" + PENYERANG + "/analisis-ai", data={
         "csrf": csrf(c, "/deteksi/ip/" + PENYERANG), "profil_id": profs["Claude Token"],
     })
-    assert r_ip1.status_code == 200 and "750 token (510 in · 240 out)" in r_ip1.get_data(as_text=True)
+    assert r_ip1.status_code == 200 and "750 tokens (510 in · 240 out)" in r_ip1.get_data(as_text=True)
     r_ip2 = c.post("/deteksi/ip/" + PENYERANG + "/analisis-ai", data={
         "csrf": csrf(c, "/deteksi/ip/" + PENYERANG), "profil_id": profs["Claude Token"],
     })
-    assert r_ip2.status_code == 200 and "cache · 0 token baru" in r_ip2.get_data(as_text=True)
+    assert r_ip2.status_code == 200 and "cached · 0 new tokens" in r_ip2.get_data(as_text=True)
 
-    # 3) Pemanggilan via Telegram Bot (aktifkan Gemini -> 600 token) masuk ke antrean eksternal & tersinkron ke dashboard
+    # 3) Pemanggilan via Telegram Bot (tetap bahasa Indonesia! aktifkan Gemini -> 600 token) masuk ke antrean eksternal & tersinkron ke dashboard
     asisten_ai.aktifkan_profil(path_ai, profs["Gemini Token"])
     teks_tg = laporan.aksi_ai_telegram(
         "tanya", "Apakah ada port scan?", db_deteksi, path_ai=path_ai,
@@ -572,31 +579,32 @@ def test_ai_token_usage_multi_provider_dan_telegram(c, app_dasar, db_deteksi, tm
     )
     assert "600 token (420 in · 180 out)" in teks_tg
 
-    # Total kumulatif di halaman AI Assistant = 1050 + 750 + 600 = 2.400 token!
-    h_all = c.get("/deteksi/ai").get_data(as_text=True)
-    assert "2.400" in h_all and "OpenAI Token" in h_all and "Claude Token" in h_all and "Gemini Token" in h_all
+    # Total kumulatif di sub-tab Token Usage = 1050 + 750 + 600 = 2,400 tokens!
+    h_usage = c.get("/deteksi/ai?tab=usage").get_data(as_text=True)
+    assert "AI Token Usage" in h_usage and 'style="' not in h_usage
+    assert "2,400" in h_usage and "OpenAI Token" in h_usage and "Claude Token" in h_usage and "Gemini Token" in h_usage
 
 
 def test_organisasi_branding_dan_zona_waktu(c, app_dasar):
     import io
 
-    # Awalnya memakai wordmark ASUNA default & belum ada logo kustom
+    # Awalnya memakai wordmark ASUNA teks murni & belum ada logo kustom
     assert c.get("/branding/logo").status_code == 404
-    h0 = c.get("/pengguna").get_data(as_text=True)
-    assert "Organisasi &amp; Branding" in h0 and 'style="' not in h0
+    h0 = c.get("/pengguna?tab=branding").get_data(as_text=True)
+    assert "Organization &amp; Branding" in h0 and "asuna-mark-ikon" not in h0 and 'style="' not in h0
 
     # Admin mengubah nama organisasi, tagline, zona waktu -> WIB, dan unggah logo PNG valid
     png_min = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
                b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
                b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82")
     r_up = c.post("/pengaturan/organisasi", data={
-        "csrf": csrf(c, "/pengguna"),
+        "csrf": csrf(c, "/pengguna?tab=branding"),
         "nama_organisasi": "PT Contoh Nusantara",
         "tagline_organisasi": "VPS Security Shield",
         "zona_waktu": "WIB",
         "logo": (io.BytesIO(png_min), "logo.png"),
     }, content_type="multipart/form-data")
-    assert r_up.status_code == 302
+    assert r_up.status_code == 302 and "tab=branding" in r_up.headers["Location"]
 
     # Logo kustom dapat diakses publik (halaman login) & header/footer mencerminkan organisasi + WIB
     r_logo = app_dasar.test_client().get("/branding/logo")

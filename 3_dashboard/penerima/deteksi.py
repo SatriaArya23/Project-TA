@@ -84,11 +84,11 @@ def sekarang_us():
 
 
 def wajib_lapor():
-    wajib_hak("lapor", "Hanya administrator dan analis yang dapat mengirim laporan periksa ulang.")
+    wajib_hak("lapor", "Only administrators and analysts can submit traffic review reports.")
 
 
 def wajib_putuskan():
-    wajib_hak("putuskan", "Hanya administrator yang dapat memutuskan laporan periksa ulang.")
+    wajib_hak("putuskan", "Only administrators can resolve review reports.")
 
 
 def ip_valid(teks):
@@ -137,8 +137,17 @@ def model_aktif(db):
     return (dict(r), json.loads(r["info_json"])) if r else (None, None)
 
 
+def _zona_aktif():
+    try:
+        org = pengaturan_aktif()
+        return org["tz"], org["zona_label"]
+    except RuntimeError:
+        return waktu.WITA, "WITA"
+
+
 def grafik_jam(db, akhir_us, jam=48, src_ip=None):
-    """Aliran diperiksa & anomali per jam (WITA), `jam` jam sampai akhir_us."""
+    """Aliran diperiksa & anomali per jam (zona aktif), `jam` jam sampai akhir_us."""
+    tz, zlabel = _zona_aktif()
     akhir = dt_us(akhir_us).replace(minute=0, second=0, microsecond=0)
     awal = akhir - timedelta(hours=jam - 1)
     a0 = int(awal.timestamp())
@@ -153,11 +162,11 @@ def grafik_jam(db, akhir_us, jam=48, src_ip=None):
     for i in range(jam):
         k = awal + timedelta(hours=i)
         n, m = per.get(int(k.timestamp()), (0, 0))
-        w = k.astimezone(waktu.WITA)
-        lab = "%02d.00" % w.hour if w.hour % 6 == 0 else ""
-        kapan = "%d %s %02d.00 WITA" % (w.day, waktu.BULAN[w.month - 1], w.hour)
-        t_aliran.append((lab, n, "%s: %s aliran diperiksa" % (kapan, angka(n))))
-        t_anomali.append((lab, m, "%s: %s anomali dari %s aliran (%s)" % (kapan, angka(m), angka(n), filter_persen(m / n if n else 0))))
+        w = k.astimezone(tz)
+        lab = "%02d:00" % w.hour if w.hour % 6 == 0 else ""
+        kapan = "%d %s %02d:00 %s" % (w.day, waktu.BULAN[w.month - 1], w.hour, zlabel)
+        t_aliran.append((lab, n, "%s: %s flows inspected" % (kapan, angka(n))))
+        t_anomali.append((lab, m, "%s: %s anomalies of %s flows (%s)" % (kapan, angka(m), angka(n), filter_persen(m / n if n else 0))))
     hasil = []
     for t in (t_aliran, t_anomali):
         gr = harian.grafik(t)
@@ -167,7 +176,7 @@ def grafik_jam(db, akhir_us, jam=48, src_ip=None):
 
 
 def angka(n):
-    return "{:,}".format(int(n or 0)).replace(",", ".")
+    return "{:,}".format(int(n or 0))
 
 
 def persen(x, d=2):
@@ -180,7 +189,7 @@ def filter_wita_us(us):
     if not us:
         return "—"
     d = dt_us(int(us)).astimezone(_tz_aktif())
-    return "%d %s %d, %02d.%02d.%02d" % (d.day, waktu.BULAN[d.month - 1], d.year, d.hour, d.minute, d.second)
+    return "%d %s %d, %02d:%02d:%02d" % (d.day, waktu.BULAN[d.month - 1], d.year, d.hour, d.minute, d.second)
 
 
 @bp.app_template_filter("lalu_us")
@@ -190,7 +199,7 @@ def filter_lalu_us(us):
 
 @bp.app_template_filter("persen")
 def filter_persen(x, d=2):
-    return persen(x, d).replace(".", ",")
+    return persen(x, d)
 
 
 @bp.app_template_filter("desimal")
@@ -198,9 +207,21 @@ def filter_desimal(x, d=4):
     return ("%." + str(d) + "f") % x if isinstance(x, (int, float)) else (x if x is not None else "—")
 
 
+TEKS_STATUS_EN = {
+    "baru": "Pending",
+    "tidak_ada_aliran": "No flows from this IP in the selected time window",
+    "tidak_ada_alarm": "No alerts for this IP in the selected time window",
+    "sudah_terdeteksi": "Already detected by active model",
+    "terdeteksi_penyesuaian": "Detected after threshold adjustment",
+    "dapat_diadaptasi_normal": "Near-threshold — ready to adapt as normal traffic",
+    "pelatihan_ulang": "Queued for retraining",
+    "selesai": "Resolved",
+}
+
+
 @bp.app_template_filter("teks_status")
 def filter_teks_status(s):
-    return TEKS_STATUS.get(s, s)
+    return TEKS_STATUS_EN.get(s, TEKS_STATUS.get(s, s))
 
 
 NAMA_MODEL = {"A": "IF-Flow", "C": "IF-Agg", "A+C": "Dual-IF"}
@@ -302,7 +323,7 @@ def _parse_persen(teks, label):
     try:
         v = float(t)
     except ValueError:
-        raise ValueError("Nilai contamination %s bukan angka yang valid." % label)
+        raise ValueError("Invalid contamination value for %s." % label)
     return v / 100.0
 
 
@@ -357,18 +378,36 @@ def isi_template():
 
 
 # ------------------------------------------------------------------ halaman
-RENTANG = {"24j": ("24 jam", 1), "7h": ("7 hari", 7)}
+RENTANG = {"24j": ("24 hours", 1), "7h": ("7 days", 7)}
 # dugaan jenis kejadian (sama dengan pesan Telegram) -> kelompok di grafik, dengan kelas warna tetap
-KELOMPOK = [("Pemindaian port", "s1"), ("Brute force SSH", "s2"), ("Banjir koneksi (DoS)", "s3"), ("Lainnya", "s4")]
-_KE_KELOMPOK = {"Pemindaian port": "Pemindaian port",
-                "Percobaan login SSH berulang (brute force)": "Brute force SSH",
-                "Banjir koneksi (indikasi DoS)": "Banjir koneksi (DoS)"}
-MODEL_PENANDA = [("A", "IF-Flow", "aliran (68 fitur)", "s1"), ("C", "IF-Agg", "perilaku IP (7 fitur)", "s2"),
-                 ("A+C", "Dual-IF", "kedua model sepakat", "s3")]
+KELOMPOK = [("Port Scan", "s1"), ("SSH Brute Force", "s2"), ("Connection Flood (DoS)", "s3"), ("Other", "s4")]
+_KE_KELOMPOK = {"Pemindaian port": "Port Scan",
+                "Percobaan login SSH berulang (brute force)": "SSH Brute Force",
+                "Banjir koneksi (indikasi DoS)": "Connection Flood (DoS)"}
+MODEL_PENANDA = [("A", "IF-Flow", "per-flow (68 features)", "s1"), ("C", "IF-Agg", "IP behavior (7 features)", "s2"),
+                 ("A+C", "Dual-IF", "both models agree", "s3")]
+MODE_OPSI_EN = [
+    ("A+C", "Dual-IF (IF-Flow + IF-Agg)", "68 per-flow features + 7 aggregated IP behavioral features"),
+    ("A", "IF-Flow only", "68 per-flow packet and header features"),
+    ("C", "IF-Agg only", "7 sliding-window IP aggregation features (300s)"),
+]
+MODE_LABEL_EN = {k: j for k, j, _ in MODE_OPSI_EN}
+DURASI_BLOKIR_EN = [
+    ("1j", "1 hour", 3600),
+    ("24j", "24 hours", 86400),
+    ("7h", "7 days", 604800),
+    ("permanen", "Permanent", None),
+]
+_BLOKIR_LABEL_EN = {
+    "1 jam": "1 hour", "24 jam": "24 hours", "7 hari": "7 days", "Permanen": "Permanent",
+}
+MODEL_TABS = ("overview", "catalog", "rules")
+AI_TABS = ("chat", "usage", "connections")
 
 
 def grafik_garis_jam(db, akhir_us, hari):
-    """Aliran diperiksa & anomali per jam (WITA) selama `hari` hari sampai akhir_us -> dua grafik garis."""
+    """Aliran diperiksa & anomali per jam (zona aktif) selama `hari` hari sampai akhir_us -> dua grafik garis."""
+    tz, _ = _zona_aktif()
     jam = 24 * hari
     akhir = dt_us(akhir_us).replace(minute=0, second=0, microsecond=0)
     awal = akhir - timedelta(hours=jam - 1)
@@ -379,19 +418,20 @@ def grafik_garis_jam(db, akhir_us, hari):
     for i in range(jam):
         k = awal + timedelta(hours=i)
         n, m = per.get(int(k.timestamp()), (0, 0))
-        w = k.astimezone(waktu.WITA)
+        w = k.astimezone(tz)
         if hari == 1:
-            lab = "%02d.00" % w.hour if w.hour % 3 == 0 else ""
+            lab = "%02d:00" % w.hour if w.hour % 3 == 0 else ""
         else:
             lab = "%d %s" % (w.day, waktu.BULAN[w.month - 1]) if w.hour == 0 else ""
-        kapan = "%d %s, %02d.00–%02d.59" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.hour)
-        t_aliran.append((lab, n, "%s|%s aliran diperiksa" % (kapan, angka(n))))
-        t_anomali.append((lab, m, "%s|%s anomali" % (kapan, angka(m))))
+        kapan = "%d %s, %02d:00–%02d:59" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.hour)
+        t_aliran.append((lab, n, "%s|%s flows inspected" % (kapan, angka(n))))
+        t_anomali.append((lab, m, "%s|%s anomalies" % (kapan, angka(m))))
     return grafik.garis(t_aliran), grafik.garis(t_anomali, tinggi=150)
 
 
 def tren_sumber_daya(db, akhir_us, hari):
     """Riwayat overhead CPU & RAM VPS selama `hari` hari -> (ringkasan, g_cpu, g_ram) atau (None, None, None)."""
+    tz, zlabel = _zona_aktif()
     try:
         maks_sd = db.execute("SELECT MAX(waktu_us) FROM sumber_daya").fetchone()[0]
     except sqlite3.OperationalError:
@@ -436,28 +476,28 @@ def tren_sumber_daya(db, akhir_us, hari):
         for i in range(jam):
             k = awal + timedelta(hours=i)
             bucket = per_jam.get(int(k.timestamp()))
-            w = k.astimezone(waktu.WITA)
+            w = k.astimezone(tz)
             if hari == 1:
-                lab = "%02d.00" % w.hour if w.hour % 6 == 0 else ""
+                lab = "%02d:00" % w.hour if w.hour % 6 == 0 else ""
             else:
                 lab = "%d %s" % (w.day, waktu.BULAN[w.month - 1]) if w.hour == 0 else ""
-            kapan = "%d %s, %02d.00–%02d.59" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.hour)
+            kapan = "%d %s, %02d:00–%02d:59" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.hour)
             if bucket:
                 c_avg = sum(float(x["cpu_persen"] or 0) * 100.0 for x in bucket) / len(bucket)
                 r_avg = sum(float(x["ram_persen"] or 0) * 100.0 for x in bucket) / len(bucket)
                 mb_avg = sum(float(x["ram_pakai_mb"] or 0) for x in bucket) / len(bucket)
-                t_cpu.append((lab, round(c_avg, 1), "%s|CPU %.1f%% (%d sampel)" % (kapan, c_avg, len(bucket))))
+                t_cpu.append((lab, round(c_avg, 1), "%s|CPU %.1f%% (%d samples)" % (kapan, c_avg, len(bucket))))
                 t_ram.append((lab, round(r_avg, 1), "%s|RAM %.1f%% (%.0f MB)" % (kapan, r_avg, mb_avg)))
             else:
-                t_cpu.append((lab, None, "%s|belum ada sampel" % kapan))
-                t_ram.append((lab, None, "%s|belum ada sampel" % kapan))
+                t_cpu.append((lab, None, "%s|no samples" % kapan))
+                t_ram.append((lab, None, "%s|no samples" % kapan))
     else:
         cuplikan = rows[-60:]
         langkah_lab = max(1, len(cuplikan) // 4)
         for idx, r in enumerate(cuplikan):
-            w = dt_us(int(r["waktu_us"])).astimezone(waktu.WITA)
-            lab = "%02d.%02d" % (w.hour, w.minute) if (idx % langkah_lab == 0 or idx == len(cuplikan) - 1) else ""
-            kapan = "%d %s, %02d.%02d WITA" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.minute)
+            w = dt_us(int(r["waktu_us"])).astimezone(tz)
+            lab = "%02d:%02d" % (w.hour, w.minute) if (idx % langkah_lab == 0 or idx == len(cuplikan) - 1) else ""
+            kapan = "%d %s, %02d:%02d %s" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.minute, zlabel)
             c_v = float(r["cpu_persen"] or 0) * 100.0
             r_v = float(r["ram_persen"] or 0) * 100.0
             mb_v = float(r["ram_pakai_mb"] or 0)
@@ -476,7 +516,7 @@ def kelompok_anomali(rows):
     model = {k: 0 for k, *_ in MODEL_PENANDA}
     for r in rows:
         f = {k: r[k] or 0 for k in ("agg_ip_aliran", "agg_ip_port_unik", "agg_ip_aliran_ssh")}
-        g = kel[_KE_KELOMPOK.get(dugaan(f), "Lainnya")]
+        g = kel[_KE_KELOMPOK.get(dugaan(f), "Other")]
         g["aliran"] += 1
         g["ip"].add(r["src_ip"])
         g["terakhir"] = max(g["terakhir"], r["waktu_selesai_us"])
@@ -596,7 +636,7 @@ def unduh_sumber_daya_csv():
 @wajib_login
 def ringkas_ai():
     cek_csrf()
-    wajib_hak("pakai_ai", "Hanya administrator dan analis yang dapat menggunakan asisten analisis AI.")
+    wajib_hak("pakai_ai", "Only administrators and analysts can use the AI Assistant.")
     db = db_deteksi()
     if db is None:
         return redirect(url_for("deteksi.ringkasan"))
@@ -613,7 +653,7 @@ def ringkas_ai():
         )
         catat_penggunaan_ai("ringkasan", p["username"], hasil)
         u = hasil.get("usage") or {}
-        tok_ket = " · cache" if hasil.get("dari_cache") else (" · %d token" % int(u.get("total") or 0))
+        tok_ket = " · cache" if hasil.get("dari_cache") else (" · %d tokens" % int(u.get("total") or 0))
         catat_audit("AI_RINGKAS", aktor=p["username"], ip=ip_klien(), kode=200,
                     ket="%s · %s (%s)%s" % (rentang, hasil["profil_nama"], hasil["model"], tok_ket))
         return _render_ringkasan(rentang, hasil_ai=hasil)
@@ -626,10 +666,10 @@ def cari_ip(db, teks):
     """-> (ip, pesan galat). ip berisi alamat bila pernah tercatat di log deteksi."""
     ip = ip_valid(teks)
     if ip is None:
-        return None, "“%s” bukan alamat IP yang valid." % teks[:64]
+        return None, "“%s” is not a valid IP address." % teks[:64]
     if db.execute("SELECT 1 FROM aliran WHERE src_ip = ? LIMIT 1", (ip,)).fetchone() is None:
-        return None, ("IP %s belum pernah tercatat oleh modul deteksi: belum pernah membuka koneksi ke server "
-                      "sejak log dimulai, atau lalu lintasnya tidak tertangkap." % ip)
+        return None, ("IP %s has not been recorded by the detection engine yet: it has not opened any connections "
+                      "since logging started, or its traffic was not captured." % ip)
     return ip, None
 
 
@@ -666,9 +706,9 @@ def hampir():
 @wajib_login
 def hampir_putuskan():
     cek_csrf()
-    wajib_hak("kelola_model", "Hanya administrator yang dapat mengadaptasikan model langsung dari hampir anomali.")
+    wajib_hak("kelola_model", "Only administrators can adapt the model directly from Near-Threshold.")
     if not katalog_siap():
-        abort(503, "Folder katalog model belum tersedia di server ini (jalankan pasang-deteksi.sh).")
+        abort(503, "Model catalog directory is not available on this server (run pasang-deteksi.sh).")
     db, db_pen = db_deteksi(), koneksi()
     if db is None:
         return redirect(url_for("deteksi.ringkasan"))
@@ -680,13 +720,13 @@ def hampir_putuskan():
     except ValueError:
         mulai = akhir = 0
     if ip is None or keputusan not in ("anomali", "normal") or akhir <= mulai:
-        session["_kilas_galat"] = "Parameter keputusan hampir anomali tidak valid."
+        session["_kilas_galat"] = "Invalid near-threshold decision parameters."
         return redirect(url_for("deteksi.hampir"))
 
     jenis_ub = "lolos" if keputusan == "anomali" else "palsu"
     catatan = f.get("catatan", "").strip()[:160] or (
-        "verifikasi hampir anomali: ternyata anomali" if keputusan == "anomali"
-        else "verifikasi hampir anomali: bukan anomali (normal)")
+        "near-threshold review: confirmed anomaly" if keputusan == "anomali"
+        else "near-threshold review: not an anomaly (normal)")
     cur = db_pen.execute(
         "INSERT INTO umpan_balik (dibuat_utc, pelapor, jenis, src_ip, mulai_us, akhir_us, keterangan, status) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, 'baru')", (sekarang(), p["username"], jenis_ub, ip, mulai, akhir, catatan))
@@ -706,8 +746,8 @@ def hampir_putuskan():
             kw_amb = {"ambang_a": u["ambang_baru"]} if u["model"] == "A" else {"ambang_c": u["ambang_baru"]}
         baru = katalog_model.tambah_adaptasi(
             current_app.config["MODEL_DIR"], aturan,
-            nama="Umpan balik #%d" % ub_id,
-            alasan="umpan balik #%d (%s · %s)" % (ub_id, keputusan, ip),
+            nama="Review #%d" % ub_id,
+            alasan="review #%d (%s · %s)" % (ub_id, keputusan, ip),
             oleh=p["username"], **kw_amb,
         )
     except ValueError as e:
@@ -716,15 +756,15 @@ def hampir_putuskan():
         session["_kilas_galat"] = str(e)
         return redirect(url_for("deteksi.hampir"))
 
-    catatan_ok = "diadaptasi (%s) pada model %s" % (keputusan, baru["versi"])
+    catatan_ok = "adapted (%s) on model %s" % (keputusan, baru["versi"])
     db_pen.execute("UPDATE umpan_balik SET status = 'selesai', selesai_utc = ?, catatan_selesai = ? WHERE id = ?",
                    (sekarang(), catatan_ok, ub_id))
     db_pen.commit()
     catat_audit("ADAPTASI_TAMBAH", aktor=p["username"], ip=ip_klien(), kode=200,
                 ket="#%d %s -> %s (%s, mode=%s)" % (ub_id, ip, keputusan, baru["versi"], aturan["mode_cocok"]))
     session["_kilas_ok"] = (
-        "Pola %s ditetapkan sebagai %s pada model %s. Kejadian serupa berikutnya otomatis dikenali (%s)."
-        % (ip, "ANOMALI" if keputusan == "anomali" else "BUKAN ANOMALI (Normal)", baru["versi"], aturan["mode_cocok"])
+        "Pattern for %s classified as %s on model %s. Similar traffic will be matched automatically (%s)."
+        % (ip, "ANOMALY" if keputusan == "anomali" else "NORMAL (Not an Anomaly)", baru["versi"], aturan["mode_cocok"])
     )
     return redirect(url_for("deteksi.hampir", rentang=f.get("rentang") or "24j"))
 
@@ -790,7 +830,7 @@ def _render_ip(ip, hasil_ai=None, galat_ai=None):
     galat_pesan = galat_ai or galat_kilas
     return render_template("deteksi/ip.html", ip=ip, r=r, port=port, anom=anom, notif=notif, g_aliran=g_aliran,
                            g_anomali=g_anomali, ub=ub, skor=[skor[k] for k in ("A", "C") if k in skor],
-                           diblokir=blokir_ip(ip), durasi_opsi=daftar_blokir.DURASI_OPSI,
+                           diblokir=blokir_ip(ip), durasi_opsi=DURASI_BLOKIR_EN,
                            ok_pesan=ok_pesan, galat_pesan=galat_pesan,
                            hasil_ai=hasil_ai, ai_list=daftar_ai(),
                            isi_mulai=isi_wita(r["awal"]),
@@ -807,7 +847,7 @@ def rincian_ip(ip):
 @wajib_login
 def analisis_ip_ai(ip):
     cek_csrf()
-    wajib_hak("pakai_ai", "Hanya administrator dan analis yang dapat menggunakan asisten analisis AI.")
+    wajib_hak("pakai_ai", "Only administrators and analysts can use the AI Assistant.")
     db = db_deteksi()
     ip_norm = ip_valid(ip)
     if db is None or ip_norm is None:
@@ -825,7 +865,7 @@ def analisis_ip_ai(ip):
         )
         catat_penggunaan_ai("analisis_ip", p["username"], hasil)
         u = hasil.get("usage") or {}
-        tok_ket = " · cache" if hasil.get("dari_cache") else (" · %d token" % int(u.get("total") or 0))
+        tok_ket = " · cache" if hasil.get("dari_cache") else (" · %d tokens" % int(u.get("total") or 0))
         catat_audit("AI_ANALISIS_IP", aktor=p["username"], ip=ip_klien(), kode=200,
                     ket="%s · %s (%s)%s" % (ip_norm, hasil["profil_nama"], hasil["model"], tok_ket))
         return _render_ip(ip_norm, hasil_ai=hasil)
@@ -843,28 +883,38 @@ def model():
     if db is None and not siap:
         return redirect(url_for("deteksi.ringkasan"))
 
+    tab = (request.args.get("tab") or request.form.get("tab") or "overview").strip().lower()
+    if tab not in MODEL_TABS:
+        tab = "overview"
+
     galat_form = None
     isi_ambang = None
     if request.method == "POST":
         cek_csrf()
-        wajib_hak("kelola_model", "Hanya administrator yang dapat mengubah pengaturan model.")
+        wajib_hak("kelola_model", "Only administrators can update model settings.")
         if not siap:
-            abort(503, "Folder katalog model belum tersedia di server ini (jalankan pasang-deteksi.sh).")
+            abort(503, "Model catalog directory is not available on this server (run pasang-deteksi.sh).")
         f, p = request.form, pengguna_aktif()
         aksi = f.get("aksi", "")
+        target_tab = {
+            "mode": "overview",
+            "aktifkan": "catalog", "nama": "catalog", "hapus": "catalog",
+            "hapus_adaptasi": "rules", "ambang": "rules",
+        }.get(aksi, tab)
+        tab = target_tab
         try:
             if aksi == "mode":
                 mode = f.get("mode", "")
                 katalog_model.atur_mode(folder, mode, oleh=p["username"])
-                label = katalog_model.MODE_LABEL.get(mode, mode)
+                label = MODE_LABEL_EN.get(mode, mode)
                 catat_audit("MODEL_MODE", aktor=p["username"], ip=ip_klien(), kode=200, ket=label)
-                session["_kilas_ok"] = "Mode deteksi diubah ke %s. Modul deteksi memuatnya otomatis dalam beberapa detik." % label
+                session["_kilas_ok"] = "Detection mode changed to %s. The engine reloads automatically within seconds." % label
             elif aksi == "aktifkan":
                 versi = f.get("versi", "").strip()
                 entri = katalog_model.aktifkan(folder, versi, oleh=p["username"])
                 catat_audit("MODEL_AKTIFKAN", aktor=p["username"], ip=ip_klien(), kode=200,
                             ket="%s (%s)" % (entri["versi"], entri.get("nama") or "-"))
-                session["_kilas_ok"] = "Model %s (%s) diaktifkan. Modul deteksi memuatnya otomatis tanpa restart." % (
+                session["_kilas_ok"] = "Model %s (%s) activated. The engine reloads automatically without restart." % (
                     entri.get("nama") or entri["versi"], entri["versi"])
             elif aksi == "nama":
                 versi = f.get("versi", "").strip()
@@ -872,22 +922,22 @@ def model():
                 entri = katalog_model.ubah_nama(folder, versi, nama, oleh=p["username"])
                 catat_audit("MODEL_NAMA", aktor=p["username"], ip=ip_klien(), kode=200,
                             ket="%s -> %s" % (entri["versi"], entri["nama"]))
-                session["_kilas_ok"] = "Nama profil model %s diperbarui menjadi “%s”." % (entri["versi"], entri["nama"])
+                session["_kilas_ok"] = "Model profile %s renamed to “%s”." % (entri["versi"], entri["nama"])
             elif aksi == "hapus":
                 versi = f.get("versi", "").strip()
                 dihapus = katalog_model.hapus(folder, versi, oleh=p["username"])
                 if dihapus is None:
-                    raise ValueError("Versi model tidak ditemukan di katalog.")
+                    raise ValueError("Model version not found in catalog.")
                 catat_audit("MODEL_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200, ket=dihapus["versi"])
-                session["_kilas_ok"] = "Model %s dihapus dari katalog." % dihapus["versi"]
+                session["_kilas_ok"] = "Model %s deleted from catalog." % dihapus["versi"]
             elif aksi == "hapus_adaptasi":
                 id_at = f.get("id_aturan", "").strip()
                 baru = katalog_model.hapus_adaptasi(folder, id_at, oleh=p["username"])
                 if baru is None:
-                    raise ValueError("Aturan adaptasi tidak ditemukan pada model aktif.")
+                    raise ValueError("Adaptation rule not found on active model.")
                 catat_audit("ADAPTASI_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200,
                             ket="%s (model %s)" % (id_at, baru["versi"]))
-                session["_kilas_ok"] = "Aturan adaptasi %s dihapus pada versi %s." % (id_at, baru["versi"])
+                session["_kilas_ok"] = "Adaptation rule %s removed in version %s." % (id_at, baru["versi"])
             elif aksi == "ambang":
                 isi_ambang = {"cont_a": f.get("cont_a", "").strip(), "cont_c": f.get("cont_c", "").strip(),
                               "nama": f.get("nama", "").strip()[:80], "alasan": f.get("alasan", "").strip()[:200]}
@@ -903,14 +953,14 @@ def model():
                             ket="%s <- %s (A=%s, C=%s)" % (
                                 baru["versi"], baru.get("induk") or "-",
                                 baru["A"].get("contamination"), baru["C"].get("contamination")))
-                session["_kilas_ok"] = "Versi baru %s berhasil dibuat dan diaktifkan. Versi sebelumnya tetap tersimpan untuk rollback." % baru["versi"]
+                session["_kilas_ok"] = "New derived version %s created and activated. Previous version remains saved for rollback." % baru["versi"]
             else:
-                raise ValueError("Aksi pengaturan model tidak dikenal.")
+                raise ValueError("Unknown model action.")
         except ValueError as e:
             catat_audit("MODEL_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="%s: %s" % (aksi, e))
             galat_form = str(e)
         else:
-            return redirect(url_for("deteksi.model"))
+            return redirect(url_for("deteksi.model", tab=target_tab))
 
     riwayat = []
     live_versi = live_mode = None
@@ -962,7 +1012,7 @@ def model():
                 "versi": m["versi"],
                 "nama": m.get("nama") or m["versi"],
                 "induk": m.get("induk"),
-                "alasan": m.get("alasan") or "pelatihan awal",
+                "alasan": m.get("alasan") or "initial training",
                 "oleh": m.get("oleh") or "",
                 "aktif": (m["versi"] == katalog.get("aktif")),
                 "dalam_katalog": True,
@@ -981,7 +1031,7 @@ def model():
                 "versi": r["versi"],
                 "nama": inf.get("nama") or r["versi"],
                 "induk": inf.get("induk"),
-                "alasan": inf.get("alasan") or ("pelatihan ulang" if inf.get("evaluasi_umpan_balik") else "pelatihan awal"),
+                "alasan": inf.get("alasan") or ("retraining" if inf.get("evaluasi_umpan_balik") else "initial training"),
                 "oleh": inf.get("oleh") or "",
                 "aktif": (i == 0),
                 "dalam_katalog": False,
@@ -996,9 +1046,10 @@ def model():
 
     return render_template(
         "deteksi/model.html",
+        tab=tab,
         riwayat=riwayat, daftar_model=daftar_model, info=info, katalog=katalog, siap=siap,
         aturan_aktif=(info.get("adaptasi") or []) if info else [],
-        mode_aktif=mode_aktif, mode_opsi=katalog_model.MODE_OPSI, mode_label=katalog_model.MODE_LABEL,
+        mode_aktif=mode_aktif, mode_opsi=MODE_OPSI_EN, mode_label=MODE_LABEL_EN,
         batas_min=katalog_model.BATAS_CONTAMINATION_MIN, batas_maks=katalog_model.BATAS_CONTAMINATION_MAKS,
         isi_ambang=isi_ambang, sinkron=sinkron, live_versi=live_versi,
         status_impor=status_impor, maks_mb=katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024),
@@ -1010,9 +1061,9 @@ def model():
 @wajib_login
 def unggah_model():
     cek_csrf()
-    wajib_hak("kelola_model", "Hanya administrator yang dapat mengunggah berkas model.")
+    wajib_hak("kelola_model", "Only administrators can upload model files.")
     if not katalog_siap():
-        abort(503, "Folder katalog model belum tersedia di server ini (jalankan pasang-deteksi.sh).")
+        abort(503, "Model catalog directory is not available on this server (run pasang-deteksi.sh).")
     folder = current_app.config["MODEL_DIR"]
     berkas = request.files.get("berkas")
     nama = request.form.get("nama", "").strip()[:80]
@@ -1021,11 +1072,11 @@ def unggah_model():
     aktifkan = request.form.get("aktifkan") == "1"
 
     if berkas is None or not (berkas.filename or "").strip():
-        session["_kilas_galat"] = "Pilih berkas model berformat .joblib terlebih dahulu."
-        return redirect(url_for("deteksi.model"))
+        session["_kilas_galat"] = "Select a .joblib model file first."
+        return redirect(url_for("deteksi.model", tab="catalog"))
     if not berkas.filename.lower().endswith(".joblib"):
-        session["_kilas_galat"] = "Berkas harus berekstensi .joblib."
-        return redirect(url_for("deteksi.model"))
+        session["_kilas_galat"] = "Model file must have a .joblib extension."
+        return redirect(url_for("deteksi.model", tab="catalog"))
 
     masuk_dir = katalog_model.dir_masuk(folder)
     os.makedirs(masuk_dir, exist_ok=True)
@@ -1041,11 +1092,11 @@ def unggah_model():
                     break
                 total += len(pot)
                 if total > katalog_model.MAKS_UKURAN_MODEL:
-                    raise ValueError("Ukuran berkas melebihi batas %d MB." % (katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024)))
+                    raise ValueError("File size exceeds the %d MB limit." % (katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024)))
                 h.update(pot)
                 out.write(pot)
         if total == 0:
-            raise ValueError("Berkas .joblib kosong.")
+            raise ValueError("Uploaded .joblib file is empty.")
         try:
             os.chmod(tujuan, 0o660)
         except OSError:
@@ -1057,8 +1108,8 @@ def unggah_model():
             sha_diharapkan=sha_harap, aktifkan=aktifkan,
         )
         catat_audit("MODEL_UNGGAH", aktor=p["username"], ip=ip_klien(), sha=sha, ukuran=total, kode=200,
-                    ket="%s (%s)" % (nama or berkas.filename[:60], "langsung aktif" if aktifkan else "tersimpan"))
-        session["_kilas_ok"] = "Berkas model diterima (SHA-256 %s…). Sedang divalidasi & diuji otomatis oleh layanan nids-model; muat ulang beberapa detik lagi." % sha[:12]
+                    ket="%s (%s)" % (nama or berkas.filename[:60], "activate immediately" if aktifkan else "stored"))
+        session["_kilas_ok"] = "Model file accepted (SHA-256 %s…). Validation by nids-model is underway; refresh in a few seconds." % sha[:12]
     except ValueError as e:
         if os.path.exists(tujuan):
             try:
@@ -1066,7 +1117,7 @@ def unggah_model():
             except OSError:
                 pass
         session["_kilas_galat"] = str(e)
-    return redirect(url_for("deteksi.model"))
+    return redirect(url_for("deteksi.model", tab="catalog"))
 
 
 # ------------------------------------------------------------------ Asisten Multi-AI Dinamis & Chat
@@ -1086,6 +1137,9 @@ def ai_halaman():
     p_aktif = pengguna_aktif()
     pesan = ok = None
     hasil_tanya = None
+    tab = (request.args.get("tab") or request.form.get("tab") or "chat").strip().lower()
+    if tab not in AI_TABS:
+        tab = "chat"
     isi = {"nama": "", "provider": "openai", "model": "", "base_url": "", "tanya": "",
            "profil_id": "", "model_pilih": ""}
 
@@ -1093,16 +1147,20 @@ def ai_halaman():
         cek_csrf()
         f, p = request.form, p_aktif
         aksi = f.get("aksi", "")
+        if aksi in ("chat_baru", "tanya"):
+            tab = "chat"
+        elif aksi in ("tambah", "segarkan", "aktifkan", "ubah_model", "hapus", "uji"):
+            tab = "connections"
         try:
             if aksi == "chat_baru":
-                wajib_hak("pakai_ai", "Hanya administrator dan analis yang dapat mengelola riwayat chat AI.")
+                wajib_hak("pakai_ai", "Only administrators and analysts can manage AI chat history.")
                 db_pen.execute("DELETE FROM ai_chat WHERE username = ?", (p["username"],))
                 db_pen.commit()
-                catat_audit("AI_CHAT_RESET", aktor=p["username"], ip=ip_klien(), kode=200, ket="percakapan baru")
-                session["_kilas_ok"] = "Percakapan chat baru dimulai."
-                return redirect(url_for("deteksi.ai_halaman"))
+                catat_audit("AI_CHAT_RESET", aktor=p["username"], ip=ip_klien(), kode=200, ket="new conversation")
+                session["_kilas_ok"] = "Started a new AI chat session."
+                return redirect(url_for("deteksi.ai_halaman", tab="chat"))
             if aksi == "tanya":
-                wajib_hak("pakai_ai", "Hanya administrator dan analis yang dapat menggunakan asisten analisis AI.")
+                wajib_hak("pakai_ai", "Only administrators and analysts can use the AI Assistant.")
                 db = db_deteksi()
                 isi["tanya"] = f.get("pertanyaan", "").strip()[:1000]
                 isi["profil_id"] = f.get("profil_id", "").strip()
@@ -1134,12 +1192,12 @@ def ai_halaman():
                 catat_penggunaan_ai("chat", p["username"], hasil_tanya, db=db_pen)
                 isi["tanya"] = ""
                 catat_audit("AI_TANYA", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s (%s · %d token): %s" % (hasil_tanya["profil_nama"], hasil_tanya["model"],
-                                                            t_tot, f.get("pertanyaan", "").strip()[:70]))
+                            ket="%s (%s · %d tokens): %s" % (hasil_tanya["profil_nama"], hasil_tanya["model"],
+                                                             t_tot, f.get("pertanyaan", "").strip()[:70]))
             else:
-                wajib_hak("kelola_ai", "Hanya administrator yang dapat mengelola konfigurasi AI.")
+                wajib_hak("kelola_ai", "Only administrators can manage AI API connections.")
                 if not siap:
-                    abort(503, "Folder konfigurasi bersama belum tersedia di server ini (jalankan pasang-deteksi.sh).")
+                    abort(503, "Shared configuration directory is not available on this server (run pasang-deteksi.sh).")
                 if aksi == "tambah":
                     isi.update({
                         "nama": f.get("nama", "").strip()[:60],
@@ -1154,47 +1212,47 @@ def ai_halaman():
                         **_ai_transport_kw(),
                     )
                     catat_audit("AI_TAMBAH", aktor=p["username"], ip=ip_klien(), kode=200,
-                                ket="%s (%s · %d model)" % (baru["nama"], baru["provider"], len(baru.get("models") or [])))
-                    session["_kilas_ok"] = "Koneksi AI “%s” disimpan (%d model tersedia; default: %s)." % (
+                                ket="%s (%s · %d models)" % (baru["nama"], baru["provider"], len(baru.get("models") or [])))
+                    session["_kilas_ok"] = "AI connection “%s” saved (%d models available; default: %s)." % (
                         baru["nama"], len(baru.get("models") or []), baru["model"])
-                    return redirect(url_for("deteksi.ai_halaman"))
+                    return redirect(url_for("deteksi.ai_halaman", tab="connections"))
                 elif aksi == "segarkan":
                     seg = asisten_ai.segarkan_model(path, f.get("id", ""), **_ai_transport_kw())
                     catat_audit("AI_SYNC_MODEL", aktor=p["username"], ip=ip_klien(), kode=200,
-                                ket="%s -> %d model" % (seg["nama"], len(seg.get("models") or [])))
-                    session["_kilas_ok"] = "Daftar model “%s” diperbarui (%d model ditemukan)." % (
+                                ket="%s -> %d models" % (seg["nama"], len(seg.get("models") or [])))
+                    session["_kilas_ok"] = "Model list for “%s” refreshed (%d models found)." % (
                         seg["nama"], len(seg.get("models") or []))
-                    return redirect(url_for("deteksi.ai_halaman"))
+                    return redirect(url_for("deteksi.ai_halaman", tab="connections"))
                 elif aksi == "aktifkan":
                     dipilih = asisten_ai.aktifkan_profil(path, f.get("id", ""))
                     catat_audit("AI_AKTIFKAN", aktor=p["username"], ip=ip_klien(), kode=200, ket=dipilih["nama"])
-                    session["_kilas_ok"] = "Koneksi AI default diubah ke “%s”." % dipilih["nama"]
-                    return redirect(url_for("deteksi.ai_halaman"))
+                    session["_kilas_ok"] = "Default AI connection switched to “%s”." % dipilih["nama"]
+                    return redirect(url_for("deteksi.ai_halaman", tab="connections"))
                 elif aksi == "ubah_model":
                     dipilih = asisten_ai.ubah_model_profil(path, f.get("id", ""), f.get("model", ""))
                     catat_audit("AI_MODEL", aktor=p["username"], ip=ip_klien(), kode=200,
                                 ket="%s -> %s" % (dipilih["nama"], dipilih["model"]))
-                    session["_kilas_ok"] = "Model default “%s” diubah ke %s." % (dipilih["nama"], dipilih["model"])
-                    return redirect(url_for("deteksi.ai_halaman"))
+                    session["_kilas_ok"] = "Default model for “%s” changed to %s." % (dipilih["nama"], dipilih["model"])
+                    return redirect(url_for("deteksi.ai_halaman", tab="connections"))
                 elif aksi == "hapus":
                     dihapus = asisten_ai.hapus_profil(path, f.get("id", ""))
                     if not dihapus:
-                        raise ValueError("Koneksi AI tidak ditemukan.")
+                        raise ValueError("AI connection not found.")
                     catat_audit("AI_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200, ket=dihapus["nama"])
-                    session["_kilas_ok"] = "Koneksi AI “%s” dihapus." % dihapus["nama"]
-                    return redirect(url_for("deteksi.ai_halaman"))
+                    session["_kilas_ok"] = "AI connection “%s” deleted." % dihapus["nama"]
+                    return redirect(url_for("deteksi.ai_halaman", tab="connections"))
                 elif aksi == "uji":
                     res = asisten_ai.uji_profil(path, f.get("id", ""), **_ai_transport_kw())
                     catat_penggunaan_ai("uji", p["username"], res, db=db_pen)
                     u_uji = res.get("usage") or {}
                     catat_audit("AI_UJI", aktor=p["username"], ip=ip_klien(), kode=200,
-                                ket="%s (%s · %.2fs · %d token)" % (res["profil"], res["model"], res["latensi_detik"],
-                                                                     int(u_uji.get("total") or 0)))
-                    session["_kilas_ok"] = "Koneksi ke “%s” (%s) berhasil dalam %.2f detik (%d token): %s" % (
+                                ket="%s (%s · %.2fs · %d tokens)" % (res["profil"], res["model"], res["latensi_detik"],
+                                                                      int(u_uji.get("total") or 0)))
+                    session["_kilas_ok"] = "Connection to “%s” (%s) succeeded in %.2fs (%d tokens): %s" % (
                         res["profil"], res["model"], res["latensi_detik"], int(u_uji.get("total") or 0), res["balasan"])
-                    return redirect(url_for("deteksi.ai_halaman"))
+                    return redirect(url_for("deteksi.ai_halaman", tab="connections"))
                 else:
-                    raise ValueError("Aksi konfigurasi AI tidak dikenal.")
+                    raise ValueError("Unknown AI configuration action.")
         except (ValueError, RuntimeError) as e:
             catat_audit("AI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="%s: %s" % (aksi or "-", e))
             pesan = str(e)
@@ -1209,6 +1267,7 @@ def ai_halaman():
     usage_ringkas = ringkas_penggunaan_ai(db=db_pen, offset_jam=pengaturan_aktif()["zona_offset"])
     return render_template(
         "deteksi/ai.html",
+        tab=tab,
         ai_list=ai_list, siap=siap, provider_opsi=asisten_ai.PROVIDER_OPSI,
         isi=isi, hasil_tanya=hasil_tanya, riwayat_chat=riwayat_chat,
         sesi_token_masuk=sesi_token_masuk, sesi_token_keluar=sesi_token_keluar, sesi_token_total=sesi_token_total,
@@ -1240,15 +1299,15 @@ def umpan_balik():
         ip, mulai, akhir = ip_valid(isi["ip"]), baca_wita(isi["mulai"]), baca_wita(isi["akhir"])
         db = db_deteksi()
         if isi["jenis"] not in ("lolos", "palsu"):
-            pesan = "Pilih jenis laporan."
+            pesan = "Select a report type."
         elif ip is None:
-            pesan = "Alamat IP sumber tidak valid."
+            pesan = "Invalid source IP address."
         elif mulai is None or akhir is None or akhir <= mulai:
-            pesan = "Rentang waktu tidak valid (waktu akhir harus setelah waktu mulai)."
+            pesan = "Invalid time window (end time must be after start time)."
         elif akhir - mulai > MAKS_RENTANG_HARI * HARI:
-            pesan = "Rentang waktu paling panjang %d hari." % MAKS_RENTANG_HARI
+            pesan = "Maximum time window is %d days." % MAKS_RENTANG_HARI
         elif db is None:
-            pesan = "Log modul deteksi belum tersedia."
+            pesan = "Detection database is not available yet."
         else:
             p = pengguna_aktif()
             cur = db_pen.execute(
@@ -1283,16 +1342,17 @@ def rincian_umpan_balik(ub_id):
         kat = baca_katalog()
         kat_mode = kat.get("mode", "A+C")
         kat_aktif = kat.get("aktif")
-        tanda = "umpan balik #%d" % ub_id
+        tanda_id = ("umpan balik #%d" % ub_id, "review #%d" % ub_id)
         cat = r["catatan_selesai"] or ""
         for m in kat.get("model", []):
-            if tanda in (m.get("alasan") or "").lower() or (m.get("versi") and m["versi"] in cat):
+            al_low = (m.get("alasan") or "").lower()
+            if any(td in al_low for td in tanda_id) or (m.get("versi") and m["versi"] in cat):
                 model_diterapkan = m
                 break
     return render_template("deteksi/umpan_balik_rincian.html", r=r, h=hasil,
                            model_diterapkan=model_diterapkan,
                            model_aktif_katalog=(model_diterapkan is not None and model_diterapkan.get("versi") == kat_aktif),
-                           mode_label=katalog_model.MODE_LABEL.get(kat_mode, kat_mode),
+                           mode_label=MODE_LABEL_EN.get(kat_mode, kat_mode),
                            ok_pesan=ok_pesan, galat_pesan=galat_pesan)
 
 
@@ -1300,9 +1360,9 @@ def rincian_umpan_balik(ub_id):
 @wajib_login
 def terapkan_umpan_balik(ub_id):
     cek_csrf()
-    wajib_hak("kelola_model", "Hanya administrator yang dapat menerapkan adaptasi/ambang model.")
+    wajib_hak("kelola_model", "Only administrators can apply model adaptations or thresholds.")
     if not katalog_siap():
-        abort(503, "Folder katalog model belum tersedia di server ini (jalankan pasang-deteksi.sh).")
+        abort(503, "Model catalog directory is not available on this server (run pasang-deteksi.sh).")
     db_pen, db = koneksi(), db_deteksi()
     r = db_pen.execute("SELECT * FROM umpan_balik WHERE id = ?", (ub_id,)).fetchone()
     if r is None:
@@ -1326,7 +1386,7 @@ def terapkan_umpan_balik(ub_id):
         label_ad = "anomali"
 
     if label_ad is None:
-        session["_kilas_galat"] = "Laporan ini belum dapat diterapkan secara otomatis ke model."
+        session["_kilas_galat"] = "This report cannot be applied automatically to the model."
         return redirect(url_for("deteksi.rincian_umpan_balik", ub_id=ub_id))
 
     if mode_t == "anomali" and hasil and hasil.get("status") == "terdeteksi_penyesuaian" and hasil.get("usulan"):
@@ -1339,40 +1399,40 @@ def terapkan_umpan_balik(ub_id):
             aturan = adaptasi.ekstrak_prototipe(
                 db, r["src_ip"], r["mulai_us"], r["akhir_us"], label=label_ad,
                 model_info=info_aktif, oleh=p["username"],
-                catatan=r["keterangan"] or ("umpan balik #%d" % ub_id), ub_id=ub_id,
+                catatan=r["keterangan"] or ("review #%d" % ub_id), ub_id=ub_id,
             )
             baru = katalog_model.tambah_adaptasi(
                 current_app.config["MODEL_DIR"], aturan,
-                nama="Umpan balik #%d" % ub_id,
-                alasan="umpan balik #%d (%s · %s)" % (ub_id, label_ad, r["src_ip"]),
+                nama="Review #%d" % ub_id,
+                alasan="review #%d (%s · %s)" % (ub_id, label_ad, r["src_ip"]),
                 oleh=p["username"], **kw_amb,
             )
             audit_jenis = "ADAPTASI_TAMBAH"
             audit_ket = "#%d %s -> %s (model %s, mode=%s)" % (ub_id, r["src_ip"], label_ad, baru["versi"], aturan["mode_cocok"])
         else:
             if not kw_amb:
-                raise ValueError("Log deteksi belum tersedia untuk ekstraksi fitur adaptasi.")
+                raise ValueError("Detection log is unavailable for adaptation feature extraction.")
             baru = katalog_model.buat_turunan_ambang(
                 current_app.config["MODEL_DIR"],
-                nama="Umpan balik #%d" % ub_id,
-                alasan="umpan balik #%d (%s)" % (ub_id, r["src_ip"]),
+                nama="Review #%d" % ub_id,
+                alasan="review #%d (%s)" % (ub_id, r["src_ip"]),
                 oleh=p["username"], aktifkan_langsung=True, **kw_amb,
             )
             audit_jenis = "MODEL_AMBANG"
-            audit_ket = "umpan balik #%d -> %s" % (ub_id, baru["versi"])
+            audit_ket = "review #%d -> %s" % (ub_id, baru["versi"])
     except ValueError as e:
         catat_audit("ADAPTASI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="#%d: %s" % (ub_id, e))
         session["_kilas_galat"] = str(e)
         return redirect(url_for("deteksi.rincian_umpan_balik", ub_id=ub_id))
 
-    catatan = "diterapkan otomatis pada model %s (%s)" % (baru["versi"], label_ad)
+    catatan = "automatically applied on model %s (%s)" % (baru["versi"], label_ad)
     db_pen.execute("UPDATE umpan_balik SET status = 'selesai', selesai_utc = ?, catatan_selesai = ? WHERE id = ?",
                    (sekarang(), catatan, ub_id))
     db_pen.commit()
     catat_audit(audit_jenis, aktor=p["username"], ip=ip_klien(), kode=200, ket=audit_ket)
     session["_kilas_ok"] = (
-        "Adaptasi (%s) & pembaruan diterapkan sebagai versi model %s. Kejadian serupa berikutnya otomatis dikenali."
-        % ("ANOMALI" if label_ad == "anomali" else "BUKAN ANOMALI", baru["versi"])
+        "Adaptation (%s) and update applied as model version %s. Similar traffic will be matched automatically."
+        % ("ANOMALY" if label_ad == "anomali" else "NORMAL", baru["versi"])
     )
     return redirect(url_for("deteksi.rincian_umpan_balik", ub_id=ub_id))
 
@@ -1443,9 +1503,9 @@ def blokir():
     isi = {"ip": request.args.get("ip", ""), "durasi": request.args.get("durasi", "1j"), "ket": ""}
     if request.method == "POST":
         cek_csrf()
-        wajib_hak("kelola_blokir", "Hanya administrator yang dapat memblokir atau membuka blokir IP.")
+        wajib_hak("kelola_blokir", "Only administrators can block or unblock IPs.")
         if not siap:
-            abort(503, "Folder bersama modul deteksi belum ada (jalankan pasang-deteksi.sh).")
+            abort(503, "Shared detection directory does not exist (run pasang-deteksi.sh).")
         f, p = request.form, pengguna_aktif()
         lanjut = _tujuan_aman(f.get("lanjut", "").strip())
         if f.get("aksi") == "hapus":
@@ -1454,9 +1514,9 @@ def blokir():
             g.pop("entri_diblokir", None)
             if dihapus:
                 catat_audit("BLOKIR_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200, ket=dihapus["cidr"])
-                ok = "Blokir %s dibuka. Aturan firewall dicabut dalam beberapa detik." % dihapus["cidr"]
+                ok = "Unblocked %s. Firewall rules will update within seconds." % dihapus["cidr"]
             else:
-                pesan = "Entri blokir tidak ditemukan atau sudah kedaluwarsa."
+                pesan = "Block entry not found or already expired."
         else:
             isi = {"ip": f.get("ip", "")[:64], "durasi": f.get("durasi", "permanen")[:16],
                    "ket": f.get("ket", "")[:120]}
@@ -1470,10 +1530,11 @@ def blokir():
                 pesan = str(e)
             else:
                 g.pop("entri_diblokir", None)
+                dur_en = _BLOKIR_LABEL_EN.get(baru["durasi_label"], baru["durasi_label"])
                 catat_audit("BLOKIR_TAMBAH", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s [%s] (%s)" % (baru["cidr"], baru["durasi_label"], baru["keterangan"] or "-"))
-                ok = "IP %s diblokir (%s). Firewall disinkronkan dalam beberapa detik." % (
-                    baru["cidr"], baru["durasi_label"])
+                            ket="%s [%s] (%s)" % (baru["cidr"], dur_en, baru["keterangan"] or "-"))
+                ok = "IP %s blocked (%s). Firewall rules will sync within seconds." % (
+                    baru["cidr"], dur_en)
                 isi = {"ip": "", "durasi": "1j", "ket": ""}
         if lanjut:
             if ok:
@@ -1481,9 +1542,11 @@ def blokir():
             if pesan:
                 session["_kilas_galat"] = pesan
             return redirect(lanjut)
-    entri = entri_diblokir()
+    entri = [dict(e) for e in entri_diblokir()]
     db = db_deteksi()
     for e in entri:
+        if e.get("durasi_label"):
+            e["durasi_label"] = _BLOKIR_LABEL_EN.get(e["durasi_label"], e["durasi_label"])
         e["aliran"] = None
         if db is not None:
             try:
@@ -1495,5 +1558,5 @@ def blokir():
                 pass
     fw_status = daftar_blokir.baca_status(current_app.config.get("BLOKIR_STATUS_PATH"))
     return render_template("deteksi/blokir.html", entri=entri, pesan=pesan, ok=ok, isi=isi, siap=siap,
-                           durasi_opsi=daftar_blokir.DURASI_OPSI, prefiks=daftar_blokir.PREFIKS_MIN,
+                           durasi_opsi=DURASI_BLOKIR_EN, prefiks=daftar_blokir.PREFIKS_MIN,
                            fw_status=fw_status), (400 if pesan else 200)

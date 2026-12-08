@@ -110,11 +110,11 @@ def wajib_login(f):
 
 
 # ------------------------------------------------------------------ peran & hak akses
-PERAN = {"admin": "Administrator", "analis": "Analis", "viewer": "Pemantau"}
+PERAN = {"admin": "Administrator", "analis": "Analyst", "viewer": "Viewer"}
 KET_PERAN = {
-    "admin": "atasan: semua akses, termasuk kelola pengguna dan keputusan periksa ulang",
-    "analis": "bawahan: melihat semua data, melaporkan serangan lolos / alarm palsu dan periksa ulang",
-    "viewer": "baca-saja: hanya melihat",
+    "admin": "Full access, including user management, model tuning, blocking, and branding",
+    "analis": "View all data, submit missed-attack / false-alarm reviews, and use AI Assistant",
+    "viewer": "Read-only monitoring access",
 }
 HAK = {
     "lapor": ("admin", "analis"),           # kirim laporan periksa ulang
@@ -133,7 +133,7 @@ def boleh(hak):
     return p is not None and p["peran"] in HAK[hak]
 
 
-def wajib_hak(hak, pesan="Akun Anda tidak memiliki izin untuk tindakan ini."):
+def wajib_hak(hak, pesan="Your account does not have permission for this action."):
     if not boleh(hak):
         p = pengguna_aktif()
         try:
@@ -153,7 +153,7 @@ def csrf_token():
 def cek_csrf():
     dikirim = request.form.get("csrf", "")
     if not dikirim or not hmac.compare_digest(dikirim, session.get("csrf", "")):
-        abort(400, "Token formulir tidak valid. Muat ulang halaman lalu coba lagi.")
+        abort(400, "Invalid form token. Reload the page and try again.")
 
 
 # ------------------------------------------------------------------ batas login

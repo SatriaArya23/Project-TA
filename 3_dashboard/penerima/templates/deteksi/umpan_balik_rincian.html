@@ -1,42 +1,42 @@
 {% extends "dasar.html" %}
-{% block judul %}Periksa Ulang #{{ r.id }}{% endblock %}
+{% block judul %}Review #{{ r.id }}{% endblock %}
 {% block isi %}
 <div class="model-kepala">
-  <h1>Periksa Ulang #{{ r.id }} <span class="lencana status-{{ r.status }}">{{ r.status|teks_status }}</span></h1>
-  <a class="tombol" href="{{ url_for('deteksi.umpan_balik') }}">← Semua laporan</a>
+  <h1>Review #{{ r.id }} <span class="lencana status-{{ r.status }}">{{ r.status|teks_status }}</span></h1>
+  <a class="tombol" href="{{ url_for('deteksi.umpan_balik') }}">← All reports</a>
 </div>
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 
 <section class="panel-kartu langkah">
   <div class="panel-kepala">
-    <h2><span class="nomor">1</span> Laporan</h2>
+    <h2><span class="nomor">1</span> Report</h2>
   </div>
   <dl class="meta-grid">
-    <div class="meta-item"><dt>Jenis</dt><dd>{{ 'Serangan lolos (tidak terdeteksi)' if r.jenis == 'lolos' else 'Alarm palsu' }}</dd></div>
-    <div class="meta-item"><dt>IP sumber</dt><dd class="mono"><a href="{{ url_for('deteksi.rincian_ip', ip=r.src_ip) }}">{{ r.src_ip }}</a></dd></div>
-    <div class="meta-item"><dt>Rentang kejadian</dt><dd>{{ r.mulai_us|wita_us }} – {{ r.akhir_us|wita_us }} WITA</dd></div>
-    <div class="meta-item"><dt>Dilaporkan</dt><dd>{{ r.dibuat_utc|wita }} WITA · {{ r.pelapor }}</dd></div>
-    {% if r.keterangan %}<div class="meta-item lebar"><dt>Keterangan</dt><dd>{{ r.keterangan }}</dd></div>{% endif %}
+    <div class="meta-item"><dt>Type</dt><dd>{{ 'Missed attack (undetected)' if r.jenis == 'lolos' else 'False alarm' }}</dd></div>
+    <div class="meta-item"><dt>Source IP</dt><dd class="mono"><a href="{{ url_for('deteksi.rincian_ip', ip=r.src_ip) }}">{{ r.src_ip }}</a></dd></div>
+    <div class="meta-item"><dt>Event Window</dt><dd>{{ r.mulai_us|wita_us }} – {{ r.akhir_us|wita_us }} {{ zona_label }}</dd></div>
+    <div class="meta-item"><dt>Reported</dt><dd>{{ r.dibuat_utc|wita }} {{ zona_label }} · {{ r.pelapor }}</dd></div>
+    {% if r.keterangan %}<div class="meta-item lebar"><dt>Notes</dt><dd>{{ r.keterangan }}</dd></div>{% endif %}
   </dl>
 </section>
 
 {% if h %}
 <section class="panel-kartu langkah">
   <div class="panel-kepala">
-    <h2><span class="nomor">2</span> Periksa ulang di modul deteksi</h2>
-    <span class="redup kecil">{{ r.diperiksa_utc|wita }} WITA</span>
+    <h2><span class="nomor">2</span> Detection Engine Re-evaluation</h2>
+    <span class="redup kecil">{{ r.diperiksa_utc|wita }} {{ zona_label }}</span>
   </div>
   <dl class="meta-grid">
-    <div class="meta-item"><dt>Aliran dari IP</dt><dd>{{ h.aliran|angka }} aliran{% if h.port_teratas %} · port {% for p, n in h.port_teratas %}{{ p }} ({{ n|angka }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</dd></div>
-    <div class="meta-item"><dt>Sudah ditandai</dt><dd>{{ h.ditandai|angka }} aliran</dd></div>
+    <div class="meta-item"><dt>Flows from IP</dt><dd>{{ h.aliran|angka }} flows{% if h.port_teratas %} · ports {% for p, n in h.port_teratas %}{{ p }} ({{ n|angka }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</dd></div>
+    <div class="meta-item"><dt>Already Flagged</dt><dd>{{ h.ditandai|angka }} flows</dd></div>
   </dl>
   {% if h.kandidat %}
-  <h3>Penilaian ulang dengan ambang yang diturunkan</h3>
+  <h3>Re-scoring with Lowered Thresholds</h3>
   <div class="gulir"><table>
-    <thead><tr><th>Model</th><th>Versi</th><th class="kanan">Skor tertinggi</th><th class="kanan">Ambang sekarang</th>
-      <th class="kanan">Selisih</th><th class="kanan">Ambang perlu</th><th class="kanan">Contamination perlu</th><th>Aman?</th>
-      <th class="kanan">Tambahan / hari</th></tr></thead>
+    <thead><tr><th>Model</th><th>Version</th><th class="kanan">Peak Score</th><th class="kanan">Current Threshold</th>
+      <th class="kanan">Gap</th><th class="kanan">Needed Threshold</th><th class="kanan">Needed Contamination</th><th>Safe?</th>
+      <th class="kanan">Est. Extra / Day</th></tr></thead>
     <tbody>{% for k in h.kandidat %}<tr {% if h.usulan and k.model == h.usulan.model and k.model_id == h.usulan.model_id %}class="terpilih"{% endif %}>
       <td>{{ k.model|nama_model }}</td><td class="mono redup">{{ k.versi }}</td>
       <td class="kanan mono">{{ k.skor_maks|desimal(8) }}</td>
@@ -44,9 +44,9 @@
       {% if k.catatan %}<td colspan="5" class="redup">{{ k.catatan }}</td>{% else %}
       <td class="kanan mono">{{ (k.ambang_sekarang - k.skor_maks)|desimal(8) }}</td>
       <td class="kanan mono">{{ k.ambang_baru|desimal(8) }}</td>
-      <td class="kanan">{{ k.contamination_baru|persen(3) }} <span class="redup">/ maks {{ h.batas_contamination[k.model]|persen(0) }}</span></td>
-      <td>{% if k.dalam_batas %}<span class="lencana ok">ya</span>{% else %}<span class="lencana mati">tidak</span>{% endif %}</td>
-      <td class="kanan">{{ '%.1f'|format(k.tambahan_aliran_per_hari)|replace('.', ',') }} aliran · {{ '%.1f'|format(k.tambahan_ip_per_hari)|replace('.', ',') }} IP</td>
+      <td class="kanan">{{ k.contamination_baru|persen(3) }} <span class="redup">/ max {{ h.batas_contamination[k.model]|persen(0) }}</span></td>
+      <td>{% if k.dalam_batas %}<span class="lencana ok">yes</span>{% else %}<span class="lencana mati">no</span>{% endif %}</td>
+      <td class="kanan">{{ '%.1f'|format(k.tambahan_aliran_per_hari) }} flows · {{ '%.1f'|format(k.tambahan_ip_per_hari) }} IPs</td>
       {% endif %}
     </tr>{% endfor %}</tbody>
   </table></div>
@@ -55,71 +55,71 @@
 
 <section class="panel-kartu langkah">
   <div class="panel-kepala">
-    <h2><span class="nomor">3</span> Hasil</h2>
+    <h2><span class="nomor">3</span> Outcome</h2>
   </div>
   {% if h.status == 'sudah_terdeteksi' %}
-    <p>Sudah terdeteksi: model saat ini menandai {{ h.ditandai|angka }} aliran (acuan {{ h.versi_acuan|join(', ') }}).</p>
+    <p>Already detected: the active model flagged {{ h.ditandai|angka }} flows (reference {{ h.versi_acuan|join(', ') }}).</p>
   {% elif h.status == 'tidak_ada_aliran' %}
-    <p>Tidak ada aliran dari IP ini pada rentang waktu tersebut.</p>
+    <p>No flows from this IP were found in the selected time window.</p>
   {% elif h.status == 'tidak_ada_alarm' %}
-    <p>Tidak ada aliran dari IP ini yang ditandai anomali pada rentang tersebut.</p>
+    <p>No flows from this IP were flagged as anomalous in the selected time window.</p>
   {% elif h.status == 'terdeteksi_penyesuaian' %}
     {% set u = h.usulan %}
-    <p><strong>Terdeteksi setelah penyesuaian ambang.</strong> Turunkan ambang {{ u.model|nama_model }}:
+    <p><strong>Detected after threshold adjustment.</strong> Lower {{ u.model|nama_model }} threshold:
     <span class="mono">{{ u.ambang_sekarang|desimal(8) }}</span> → <span class="mono">{{ u.ambang_baru|desimal(8) }}</span>
     (contamination {{ u.contamination_sekarang|persen(3) if u.contamination_sekarang is not none else '—' }} → {{ u.contamination_baru|persen(3) }}).
-    Tertangkap {{ u.tertangkap|angka }} aliran; perkiraan tambahan {{ '%.1f'|format(u.tambahan_aliran_per_hari)|replace('.', ',') }} aliran / {{ '%.1f'|format(u.tambahan_ip_per_hari)|replace('.', ',') }} IP per hari.</p>
+    Captures {{ u.tertangkap|angka }} flows; estimated extra {{ '%.1f'|format(u.tambahan_aliran_per_hari) }} flows / {{ '%.1f'|format(u.tambahan_ip_per_hari) }} IPs per day.</p>
     {% if boleh_model and katalog_siap() and r.status != 'selesai' %}
     <form method="post" action="{{ url_for('deteksi.terapkan_umpan_balik', ub_id=r.id) }}" class="aksi-form">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <button type="submit" class="utama sedang">Terapkan ambang usulan sekarang</button>
-      <span class="redup kecil">Membuat versi model turunan &amp; langsung aktif tanpa restart.</span>
+      <button type="submit" class="utama sedang">Apply suggested threshold now</button>
+      <span class="redup kecil">Creates a derived model version &amp; activates automatically without restart.</span>
     </form>
     {% endif %}
     <details class="catatan-lipat">
-      <summary>Perintah manual server (CLI)</summary>
+      <summary>Manual server command (CLI)</summary>
       <pre class="perintah">sudo -u nids /opt/nids-deteksi/venv/bin/python /opt/nids-deteksi/ubah_ambang.py \
   --model /etc/nids-deteksi/model.joblib --keluar /tmp/model_baru.joblib \
-  --ambang-{{ u.model|lower }} {{ '%.8f'|format(u.ambang_baru) }} --alasan "umpan balik #{{ r.id }}"
+  --ambang-{{ u.model|lower }} {{ '%.8f'|format(u.ambang_baru) }} --alasan "review #{{ r.id }}"
 sudo install -m 640 -o root -g nids /tmp/model_baru.joblib /etc/nids-deteksi/model.joblib
 sudo systemctl restart nids-deteksi</pre>
     </details>
   {% elif h.status == 'dapat_diadaptasi_normal' %}
-    <p><strong>Hampir anomali — tidak ditandai, tetapi {{ h.aliran_dekat|default(0)|angka }} aliran mendekati ambang.</strong> Adaptasikan pola ini sebagai lalu lintas normal agar ke depan tidak masuk daftar hampir anomali lagi.</p>
+    <p><strong>Near-threshold — not flagged, but {{ h.aliran_dekat|default(0)|angka }} flows approached the threshold.</strong> Adapt this pattern as normal traffic so it no longer triggers near-threshold review.</p>
     {% if boleh_model and katalog_siap() and r.status != 'selesai' %}
     <form method="post" action="{{ url_for('deteksi.terapkan_umpan_balik', ub_id=r.id) }}" class="aksi-form">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="mode_terapkan" value="normal">
-      <button type="submit" class="utama sedang tombol-normal">Terapkan adaptasi: Bukan anomali (Normal)</button>
-      <span class="redup kecil">Membuat aturan adaptasi normal &amp; langsung aktif tanpa restart.</span>
+      <button type="submit" class="utama sedang tombol-normal">Apply adaptation: Normal traffic</button>
+      <span class="redup kecil">Creates a normal-traffic adaptation rule &amp; activates immediately without restart.</span>
     </form>
     {% endif %}
   {% elif h.status == 'pelatihan_ulang' %}
     {% if r.jenis == 'palsu' %}
-    <p><strong>Masuk antrean pelatihan ulang.</strong> {{ h.ditandai|angka }} aliran ditandai; pola akan dipelajari sebagai lalu lintas normal saat pelatihan ulang.</p>
+    <p><strong>Queued for retraining.</strong> {{ h.ditandai|angka }} flows were flagged; this pattern will be learned as benign traffic during retraining.</p>
     {% if boleh_model and katalog_siap() and r.status != 'selesai' and h.aliran %}
     <form method="post" action="{{ url_for('deteksi.terapkan_umpan_balik', ub_id=r.id) }}" class="aksi-form">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="mode_terapkan" value="normal">
-      <button type="submit" class="utama sedang tombol-normal">Terapkan adaptasi normal sekarang (selain antrean latih ulang)</button>
+      <button type="submit" class="utama sedang tombol-normal">Apply normal adaptation now (in addition to retraining queue)</button>
     </form>
     {% endif %}
     {% else %}
-    <p><strong>Masuk antrean pelatihan ulang.</strong> Tetap tidak terdeteksi dalam batas aman contamination.</p>
+    <p><strong>Queued for retraining.</strong> Remained undetected within safe contamination bounds.</p>
     {% if boleh_model and katalog_siap() and r.status != 'selesai' and h.aliran %}
     <form method="post" action="{{ url_for('deteksi.terapkan_umpan_balik', ub_id=r.id) }}" class="aksi-form">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="mode_terapkan" value="anomali">
-      <button type="submit" class="utama sedang tombol-anomali">Terapkan adaptasi pola anomali sekarang</button>
+      <button type="submit" class="utama sedang tombol-anomali">Apply anomaly pattern adaptation now</button>
     </form>
     {% endif %}
     {% endif %}
-    <p class="catatan">Jalankan di laptop: unduh kasus JSON → <code>latih_model.py fitur.parquet --keluar model_baru.joblib --umpan-balik kasus_pelatihan_ulang.json</code>.</p>
+    <p class="catatan">Offline retraining command: download JSON cases → <code>latih_model.py fitur.parquet --keluar model_baru.joblib --umpan-balik kasus_pelatihan_ulang.json</code>.</p>
   {% elif h.status == 'selesai' %}
-    <p>Selesai.</p>
+    <p>Resolved.</p>
   {% endif %}
   {% if r.status == 'selesai' %}
-    <p><span class="lencana ok">selesai</span> {{ r.selesai_utc|wita }} WITA{% if r.catatan_selesai %} · {{ r.catatan_selesai }}{% endif %}</p>
+    <p><span class="lencana ok">Resolved</span> {{ r.selesai_utc|wita }} {{ zona_label }}{% if r.catatan_selesai %} · {{ r.catatan_selesai }}{% endif %}</p>
   {% endif %}
 
   {% if model_diterapkan %}
@@ -127,40 +127,40 @@ sudo systemctl restart nids-deteksi</pre>
     <div class="model-hero-judul">
       <strong>{{ model_diterapkan.nama or model_diterapkan.versi }}</strong>
       <span class="lencana model">{{ model_diterapkan.versi }}</span>
-      {% if model_aktif_katalog %}<span class="lencana ok">Aktif</span>{% else %}<span class="lencana netral">Tersimpan</span>{% endif %}
+      {% if model_aktif_katalog %}<span class="lencana ok">Active</span>{% else %}<span class="lencana netral">Stored</span>{% endif %}
       <span class="wz-tag">Mode: {{ mode_label }}</span>
     </div>
     <div class="model-meta-bar">
-      {% if model_diterapkan.dilatih_utc %}<span><strong>Dilatih:</strong> {{ model_diterapkan.dilatih_utc|wita }} WITA</span>{% endif %}
-      <span><strong>Jendela:</strong> {{ model_diterapkan.jendela_detik }} detik</span>
-      {% if model_diterapkan.jumlah_aliran_latih %}<span><strong>Aliran latih:</strong> {{ model_diterapkan.jumlah_aliran_latih|angka }}{% if model_diterapkan.jumlah_sumber_intens %} (-{{ model_diterapkan.jumlah_sumber_intens }} intens){% endif %}</span>{% endif %}
-      {% if model_diterapkan.induk %}<span><strong>Turunan dari:</strong> <code class="mono">{{ model_diterapkan.induk }}</code></span>{% endif %}
+      {% if model_diterapkan.dilatih_utc %}<span><strong>Trained:</strong> {{ model_diterapkan.dilatih_utc|wita }} {{ zona_label }}</span>{% endif %}
+      <span><strong>Window:</strong> {{ model_diterapkan.jendela_detik }}s</span>
+      {% if model_diterapkan.jumlah_aliran_latih %}<span><strong>Training Flows:</strong> {{ model_diterapkan.jumlah_aliran_latih|angka }}{% if model_diterapkan.jumlah_sumber_intens %} (-{{ model_diterapkan.jumlah_sumber_intens }} intense){% endif %}</span>{% endif %}
+      {% if model_diterapkan.induk %}<span><strong>Derived from:</strong> <code class="mono">{{ model_diterapkan.induk }}</code></span>{% endif %}
     </div>
     <div class="submodel-grid">
       <div class="submodel-box">
         <div class="submodel-kepala">
-          <div><span class="submodel-nama">IF-Flow</span> <span class="redup">· {{ model_diterapkan.A.jumlah_fitur }} fitur aliran</span></div>
+          <div><span class="submodel-nama">IF-Flow</span> <span class="redup">· {{ model_diterapkan.A.jumlah_fitur }} flow features</span></div>
         </div>
         <dl class="submodel-metrik">
           <div><dt>Contamination</dt><dd>{{ model_diterapkan.A.contamination|persen(2) if model_diterapkan.A.contamination is not none else 'manual' }}</dd></div>
-          <div><dt>Ambang skor</dt><dd class="mono">{{ model_diterapkan.A.ambang|desimal(4) }}</dd></div>
-          <div><dt>Transformasi</dt><dd class="mono">{{ 'signed log1p' if model_diterapkan.A.transformasi == 'log' else (model_diterapkan.A.transformasi or 'standar') }}</dd></div>
+          <div><dt>Score Threshold</dt><dd class="mono">{{ model_diterapkan.A.ambang|desimal(4) }}</dd></div>
+          <div><dt>Transform</dt><dd class="mono">{{ 'signed log1p' if model_diterapkan.A.transformasi == 'log' else (model_diterapkan.A.transformasi or 'standard') }}</dd></div>
         </dl>
       </div>
       <div class="submodel-box">
         <div class="submodel-kepala">
-          <div><span class="submodel-nama">IF-Agg</span> <span class="redup">· {{ model_diterapkan.C.jumlah_fitur }} fitur agregasi ({{ model_diterapkan.jendela_detik }} dtk)</span></div>
+          <div><span class="submodel-nama">IF-Agg</span> <span class="redup">· {{ model_diterapkan.C.jumlah_fitur }} aggregated features ({{ model_diterapkan.jendela_detik }}s)</span></div>
         </div>
         <dl class="submodel-metrik">
           <div><dt>Contamination</dt><dd>{{ model_diterapkan.C.contamination|persen(2) if model_diterapkan.C.contamination is not none else 'manual' }}</dd></div>
-          <div><dt>Ambang skor</dt><dd class="mono">{{ model_diterapkan.C.ambang|desimal(4) }}</dd></div>
-          <div><dt>Transformasi</dt><dd class="mono">{{ 'signed log1p' if model_diterapkan.C.transformasi == 'log' else (model_diterapkan.C.transformasi or 'standar') }}</dd></div>
+          <div><dt>Score Threshold</dt><dd class="mono">{{ model_diterapkan.C.ambang|desimal(4) }}</dd></div>
+          <div><dt>Transform</dt><dd class="mono">{{ 'signed log1p' if model_diterapkan.C.transformasi == 'log' else (model_diterapkan.C.transformasi or 'standard') }}</dd></div>
         </dl>
       </div>
     </div>
     {% if model_diterapkan.riwayat_ambang %}
     <details class="catatan-lipat" open>
-      <summary>Riwayat penyesuaian ambang ({{ model_diterapkan.riwayat_ambang|length }} perubahan)</summary>
+      <summary>Threshold Adjustment History ({{ model_diterapkan.riwayat_ambang|length }} changes)</summary>
       <ul class="poin lipat-poin">
         {% for ra in model_diterapkan.riwayat_ambang %}
         <li><strong>{{ ra.model|nama_model }}</strong>: <span class="mono">{{ ra.dari|desimal(4) }}</span> → <span class="mono">{{ ra.ke|desimal(4) }}</span>{% if ra.contamination is defined and ra.contamination is not none %} <span class="redup">(contamination {{ ra.contamination|persen(2) }})</span>{% endif %}</li>
@@ -170,10 +170,10 @@ sudo systemctl restart nids-deteksi</pre>
     {% endif %}
     {% if model_diterapkan.adaptasi %}
     <details class="catatan-lipat" open>
-      <summary>Aturan adaptasi pola ({{ model_diterapkan.adaptasi|length }} aturan)</summary>
+      <summary>Pattern Adaptation Rules ({{ model_diterapkan.adaptasi|length }} rules)</summary>
       <ul class="poin lipat-poin">
         {% for at in model_diterapkan.adaptasi %}
-        <li><strong>{{ 'Anomali' if at.label == 'anomali' else 'Normal' }}</strong> ({{ at.src_ip or '-' }}, mode <span class="mono">{{ at.mode_cocok or 'vektor' }}</span>): {{ at.keterangan or 'adaptasi fitur' }}</li>
+        <li><strong>{{ 'Anomaly' if at.label == 'anomali' else 'Normal' }}</strong> ({{ at.src_ip or '-' }}, mode <span class="mono">{{ at.mode_cocok or 'vector' }}</span>): {{ at.keterangan or 'feature adaptation' }}</li>
         {% endfor %}
       </ul>
     </details>
@@ -185,13 +185,13 @@ sudo systemctl restart nids-deteksi</pre>
   <div class="aksi-form">
     <form method="post" action="{{ url_for('deteksi.periksa_lagi', ub_id=r.id) }}">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <button type="submit">Periksa ulang lagi</button>
+      <button type="submit">Re-evaluate Again</button>
     </form>
     {% if r.status != 'selesai' and boleh_putuskan %}
     <form method="post" action="{{ url_for('deteksi.tandai_selesai', ub_id=r.id) }}" class="baris">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <input name="catatan" maxlength="300" placeholder="mis. diterapkan pada model m20261105-…" size="40">
-      <button type="submit">Tandai selesai</button>
+      <input name="catatan" maxlength="300" placeholder="e.g. applied in model m20261105-…" size="40">
+      <button type="submit">Mark Resolved</button>
     </form>
     {% endif %}
   </div>

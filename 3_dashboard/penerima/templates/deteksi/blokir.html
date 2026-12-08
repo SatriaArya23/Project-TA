@@ -1,27 +1,27 @@
 {% extends "dasar.html" %}
-{% block judul %}Blokir IP{% endblock %}
+{% block judul %}Blocked IPs{% endblock %}
 {% block isi %}
 {% if pesan %}<p class="galat">{{ pesan }}</p>{% endif %}
 {% if ok %}<p class="berhasil">{{ ok }}</p>{% endif %}
-{% if fw_status and fw_status.galat %}<p class="galat">Sinkron firewall gagal: {{ fw_status.galat }}</p>{% endif %}
-{% if not siap %}<p class="peringatan">Folder bersama modul deteksi belum ada di server ini; jalankan <code>pasang-deteksi.sh</code> terlebih dahulu.</p>{% endif %}
+{% if fw_status and fw_status.galat %}<p class="galat">Firewall sync failed: {{ fw_status.galat }}</p>{% endif %}
+{% if not siap %}<p class="peringatan">Shared detection directory does not exist on this server; run <code>pasang-deteksi.sh</code> first.</p>{% endif %}
 
 {% if boleh_blokir and siap %}
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Blokir IP manual</h2>
-    <span class="wz-tag">Maks /{{ prefiks[4] }} · /{{ prefiks[6] }}</span>
+    <h2>Manual IP Block</h2>
+    <span class="wz-tag">Max /{{ prefiks[4] }} · /{{ prefiks[6] }}</span>
   </div>
   <form method="post" class="blokir-baris">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="aksi" value="tambah">
     <label>
-      <span class="lbl-judul">IP atau subnet</span>
+      <span class="lbl-judul">IP or Subnet</span>
       <input name="ip" value="{{ isi.ip }}" required maxlength="64" class="mono"
-        placeholder="203.0.113.66 atau /24" autocomplete="off">
+        placeholder="203.0.113.66 or /24" autocomplete="off">
     </label>
     <label>
-      <span class="lbl-judul">Durasi</span>
+      <span class="lbl-judul">Duration</span>
       <select name="durasi">
         {% for k, nama, _d in durasi_opsi %}
         <option value="{{ k }}" {% if (isi.durasi or '1j') == k %}selected{% endif %}>{{ nama }}</option>
@@ -29,39 +29,39 @@
       </select>
     </label>
     <label>
-      <span class="lbl-judul">Alasan <span class="redup">(opsional)</span></span>
+      <span class="lbl-judul">Reason <span class="redup">(optional)</span></span>
       <input name="ket" value="{{ isi.ket }}" maxlength="120"
-        placeholder="Port scan berulang, brute force SSH">
+        placeholder="Repeated port scan, SSH brute force">
     </label>
-    <button type="submit" class="utama sedang bahaya">Blokir IP</button>
+    <button type="submit" class="utama sedang bahaya">Block IP</button>
   </form>
 </section>
 {% elif not boleh_blokir %}
-<p class="catatan atas">Hanya administrator yang dapat memblokir atau membuka blokir IP.</p>
+<p class="catatan atas">Only administrators can block or unblock IP addresses.</p>
 {% endif %}
 
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Daftar IP diblokir</h2>
+    <h2>Active Blocked IPs</h2>
     <div class="aksi-baris">
       {% if fw_status and fw_status.ok %}
-      <span class="lencana ok">{{ fw_status.alat }} aktif</span>
+      <span class="lencana ok">{{ fw_status.alat }} active</span>
       {% elif fw_status and not fw_status.ok %}
-      <span class="lencana mati">sinkron gagal</span>
+      <span class="lencana mati">sync failed</span>
       {% endif %}
-      <span class="wz-tag">{{ entri|length }} aktif</span>
+      <span class="wz-tag">{{ entri|length }} active</span>
     </div>
   </div>
   <div class="wz-inner-table">
     <table>
       <thead>
         <tr>
-          <th>IP / subnet</th>
-          <th>Durasi / kedaluwarsa (WITA)</th>
-          <th>Alasan</th>
-          <th class="kanan">Aliran 7 hari</th>
-          <th>Diblokir oleh / kapan</th>
-          {% if boleh_blokir and siap %}<th>Aksi</th>{% endif %}
+          <th>IP / Subnet</th>
+          <th>Duration / Expires ({{ zona_label }})</th>
+          <th>Reason</th>
+          <th class="kanan">7d Flows</th>
+          <th>Blocked By / At</th>
+          {% if boleh_blokir and siap %}<th>Action</th>{% endif %}
         </tr>
       </thead>
       <tbody>
@@ -69,8 +69,8 @@
         <tr>
           <td class="mono">{% if '/' not in e.cidr or e.cidr.endswith('/32') or e.cidr.endswith('/128') %}<a href="{{ url_for('deteksi.rincian_ip', ip=e.cidr.split('/')[0]) }}">{{ e.cidr }}</a>{% else %}{{ e.cidr }}{% endif %}</td>
           <td>
-            <span class="lencana {{ 'mati' if not e.kedaluwarsa_utc else 'netral' }}">{{ e.durasi_label or ('Permanen' if not e.kedaluwarsa_utc else 'Sementara') }}</span>
-            {% if e.kedaluwarsa_utc %}<span class="redup kecil">s.d. {{ e.kedaluwarsa_utc|wita }}</span>{% endif %}
+            <span class="lencana {{ 'mati' if not e.kedaluwarsa_utc else 'netral' }}">{{ e.durasi_label or ('Permanent' if not e.kedaluwarsa_utc else 'Temporary') }}</span>
+            {% if e.kedaluwarsa_utc %}<span class="redup kecil">until {{ e.kedaluwarsa_utc|wita }}</span>{% endif %}
           </td>
           <td>{{ e.keterangan or '—' }}</td>
           <td class="kanan">{{ e.aliran|angka if e.aliran is not none else '—' }}</td>
@@ -81,13 +81,13 @@
               <input type="hidden" name="csrf" value="{{ csrf_token() }}">
               <input type="hidden" name="aksi" value="hapus">
               <input type="hidden" name="cidr" value="{{ e.cidr }}">
-              <button type="submit">Buka blokir</button>
+              <button type="submit">Unblock</button>
             </form>
           </td>
           {% endif %}
         </tr>
       {% else %}
-        <tr><td colspan="6" class="redup">Tidak ada IP yang sedang diblokir.</td></tr>
+        <tr><td colspan="6" class="redup">No IP addresses are currently blocked.</td></tr>
       {% endfor %}
       </tbody>
     </table>

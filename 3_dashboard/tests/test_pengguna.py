@@ -33,10 +33,14 @@ def test_admin_menambah_bawahan_dan_hak_akses(app, db_deteksi):
     app.config["DETEKSI_DB"] = db_deteksi
     adm = app.test_client()
     masuk(adm, "satria", "sandi-admin-123")
-    h = adm.get("/pengguna").get_data(as_text=True)
-    assert "Tambah pengguna" in h and "Hak akses tiap peran" in h and "Ubah password super admin" in h and 'style="' not in h
+    h_br = adm.get("/pengguna?tab=branding").get_data(as_text=True)
+    assert "Organization &amp; Branding" in h_br and 'style="' not in h_br
+    h_us = adm.get("/pengguna?tab=users").get_data(as_text=True)
+    assert "Add User" in h_us and "Role Permissions" in h_us and "User Directory" in h_us and 'style="' not in h_us
+    h_pr = adm.get("/pengguna?tab=profile").get_data(as_text=True)
+    assert "Edit My Profile" in h_pr and "Change Administrator Password" in h_pr and 'style="' not in h_pr
     h_det = adm.get("/deteksi").get_data(as_text=True)
-    assert 'aria-label="Pengaturan"' in h_det and ">Pengguna</span>" not in h_det      # ikon Setting khusus admin
+    assert 'aria-label="Settings"' in h_det and ">Users &amp; Roles</a>" in h_det      # Settings + child nav khusus admin
 
     r, sandi = buat(adm, "budi.s", "analis", "Budi Santoso")
     assert r.status_code == 200 and sandi and len(sandi) >= 12
@@ -56,12 +60,12 @@ def test_admin_menambah_bawahan_dan_hak_akses(app, db_deteksi):
 
     # analis: boleh melapor & periksa ulang, tidak boleh memutuskan atau mengelola pengguna
     h = an.get("/deteksi/umpan-balik").get_data(as_text=True)
-    assert "Laporan baru" in h and 'aria-label="Pengaturan"' not in h and ">Pengguna</span>" not in h
+    assert "New Report" in h and 'aria-label="Settings"' not in h and "Users &amp; Roles" not in h
     r = lapor(an, "lolos", NYARIS, T0 + 209 * MENIT, T0 + 216 * MENIT)
     assert r.status_code == 302
     ub = r.headers["Location"].rsplit("/", 1)[1]
     h = an.get("/deteksi/umpan-balik/" + ub).get_data(as_text=True)
-    assert "Periksa ulang lagi" in h and "Tandai selesai" not in h
+    assert "Re-evaluate Again" in h and "Mark Resolved" not in h
     tok = csrf(an, "/deteksi/umpan-balik/" + ub)
     assert an.post("/deteksi/umpan-balik/%s/periksa" % ub, data={"csrf": tok}).status_code == 302
     assert an.post("/deteksi/umpan-balik/%s/selesai" % ub, data={"csrf": tok}).status_code == 403
@@ -73,7 +77,7 @@ def test_admin_menambah_bawahan_dan_hak_akses(app, db_deteksi):
     vw = app.test_client()
     masuk(vw, "pemantau1", s2)
     ganti_sandi(vw, s2, "sandi-pemantau-1")
-    assert "Laporan baru" not in vw.get("/deteksi/umpan-balik").get_data(as_text=True)
+    assert "New Report" not in vw.get("/deteksi/umpan-balik").get_data(as_text=True)
     assert lapor(vw, "lolos", NYARIS, T0, T0 + MENIT).status_code == 403
 
     # admin menonaktifkan analis -> sesinya langsung tidak berlaku
@@ -108,7 +112,7 @@ def test_ganti_password_sendiri_mengeluarkan_sesi_lain(app):
     masuk(b, "satria", "sandi-admin-123")
     assert ganti_sandi(a, "salah-sandi-123", "sandi-admin-baru-1").status_code == 400
     r = ganti_sandi(a, "sandi-admin-123", "sandi-admin-baru-1")
-    assert r.status_code == 200 and "berhasil diganti" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "Password updated successfully" in r.get_data(as_text=True)
     assert a.get("/audit").status_code == 200            # sesi yang mengganti tetap masuk
     assert b.get("/audit").status_code == 302            # sesi lain keluar
 
@@ -182,39 +186,39 @@ def test_pengaturan_ubah_profil_avatar_dan_sandi_super_admin(app):
         "avatar_warna": "biru",
         "foto": (io.BytesIO(b"bukan gambar svg/html"), "jahat.png"),
     }, content_type="multipart/form-data")
-    assert r_bad.status_code == 400 and "PNG, JPG, atau WEBP" in r_bad.get_data(as_text=True)
+    assert r_bad.status_code == 400 and "PNG, JPG, or WEBP" in r_bad.get_data(as_text=True)
 
-    # 2) Ubah nama, username, warna avatar & unggah PNG valid lewat Setting (/pengguna)
+    # 2) Ubah nama, username, warna avatar & unggah PNG valid lewat Settings (/pengguna?tab=profile)
     png_1x1 = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
                b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
                b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82")
     r_ok = adm.post("/akun", data={
-        "csrf": csrf(adm, "/pengguna"),
+        "csrf": csrf(adm, "/pengguna?tab=profile"),
         "aksi": "profil",
-        "lanjut": "/pengguna",
+        "lanjut": "/pengguna?tab=profile",
         "username": "super.admin",
         "nama": "Super Admin",
         "avatar_warna": "biru",
         "foto": (io.BytesIO(png_1x1), "foto.png"),
     }, content_type="multipart/form-data", follow_redirects=True)
     html_p = r_ok.get_data(as_text=True)
-    assert r_ok.status_code == 200 and "Profil akun berhasil diperbarui" in html_p
+    assert r_ok.status_code == 200 and "Account profile updated successfully" in html_p
     assert "@super.admin" in html_p and "Super Admin" in html_p and "/avatar/%d" % uid in html_p
     assert 'style="' not in html_p
 
     r_img = adm.get("/avatar/%d" % uid)
     assert r_img.status_code == 200 and r_img.mimetype == "image/png" and r_img.data == png_1x1
 
-    # 3) Ubah password super admin langsung dari kartu Setting -> kembali ke /pengguna & sesi lain keluar
+    # 3) Ubah password super admin langsung dari sub-tab Profile & Security -> kembali ke /pengguna?tab=profile & sesi lain keluar
     r_pwd = adm.post("/akun", data={
-        "csrf": csrf(adm, "/pengguna"),
+        "csrf": csrf(adm, "/pengguna?tab=profile"),
         "aksi": "sandi",
-        "lanjut": "/pengguna",
+        "lanjut": "/pengguna?tab=profile",
         "sandi_lama": "sandi-admin-123",
         "sandi_baru": "sandi-super-baru-99",
         "ulang": "sandi-super-baru-99",
     }, follow_redirects=True)
-    assert r_pwd.status_code == 200 and "berhasil diganti" in r_pwd.get_data(as_text=True)
+    assert r_pwd.status_code == 200 and "Password updated successfully" in r_pwd.get_data(as_text=True)
     assert adm.get("/pengguna").status_code == 200
     assert lain.get("/audit").status_code == 302
 

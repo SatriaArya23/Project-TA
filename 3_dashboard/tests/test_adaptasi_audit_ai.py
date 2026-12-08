@@ -140,7 +140,7 @@ def test_hampir_anomali_adaptasi_model_dan_hapus(tmp_path):
     })
     assert r_anom.status_code == 302
     h1 = adm.get("/deteksi/hampir").get_data(as_text=True)
-    assert "Pola 198.51.100.11 ditetapkan sebagai ANOMALI" in h1
+    assert "Pattern for 198.51.100.11 classified as ANOMALY" in h1
     assert ">198.51.100.11</a>" not in h1 and ">203.0.113.51</a>" in h1
     assert "198.51.100.11" not in adm.get("/deteksi/hampir").get_data(as_text=True)
 
@@ -155,24 +155,24 @@ def test_hampir_anomali_adaptasi_model_dan_hapus(tmp_path):
     })
     assert r_norm.status_code == 302
     h2 = adm.get("/deteksi/hampir").get_data(as_text=True)
-    assert "Pola 203.0.113.51 ditetapkan sebagai BUKAN ANOMALI" in h2
+    assert "Pattern for 203.0.113.51 classified as NORMAL" in h2
     assert ">198.51.100.11</a>" not in h2 and ">203.0.113.51</a>" not in h2
 
-    # Cek halaman model menampilkan 2 aturan adaptasi aktif, lalu hapus 1 aturan
-    hm = adm.get("/deteksi/model").get_data(as_text=True)
-    assert "Aturan adaptasi aktif" in hm and "2 aturan" in hm and 'style="' not in hm
+    # Cek sub-tab Thresholds & Rules menampilkan 2 aturan adaptasi aktif, lalu hapus 1 aturan
+    hm = adm.get("/deteksi/model?tab=rules").get_data(as_text=True)
+    assert "Active Adaptation Rules" in hm and "2 rules" in hm and 'style="' not in hm
     kat = katalog_model.baca(app.config["MODEL_DIR"])
     aturan = kat["model"][0]["adaptasi"]
     assert len(aturan) == 2
 
     r_del = adm.post("/deteksi/model", data={
-        "csrf": _csrf(adm, "/deteksi/model"),
+        "csrf": _csrf(adm, "/deteksi/model?tab=rules"),
         "aksi": "hapus_adaptasi",
         "id_aturan": aturan[0]["id"],
     })
-    assert r_del.status_code == 302
-    hm2 = adm.get("/deteksi/model").get_data(as_text=True)
-    assert "1 aturan" in hm2
+    assert r_del.status_code == 302 and "tab=rules" in r_del.headers["Location"]
+    hm2 = adm.get("/deteksi/model?tab=rules").get_data(as_text=True)
+    assert "1 rule" in hm2
 
     # Pastikan audit mencatat ADAPTASI_TAMBAH dan ADAPTASI_HAPUS
     aud = adm.get("/audit").get_data(as_text=True)
@@ -195,7 +195,7 @@ def test_ai_dinamis_chat_multiturn_dan_pilih_model(tmp_path):
 
     # Tambah koneksi tanpa mengisi model -> deteksi model otomatis
     r_add = adm.post("/deteksi/ai", data={
-        "csrf": _csrf(adm, "/deteksi/ai"),
+        "csrf": _csrf(adm, "/deteksi/ai?tab=connections"),
         "aksi": "tambah",
         "nama": "OpenAI Dinamis",
         "provider": "openai",
@@ -203,24 +203,24 @@ def test_ai_dinamis_chat_multiturn_dan_pilih_model(tmp_path):
         "model": "",
         "aktifkan": "1",
     })
-    assert r_add.status_code == 302
-    page = adm.get("/deteksi/ai").get_data(as_text=True)
+    assert r_add.status_code == 302 and "tab=connections" in r_add.headers["Location"]
+    page = adm.get("/deteksi/ai?tab=connections").get_data(as_text=True)
     assert "OpenAI Dinamis" in page and "gpt-4.1" in page and 'style="' not in page
 
     # Chat turn 1 pakai o4-mini dari dropdown model_pilih
     r_c1 = adm.post("/deteksi/ai", data={
-        "csrf": _csrf(adm, "/deteksi/ai"),
+        "csrf": _csrf(adm, "/deteksi/ai?tab=chat"),
         "aksi": "tanya",
         "model_pilih": "o4-mini",
         "pertanyaan": "Jelaskan status traffic saat ini",
     })
     assert r_c1.status_code == 200
     t1 = r_c1.get_data(as_text=True)
-    assert "Balasan dari o4-mini OK." in t1 and "2 pesan" in t1
+    assert "Balasan dari o4-mini OK." in t1 and "2 messages" in t1
 
     # Chat turn 2 pakai model_kustom -> riwayat turn 1 ikut terkirim ke API
     r_c2 = adm.post("/deteksi/ai", data={
-        "csrf": _csrf(adm, "/deteksi/ai"),
+        "csrf": _csrf(adm, "/deteksi/ai?tab=chat"),
         "aksi": "tanya",
         "model_pilih": "__kustom__",
         "model_kustom": "gpt-5-mini",
@@ -228,7 +228,7 @@ def test_ai_dinamis_chat_multiturn_dan_pilih_model(tmp_path):
     })
     assert r_c2.status_code == 200
     t2 = r_c2.get_data(as_text=True)
-    assert "Balasan dari gpt-5-mini OK." in t2 and "4 pesan" in t2
+    assert "Balasan dari gpt-5-mini OK." in t2 and "4 messages" in t2
     last_chat_req = [p for m, u, p in payloads if m == "POST"][-1]
     assert last_chat_req["model"] == "gpt-5-mini"
     assert any("Jelaskan status traffic saat ini" in str(m.get("content")) for m in last_chat_req["messages"])
@@ -241,11 +241,11 @@ def test_ai_dinamis_chat_multiturn_dan_pilih_model(tmp_path):
     })
     assert r_ring.status_code == 200 and "Balasan dari gpt-4.1 OK." in r_ring.get_data(as_text=True)
 
-    # Ubah model default langsung dari tabel Koneksi API AI
+    # Ubah model default langsung dari tabel API Connections
     from nids import asisten_ai
     pid_dyn = asisten_ai.daftar_aman(app.config["AI_CONFIG_PATH"])["profil"][0]["id"]
     r_um = adm.post("/deteksi/ai", data={
-        "csrf": _csrf(adm, "/deteksi/ai"),
+        "csrf": _csrf(adm, "/deteksi/ai?tab=connections"),
         "aksi": "ubah_model",
         "id": pid_dyn,
         "model": "o4-mini",
@@ -254,10 +254,10 @@ def test_ai_dinamis_chat_multiturn_dan_pilih_model(tmp_path):
     assert asisten_ai.baca(app.config["AI_CONFIG_PATH"])["profil"][0]["model"] == "o4-mini"
     assert "AI_MODEL" in adm.get("/audit").get_data(as_text=True)
 
-    # Reset percakapan (Chat baru)
-    r_rst = adm.post("/deteksi/ai", data={"csrf": _csrf(adm, "/deteksi/ai"), "aksi": "chat_baru"})
-    assert r_rst.status_code == 302
-    assert "0 pesan" in adm.get("/deteksi/ai").get_data(as_text=True)
+    # Reset percakapan (New chat)
+    r_rst = adm.post("/deteksi/ai", data={"csrf": _csrf(adm, "/deteksi/ai?tab=chat"), "aksi": "chat_baru"})
+    assert r_rst.status_code == 302 and "tab=chat" in r_rst.headers["Location"]
+    assert "0 messages" in adm.get("/deteksi/ai?tab=chat").get_data(as_text=True)
 
 
 def test_audit_lintas_layanan_isolasi_viewer_filter_csv(tmp_path):

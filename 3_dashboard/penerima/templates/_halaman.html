@@ -2,8 +2,8 @@
 {% if akhir > 1 %}
 {% set args = request.args.to_dict() %}
 <nav class="halaman">
-  {% if hal > 1 %}{% set _ = args.update(hal=hal - 1) %}<a href="?{{ args|urlencode }}">&larr; sebelumnya</a>{% endif %}
-  <span>halaman {{ hal }} dari {{ akhir }}</span>
-  {% if hal < akhir %}{% set _ = args.update(hal=hal + 1) %}<a href="?{{ args|urlencode }}">berikutnya &rarr;</a>{% endif %}
+  {% if hal > 1 %}{% set _ = args.update(hal=hal - 1) %}<a href="?{{ args|urlencode }}">&larr; previous</a>{% endif %}
+  <span>page {{ hal }} of {{ akhir }}</span>
+  {% if hal < akhir %}{% set _ = args.update(hal=hal + 1) %}<a href="?{{ args|urlencode }}">next &rarr;</a>{% endif %}
 </nav>
 {% endif %}

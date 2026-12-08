@@ -9,7 +9,7 @@
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 <div class="model-kepala">
-  <h2 class="mono">{{ ip }}{% if diblokir %} <span class="lencana mati">diblokir</span>{% endif %}</h2>
+  <h2 class="mono">{{ ip }}{% if diblokir %} <span class="lencana mati">Blocked</span>{% endif %}</h2>
   <div class="aksi-bar-atas">
     {% if boleh_blokir and blokir_siap() %}
       {% if diblokir %}
@@ -18,53 +18,53 @@
         <input type="hidden" name="aksi" value="hapus">
         <input type="hidden" name="cidr" value="{{ diblokir.cidr }}">
         <input type="hidden" name="lanjut" value="{{ request.path }}">
-        <button type="submit">Buka blokir IP</button>
+        <button type="submit">Unblock IP</button>
       </form>
       {% else %}
       <form method="post" action="{{ url_for('deteksi.blokir') }}" class="aksi-kilat">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="aksi" value="tambah">
         <input type="hidden" name="ip" value="{{ ip }}">
-        <input type="hidden" name="ket" value="Diblokir dari rincian IP">
+        <input type="hidden" name="ket" value="Blocked from IP detail">
         <input type="hidden" name="lanjut" value="{{ request.path }}">
-        <select name="durasi" aria-label="Durasi blokir {{ ip }}">
+        <select name="durasi" aria-label="Block duration for {{ ip }}">
           {% for k, nama, _d in durasi_opsi %}<option value="{{ k }}">{{ nama }}</option>{% endfor %}
         </select>
-        <button type="submit" class="bahaya">Blokir IP</button>
+        <button type="submit" class="bahaya">Block IP</button>
       </form>
       {% endif %}
     {% endif %}
     {% if boleh_lapor %}
-    <a class="tombol" href="{{ url_for('deteksi.umpan_balik', jenis='lolos', ip=ip, mulai=isi_mulai, akhir=isi_akhir) }}">Laporkan serangan lolos</a>
-    <a class="tombol" href="{{ url_for('deteksi.umpan_balik', jenis='palsu', ip=ip, mulai=isi_mulai, akhir=isi_akhir) }}">Tandai alarm palsu</a>
+    <a class="tombol" href="{{ url_for('deteksi.umpan_balik', jenis='lolos', ip=ip, mulai=isi_mulai, akhir=isi_akhir) }}">Report Missed Attack</a>
+    <a class="tombol" href="{{ url_for('deteksi.umpan_balik', jenis='palsu', ip=ip, mulai=isi_mulai, akhir=isi_akhir) }}">Mark False Alarm</a>
     {% endif %}
   </div>
 </div>
 
 <dl class="wz-strip">
   <div class="wz-strip-item">
-    <dt>Aliran tercatat</dt>
+    <dt>Recorded Flows</dt>
     <dd>{{ r.aliran|angka }}</dd>
   </div>
   <div class="wz-strip-item">
-    <dt>Ditandai anomali</dt>
+    <dt>Flagged Anomalies</dt>
     <dd>{{ (r.ditandai or 0)|angka }} <span class="redup">({{ ((r.ditandai or 0) / r.aliran)|persen(1) }})</span></dd>
   </div>
   <div class="wz-strip-item">
-    <dt>Port tujuan</dt>
+    <dt>Destination Ports</dt>
     <dd>{{ r.port|angka }}</dd>
   </div>
   <div class="wz-strip-item">
-    <dt>Pertama terlihat</dt>
+    <dt>First Seen</dt>
     <dd>{{ r.awal|wita_us }}</dd>
   </div>
   <div class="wz-strip-item">
-    <dt>Terakhir terlihat</dt>
+    <dt>Last Seen</dt>
     <dd>{{ r.akhir|wita_us }}</dd>
   </div>
   {% for s in skor %}
   <div class="wz-strip-item">
-    <dt>Skor tertinggi {{ s.model|nama_model }}</dt>
+    <dt>Peak {{ s.model|nama_model }} Score</dt>
     <dd class="mono">{{ s.skor|desimal(3) }} <span class="redup">/ {{ s.ambang|desimal(3) }} ({{ s.persentil|persen(2) }})</span></dd>
   </div>
   {% endfor %}
@@ -74,32 +74,32 @@
 <section class="wz-card ai-bar-card">
   <div class="ai-bar-atas">
     <div>
-      <h2>Analisis AI · <code class="mono">{{ ip }}</code></h2>
+      <h2>AI Analysis · <code class="mono">{{ ip }}</code></h2>
     </div>
     {% if ai_list.profil %}
     <form method="post" action="{{ url_for('deteksi.analisis_ip_ai', ip=ip) }}" class="ai-pemilih" data-ai-pemilih data-ai-profil='{{ ai_list.profil|tojson }}'>
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <label>Koneksi
-        <select name="profil_id" aria-label="Pilih koneksi AI">
+      <label>Connection
+        <select name="profil_id" aria-label="Select AI connection">
           {% for p in ai_list.profil %}
           <option value="{{ p.id }}" {% if p.aktif %}selected{% endif %}>{{ p.nama }} ({{ p.provider_label }})</option>
           {% endfor %}
         </select>
       </label>
       <label>Model
-        <select name="model_pilih" data-model-awal="" aria-label="Pilih model AI">
+        <select name="model_pilih" data-model-awal="" aria-label="Select AI model">
           <option value="">—</option>
         </select>
       </label>
-      <label data-ai-kustom-bungkus hidden>ID model
-        <input name="model_kustom" value="" maxlength="120" class="mono" placeholder="ID model lain">
+      <label data-ai-kustom-bungkus hidden>Model ID
+        <input name="model_kustom" value="" maxlength="120" class="mono" placeholder="Custom model ID">
       </label>
-      <button type="submit" class="utama sedang">Analisis IP dengan AI</button>
+      <button type="submit" class="utama sedang">Analyze IP with AI</button>
     </form>
     {% elif boleh_ai %}
-    <a class="tombol" href="{{ url_for('deteksi.ai_halaman') }}">Atur API AI →</a>
+    <a class="tombol" href="{{ url_for('deteksi.ai_halaman', tab='connections') }}">Configure AI API →</a>
     {% else %}
-    <span class="redup kecil">Belum ada profil AI yang dikonfigurasi.</span>
+    <span class="redup kecil">No AI connection configured yet.</span>
     {% endif %}
   </div>
   {% if hasil_ai %}
@@ -108,9 +108,9 @@
       <span class="lencana ok">{{ hasil_ai.profil_nama }}</span>
       <span class="wz-tag mono">{{ hasil_ai.model }}</span>
       {% if hasil_ai.dari_cache %}
-      <span class="token-pill kecil">cache · 0 token baru</span>
+      <span class="token-pill kecil">cached · 0 new tokens</span>
       {% elif hasil_ai.usage and hasil_ai.usage.total %}
-      <span class="token-pill kecil">{% if hasil_ai.usage.perkiraan %}≈ {% endif %}{{ hasil_ai.usage.total|angka }} token ({{ hasil_ai.usage.masuk|angka }} in · {{ hasil_ai.usage.keluar|angka }} out)</span>
+      <span class="token-pill kecil">{% if hasil_ai.usage.perkiraan %}≈ {% endif %}{{ hasil_ai.usage.total|angka }} tokens ({{ hasil_ai.usage.masuk|angka }} in · {{ hasil_ai.usage.keluar|angka }} out)</span>
       {% endif %}
       <span class="redup kecil">{{ hasil_ai.waktu_utc|wita }} {{ zona_label }}</span>
     </div>
@@ -123,42 +123,42 @@
 <div class="wz-grid-2">
   <section class="wz-card">
     <div class="wz-card-head">
-      <h2>Port tujuan terbanyak</h2>
+      <h2>Top Destination Ports</h2>
     </div>
     <div class="wz-inner-table"><table>
-      <thead><tr><th>Port</th><th class="kanan">Aliran</th><th class="kanan">Ditandai</th></tr></thead>
+      <thead><tr><th>Port</th><th class="kanan">Flows</th><th class="kanan">Flagged</th></tr></thead>
       <tbody>{% for p in port %}<tr><td class="mono">{{ p.dst_port }}</td><td class="kanan">{{ p.n|angka }}</td><td class="kanan">{{ (p.ditandai or 0)|angka }}</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
 
   <section class="wz-card">
     <div class="wz-card-head">
-      <h2>Riwayat periksa ulang</h2>
+      <h2>Review History</h2>
     </div>
     {% for u in ub %}
       <p><a href="{{ url_for('deteksi.rincian_umpan_balik', ub_id=u.id) }}">#{{ u.id }}</a>
-        {{ 'serangan lolos' if u.jenis == 'lolos' else 'alarm palsu' }} · <span class="lencana status-{{ u.status }}">{{ u.status|teks_status }}</span></p>
+        {{ 'missed attack' if u.jenis == 'lolos' else 'false alarm' }} · <span class="lencana status-{{ u.status }}">{{ u.status|teks_status }}</span></p>
     {% else %}
-      <p class="redup">Belum ada laporan untuk IP ini.</p>
+      <p class="redup">No review reports for this IP yet.</p>
     {% endfor %}
   </section>
 </div>
 
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Aktivitas per jam <span class="redup kecil">48 jam terakhir · WITA</span></h2>
+    <h2>Hourly Activity <span class="redup kecil">last 48 hours · {{ zona_label }}</span></h2>
   </div>
   <div class="wz-inner">
-    <h3><span class="kunci s1"></span>Aliran dari IP ini</h3>
-    {{ batang(g_aliran, "Aliran per jam") }}
-    <h3><span class="kunci s2"></span>Aliran ditandai anomali</h3>
-    {{ batang(g_anomali, "Anomali per jam", "anomali") }}
+    <h3><span class="kunci s1"></span>Flows from This IP</h3>
+    {{ batang(g_aliran, "Flows per hour") }}
+    <h3><span class="kunci s2"></span>Flagged Anomalies</h3>
+    {{ batang(g_anomali, "Anomalies per hour", "anomali") }}
   </div>
 </section>
 
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Anomali dari IP ini <span class="wz-tag">50 terbaru</span></h2>
+    <h2>Anomalies from This IP <span class="wz-tag">latest 50</span></h2>
   </div>
   {% set rows = anom %}
   {% include "deteksi/_tabel_anomali.html" %}
@@ -167,14 +167,14 @@
 {% if notif %}
 <section class="wz-card">
   <div class="wz-card-head">
-    <h2>Notifikasi Telegram</h2>
+    <h2>Telegram Notifications</h2>
   </div>
   <div class="gulir"><table>
-    <thead><tr><th>Dikirim (WITA)</th><th>Status</th><th class="kanan">Latensi</th><th>Keterangan</th></tr></thead>
+    <thead><tr><th>Sent ({{ zona_label }})</th><th>Status</th><th class="kanan">Latency</th><th>Notes</th></tr></thead>
     <tbody>{% for n in notif %}<tr>
       <td>{{ n.waktu_kirim_us|wita_us }}</td>
-      <td>{% if n.berhasil %}<span class="lencana ok">terkirim</span>{% else %}<span class="lencana mati">gagal</span>{% endif %}</td>
-      <td class="kanan">{% if n.waktu_terima_us and n.waktu_log_us %}{{ '%.2f'|format((n.waktu_terima_us - n.waktu_log_us) / 1e6)|replace('.', ',') }} s{% else %}—{% endif %}</td>
+      <td>{% if n.berhasil %}<span class="lencana ok">Sent</span>{% else %}<span class="lencana mati">Failed</span>{% endif %}</td>
+      <td class="kanan">{% if n.waktu_terima_us and n.waktu_log_us %}{{ '%.2f'|format((n.waktu_terima_us - n.waktu_log_us) / 1e6) }}s{% else %}—{% endif %}</td>
       <td class="redup">{{ n.keterangan or '' }}</td>
     </tr>{% endfor %}</tbody>
   </table></div>

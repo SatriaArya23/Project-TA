@@ -1,5 +1,9 @@
 {% extends "dasar.html" %}
-{% block judul %}Hampir Anomali{% endblock %}
+{% block judul %}Near-Threshold IPs{% endblock %}
+{% block alat %}
+{% set sub = 'hampir' %}{% include "deteksi/_sub_anomali.html" %}
+{% include "deteksi/_cari_ip.html" %}
+{% endblock %}
 {% block isi %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
@@ -7,30 +11,30 @@
 <section class="panel-kartu">
   <div class="wz-alat-bar">
     <div class="panel-kepala">
-      <h2>IP sumber mendekati ambang <span class="lencana waspada">{{ total|angka }} IP sumber</span></h2>
+      <h2>Source IPs Approaching Threshold <span class="lencana waspada">{{ total|angka }} source {{ 'IP' if total == 1 else 'IPs' }}</span></h2>
     </div>
     <div class="alat-kanan">
-      <div class="pil" aria-label="Rentang waktu">
+      <div class="pil" aria-label="Time range">
         {% for kode, (label, _) in semua_rentang.items() %}
         <a href="{{ url_for('deteksi.hampir', rentang=kode) }}" {% if rentang == kode %}class="aktif"{% endif %}>{{ label }}</a>
         {% endfor %}
       </div>
     </div>
   </div>
-  <p class="catatan atas">Daftar ini menampilkan IP yang tidak ditandai oleh model, tetapi memiliki aliran di atas batas sensitivitas aman ({{ batas.A|persen(2) }} IF-Flow / {{ batas.C|persen(2) }} IF-Agg) pada {{ nama_rentang }} terakhir. Tetapkan langsung sebagai <strong>Anomali</strong> atau <strong>Bukan anomali</strong> agar model beradaptasi untuk kejadian serupa berikutnya.</p>
+  <p class="catatan atas">Lists unflagged IPs whose flows exceeded the safe review sensitivity floor ({{ batas.A|persen(2) }} IF-Flow / {{ batas.C|persen(2) }} IF-Agg) in the last {{ nama_rentang }}. Classify directly as <strong>Anomaly</strong> or <strong>Normal</strong> so the model adapts to similar future patterns.</p>
 </section>
 
 <section class="panel-kartu">
   <div class="gulir"><table>
     <thead><tr>
-      <th>IP sumber</th>
-      <th class="kanan">Aliran mendekati ambang</th>
-      <th>Model terdekat</th>
-      <th class="kanan">Skor / ambang</th>
-      <th class="kanan">Persentil / ambang</th>
-      <th>Port tujuan teratas</th>
-      <th>Terakhir (WITA)</th>
-      <th>Tindakan</th>
+      <th>Source IP</th>
+      <th class="kanan">Near-Threshold Flows</th>
+      <th>Closest Model</th>
+      <th class="kanan">Score / Threshold</th>
+      <th class="kanan">Percentile / Threshold</th>
+      <th>Top Destination Ports</th>
+      <th>Last Seen ({{ zona_label }})</th>
+      <th>Actions</th>
     </tr></thead>
     <tbody>
     {% for p in daftar %}
@@ -52,7 +56,7 @@
               <input type="hidden" name="akhir_us" value="{{ p.akhir_us }}">
               <input type="hidden" name="rentang" value="{{ rentang }}">
               <input type="hidden" name="keputusan" value="anomali">
-              <button type="submit" class="tombol-anomali">Anomali</button>
+              <button type="submit" class="tombol-anomali">Anomaly</button>
             </form>
             <form method="post" action="{{ url_for('deteksi.hampir_putuskan') }}">
               <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -61,15 +65,15 @@
               <input type="hidden" name="akhir_us" value="{{ p.akhir_us }}">
               <input type="hidden" name="rentang" value="{{ rentang }}">
               <input type="hidden" name="keputusan" value="normal">
-              <button type="submit" class="tombol-normal">Bukan anomali</button>
+              <button type="submit" class="tombol-normal">Normal</button>
             </form>
             {% endif %}
-            <a href="{{ url_for('deteksi.umpan_balik', jenis='lolos', ip=p.src_ip, mulai=p.isi_mulai, akhir=p.isi_akhir) }}">Periksa ulang →</a>
+            <a href="{{ url_for('deteksi.umpan_balik', jenis='lolos', ip=p.src_ip, mulai=p.isi_mulai, akhir=p.isi_akhir) }}">Review →</a>
           </div>
         </td>
       </tr>
     {% else %}
-      <tr class="kosong"><td colspan="8">Tidak ada IP sumber mendekati ambang pada rentang {{ nama_rentang }} terakhir.</td></tr>
+      <tr class="kosong"><td colspan="8">No source IPs approached the threshold in the last {{ nama_rentang }}.</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
