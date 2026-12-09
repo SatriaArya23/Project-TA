@@ -794,17 +794,6 @@ tr.baris-aktif td { background: var(--aksen-lembut); }
   background: var(--panel-2); color: var(--teks-2); }
 .ai-chip:hover { border-color: var(--aksen); color: var(--aksen-teks); background: var(--aksen-lembut); }
 .ai-composer { display: flex; flex-direction: column; gap: 10px; }
-.ai-ctx-wrap { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border: 1px solid var(--garis-dalam);
-  border-radius: 5px; background: var(--panel-2); }
-.ai-ctx-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
-.ai-ctx-judul { font-size: 11.5px; font-weight: 600; color: var(--teks-2); }
-.ai-ctx-bar { display: flex; flex-wrap: wrap; gap: 6px; }
-.ai-ctx-pill { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 10px; border-radius: 999px;
-  border: 1px solid var(--garis-kuat); background: var(--papan); color: var(--teks-2); font-size: 12px; font-weight: 500;
-  cursor: pointer; user-select: none; transition: border-color .12s ease, background-color .12s ease, color .12s ease; }
-.ai-ctx-pill:hover { border-color: var(--aksen); color: var(--teks); }
-.ai-ctx-pill input[type=checkbox] { width: auto; margin: 0; accent-color: var(--aksen); cursor: pointer; }
-.ai-ctx-pill:has(input:checked) { border-color: var(--aksen); background: var(--aksen-lembut); color: var(--aksen-teks); font-weight: 600; }
 .ai-composer-baris { display: flex; gap: 10px; align-items: flex-end; }
 .ai-composer-baris textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; }
 .ai-composer-baris button.utama.sedang { margin-top: 0; align-self: stretch; padding: 8px 18px; }

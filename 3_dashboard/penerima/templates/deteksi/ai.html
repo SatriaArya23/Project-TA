@@ -74,21 +74,6 @@
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="aksi" value="tanya">
     <input type="hidden" name="tab" value="chat">
-    <input type="hidden" name="konteks_dikirim" value="1">
-    <div class="ai-ctx-wrap">
-      <div class="ai-ctx-head">
-        <span class="ai-ctx-judul">Context shared with AI</span>
-        <span class="kecil redup">Uncheck unused sections to save input tokens</span>
-      </div>
-      <div class="ai-ctx-bar">
-        {% for kode, label, _def in konteks_opsi %}
-        <label class="ai-ctx-pill">
-          <input type="checkbox" name="konteks" value="{{ kode }}" {% if kode in konteks_aktif %}checked{% endif %} {% if not ai_list.profil %}disabled{% endif %}>
-          <span>{{ label }}</span>
-        </label>
-        {% endfor %}
-      </div>
-    </div>
     <div class="ai-pemilih">
       <label>API Connection
         <select name="profil_id" {% if not ai_list.profil %}disabled{% endif %}>

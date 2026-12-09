@@ -405,14 +405,6 @@ _BLOKIR_LABEL_EN = {
 }
 MODEL_TABS = ("overview", "catalog", "rules")
 AI_TABS = ("chat", "usage", "connections")
-AI_KONTEKS_OPSI = [
-    ("anomali", "Anomalies & Top IPs", True),
-    ("blokir", "Blocked IPs & Firewall", True),
-    ("model", "Models, Thresholds & Rules", True),
-    ("hampir", "Near-Threshold IPs", False),
-    ("rekaman", "Traffic Logs Summary", False),
-    ("server", "Server Health & Reviews", False),
-]
 
 
 def grafik_garis_jam(db, akhir_us, hari):
@@ -1315,9 +1307,6 @@ def ai_halaman():
         tab = "chat"
     if request.method == "GET" and tab == "connections" and not boleh("kelola_ai"):
         return redirect(url_for("deteksi.ai_halaman", tab="chat"))
-    konteks_sesi = [c for c in (session.get("_ai_konteks") or list(asisten_ai.CAKUPAN_BAWAAN))
-                    if c in asisten_ai.CAKUPAN_SEMUA]
-    konteks_aktif = konteks_sesi or list(asisten_ai.CAKUPAN_BAWAAN)
     isi = {"nama": "", "provider": "openai", "model": "", "base_url": "", "tanya": "",
            "profil_id": "", "model_pilih": ""}
 
@@ -1344,28 +1333,20 @@ def ai_halaman():
                 isi["profil_id"] = f.get("profil_id", "").strip()
                 model_req = _model_terpilih(f)
                 isi["model_pilih"] = model_req or ""
-                if f.get("konteks_dikirim") == "1":
-                    dipilih = [c for c in f.getlist("konteks") if c in asisten_ai.CAKUPAN_SEMUA]
-                    konteks_aktif = dipilih or ["anomali"]
-                    session["_ai_konteks"] = konteks_aktif
                 hist_db = _riwayat_chat_user(db_pen, p["username"])
                 riwayat_kirim = [{"role": m["role"], "content": m["konten"]} for m in hist_db[-10:]]
-                aturan_ad = kasus_sel = ring_rekam = st_rekam = srv_info = jml_rev = None
-                if "hampir" in konteks_aktif:
-                    aturan_ad, _ = _aturan_adaptasi_aktif()
-                    kasus_sel = [dict(x) for x in db_pen.execute(
-                        "SELECT src_ip, mulai_us, akhir_us FROM umpan_balik WHERE status = 'selesai'").fetchall()]
-                if "rekaman" in konteks_aktif:
-                    ring_rekam = _ringkas_rekaman_untuk_ai(db_pen, p)
-                    r_st_path = current_app.config.get("REKAM_STATUS_PATH")
-                    st_rekam = rekam_kendali.baca_status(r_st_path) if r_st_path else None
-                if "server" in konteks_aktif:
-                    srv_info = sistem.kondisi()
-                    jml_rev = db_pen.execute("SELECT COUNT(*) FROM umpan_balik WHERE status != 'selesai'").fetchone()[0]
+                aturan_ad, _ = _aturan_adaptasi_aktif()
+                kasus_sel = [dict(x) for x in db_pen.execute(
+                    "SELECT src_ip, mulai_us, akhir_us FROM umpan_balik WHERE status = 'selesai'").fetchall()]
+                ring_rekam = _ringkas_rekaman_untuk_ai(db_pen, p)
+                r_st_path = current_app.config.get("REKAM_STATUS_PATH")
+                st_rekam = rekam_kendali.baca_status(r_st_path) if r_st_path else None
+                srv_info = sistem.kondisi()
+                jml_rev = db_pen.execute("SELECT COUNT(*) FROM umpan_balik WHERE status != 'selesai'").fetchone()[0]
                 hasil_tanya = asisten_ai.chat_keamanan(
                     path, db, isi["tanya"], riwayat_chat=riwayat_kirim,
                     profil_id=(isi["profil_id"] or None), model_override=model_req,
-                    cakupan=konteks_aktif,
+                    cakupan=asisten_ai.CAKUPAN_SEMUA,
                     path_blokir=current_app.config.get("BLOKIR_PATH"),
                     path_blokir_status=current_app.config.get("BLOKIR_STATUS_PATH"),
                     model_dir=current_app.config.get("MODEL_DIR"),
@@ -1473,7 +1454,6 @@ def ai_halaman():
         isi=isi, hasil_tanya=hasil_tanya, riwayat_chat=riwayat_chat,
         sesi_token_masuk=sesi_token_masuk, sesi_token_keluar=sesi_token_keluar, sesi_token_total=sesi_token_total,
         usage_ringkas=usage_ringkas,
-        konteks_opsi=AI_KONTEKS_OPSI, konteks_aktif=konteks_aktif,
         ok_pesan=ok or ok_kilas, galat_pesan=pesan or galat_kilas,
     ), (400 if pesan else 200)
 

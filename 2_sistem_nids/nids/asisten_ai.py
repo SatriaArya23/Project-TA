@@ -83,12 +83,11 @@ PROMPT_SISTEM = (
     "menafsirkan metrik deteksi, daftar IP diblokir, konfigurasi/ambang/aturan model, lalu lintas hampir anomali, "
     "ringkasan traffic logs, dan kesehatan server secara objektif, ringkas, dan dapat ditindaklanjuti. "
     "Jawab mengikuti bahasa pertanyaan pengguna (Bahasa Indonesia atau Inggris). "
-    "Jangan mengarang fakta di luar data konteks JSON yang diberikan; bila suatu bagian konteks tidak diaktifkan "
-    "pengguna pada pemilih konteks, beri tahu singkat bagian mana yang perlu dicentang."
+    "Jangan mengarang fakta di luar data konteks JSON yang diberikan."
 )
 
-CAKUPAN_BAWAAN = ("anomali", "blokir", "model")
 CAKUPAN_SEMUA = ("anomali", "blokir", "model", "hampir", "rekaman", "server")
+CAKUPAN_BAWAAN = CAKUPAN_SEMUA
 
 
 def sekarang_utc():

@@ -676,47 +676,41 @@ def test_ai_chat_konteks_modular_blokir_model_rekaman(c, app_dasar, db_deteksi, 
     asisten_ai.tambah_profil(path_ai, nama="OpenAI Ctx", provider="openai", model="gpt-4o",
                              api_key="sk-ctx-secret-999", oleh="satria", jadikan_aktif=True, transport=fake_ai)
 
-    # 1) Default checkboxes: Anomalies + Blocked IPs + Models (tanpa Near-Threshold / Traffic Logs / Server)
+    # 1) UI pemilih konteks sudah dihilangkan dan tidak bisa diubah oleh pengguna
     h_page = c.get("/deteksi/ai?tab=chat").get_data(as_text=True)
-    assert "Context shared with AI" in h_page and "Blocked IPs &amp; Firewall" in h_page and 'style="' not in h_page
+    assert "Context shared with AI" not in h_page and 'name="konteks"' not in h_page and 'style="' not in h_page
+
+    # 2) Semua 6 konteks (anomali, blokir, model, hampir, rekaman, server) SELALU otomatis terkirim secara default
     r1 = c.post("/deteksi/ai", data={
         "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
-        "konteks_dikirim": "1", "konteks": ["anomali", "blokir", "model"],
-        "pertanyaan": "Sebutkan IP yang diblokir dan ambang model aktif",
+        "pertanyaan": "Sebutkan IP yang diblokir, ambang model, hampir anomali, traffic logs, dan server",
     })
     assert r1.status_code == 200
     sys1 = captured[-1]["messages"][0]["content"]
-    assert PENYERANG + "/32" in sys1 and "port scan uji" in sys1
+    assert '"ringkasan_anomali"' in sys1
+    assert PENYERANG + "/32" in sys1 and "port scan uji" in sys1 and '"ip_diblokir"' in sys1
     assert '"model_deteksi"' in sys1 and '"ambang_skor": 0.7' in sys1
-    assert '"hampir_anomali"' not in sys1 and '"traffic_logs"' not in sys1 and '"kesehatan_server"' not in sys1
+    assert '"hampir_anomali"' in sys1 and NYARIS in sys1
+    assert '"traffic_logs"' in sys1 and '"kesehatan_server"' in sys1
     assert "sk-ctx-secret-999" not in sys1
 
-    # 2) Centang semua 6 konteks -> hampir_anomali (NYARIS), traffic_logs, dan kesehatan_server ikut terkirim
+    # 3) Sekalipun klien mencoba mengirim parameter konteks terbatas, ke-6 konteks tetap terkunci aktif penuh
     r2 = c.post("/deteksi/ai", data={
         "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
-        "konteks_dikirim": "1", "konteks": ["anomali", "blokir", "model", "hampir", "rekaman", "server"],
-        "pertanyaan": "Cek hampir anomali, traffic logs, dan kesehatan server",
+        "konteks_dikirim": "1", "konteks": ["anomali"],
+        "pertanyaan": "Ringkas semua kondisi keamanan",
     })
     assert r2.status_code == 200
     sys2 = captured[-1]["messages"][0]["content"]
-    assert '"hampir_anomali"' in sys2 and NYARIS in sys2
-    assert '"traffic_logs"' in sys2 and '"kesehatan_server"' in sys2
+    for kunci_ctx in ('"ringkasan_anomali"', '"ip_diblokir"', '"model_deteksi"', '"hampir_anomali"',
+                      '"traffic_logs"', '"kesehatan_server"'):
+        assert kunci_ctx in sys2
 
-    # 3) Hanya centang 'anomali' -> ip_diblokir & model_deteksi tidak dikirim (hemat token!)
-    r3 = c.post("/deteksi/ai", data={
-        "csrf": csrf(c, "/deteksi/ai?tab=chat"), "aksi": "tanya",
-        "konteks_dikirim": "1", "konteks": ["anomali"],
-        "pertanyaan": "Ringkas anomali saja",
-    })
-    assert r3.status_code == 200
-    sys3 = captured[-1]["messages"][0]["content"]
-    assert '"ringkasan_anomali"' in sys3 and '"ip_diblokir"' not in sys3 and '"model_deteksi"' not in sys3
-
-    # 4) Telegram /tanya juga otomatis menerima daftar IP diblokir
+    # 4) Telegram /tanya juga otomatis menerima daftar IP diblokir dan konteks lengkap
     laporan.aksi_ai_telegram("tanya", "IP apa saja yang diblokir?", db_deteksi, path_ai=path_ai,
                              path_blokir=path_blk, transport=fake_ai)
     sys_tg = captured[-1]["messages"][0]["content"]
-    assert PENYERANG + "/32" in sys_tg and '"ip_diblokir"' in sys_tg
+    assert PENYERANG + "/32" in sys_tg and '"ip_diblokir"' in sys_tg and '"model_deteksi"' in sys_tg
 
 
 def test_nama_versi_model_semantik_dan_pembersihan_ui(c, app_dasar, db_deteksi, tmp_path):
