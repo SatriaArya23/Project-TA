@@ -67,7 +67,7 @@ def susun_pesan(ip, kejadian, ditahan, nama_server, jendela_detik):
     model = NAMA_MODEL["A+C"] if len(oleh) > 1 or "A+C" in oleh else NAMA_MODEL[oleh.pop()]
     t = tingkat(kejadian, f)
     baris = [
-        "%s <b>ASUNA NIDS · Anomali %s</b>" % ("▲" if t == "TINGGI" else "◆", t),
+        "%s <b>ASUNA · Anomali %s</b>" % ("▲" if t == "TINGGI" else "◆", t),
         "%s%s" % (("<b>%s</b> · " % e(nama_server)) if nama_server else "",
                   teks_wita(min(k[1]["_mulai_us"] for k in kejadian))),
         "",
@@ -127,11 +127,11 @@ def susun_tombol_blokir(ip):
     """Tombol cepat di notifikasi anomali: blokir IP manual atau minta analisis AI langsung dari Telegram."""
     return {"inline_keyboard": [
         [
-            {"text": "Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
-            {"text": "Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
+            {"text": "⊘ Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
+            {"text": "⊗ Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
         ],
         [
-            {"text": "Analisis AI", "callback_data": "ai:ip:%s" % ip},
+            {"text": "✦ Analisis AI", "callback_data": "ai:ip:%s" % ip},
         ],
     ]}
 

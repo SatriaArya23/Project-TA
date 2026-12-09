@@ -929,15 +929,18 @@ def test_tampilan_navbar_dan_akses_per_peran(c, app_dasar):
     assert "AI Chat" in h_an_ai and "API Connections" not in h_an_ai
     assert "Traffic Capture Control" not in ka.get("/rekaman").get_data(as_text=True)
 
-    # 3) Viewer: mode baca-saja bersih — TANPA AI Assistant, TANPA Review, TANPA Settings, TANPA Capture Control
+    # 3) Viewer: mode baca-saja bersih — TANPA Audit Log, TANPA Near-Threshold, TANPA AI Assistant, TANPA Review, TANPA Settings, TANPA Capture Control
     kv = app_dasar.test_client()
     masuk(kv, "paktut", "sandi-paktut-123")
     h_vw = kv.get("/deteksi").get_data(as_text=True)
     assert "Overview" in h_vw and "Anomalies" in h_vw and "Models" in h_vw and "Blocked IPs" in h_vw and "Traffic Logs" in h_vw
     assert "AI Assistant" not in h_vw and "/deteksi/ai" not in h_vw
     assert "/deteksi/umpan-balik" not in h_vw and "Settings" not in h_vw and "Catalog &amp; Upload" not in h_vw
+    assert "Audit Log" not in h_vw and 'href="/audit"' not in h_vw
+    assert "Near-Threshold" not in h_vw and "/deteksi/hampir" not in h_vw
     assert 'style="' not in h_vw
     assert kv.get("/deteksi/ai").status_code == 403
+    assert kv.get("/audit").status_code == 403
     h_vw_hampir = kv.get("/deteksi/hampir").get_data(as_text=True)
     assert "<th>Actions</th>" not in h_vw_hampir and "Review →" not in h_vw_hampir
     assert "Traffic Capture Control" not in kv.get("/rekaman").get_data(as_text=True)

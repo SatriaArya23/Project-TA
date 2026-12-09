@@ -47,6 +47,7 @@ def isi_template():
         "nama_peran": PERAN,
         "boleh_kelola_pengguna": boleh("kelola_pengguna"),
         "boleh_rekam": boleh("kelola_rekam"),
+        "boleh_audit": boleh("lihat_audit"),
         "branding": org,
         "zona_label": org["zona_label"],
         "zona_teks": org["zona_teks"],
@@ -394,6 +395,7 @@ def _meta_audit(row):
 @bp.get("/audit")
 @wajib_login
 def audit():
+    wajib_hak("lihat_audit", "Only administrators and analysts can view the operational audit log.")
     p = pengguna_aktif()
     hal = halaman()
     db = koneksi()

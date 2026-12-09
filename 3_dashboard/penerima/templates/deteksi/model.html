@@ -334,10 +334,12 @@
   <section class="wz-card">
     <div class="wz-card-head">
       <h2>Sub-Model Thresholds</h2>
+      {% if boleh_lapor %}
       <div class="aksi-baris">
         <a class="tombol-sekunder" href="{{ url_for('deteksi.hampir') }}">Near-Threshold IPs</a>
-        {% if boleh_lapor %}<a class="tombol-sekunder" href="{{ url_for('deteksi.umpan_balik') }}">Review Cases</a>{% endif %}
+        <a class="tombol-sekunder" href="{{ url_for('deteksi.umpan_balik') }}">Review Cases</a>
       </div>
+      {% endif %}
     </div>
     <div class="submodel-grid">
       <div class="submodel-box{% if mode_aktif == 'C' %} nonaktif{% endif %}">

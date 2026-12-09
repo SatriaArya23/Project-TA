@@ -81,6 +81,7 @@
       {{ ikon('overview') }}<span class="label">Overview</span>
     </a>
 
+    {% if boleh_lapor %}
     <details class="nav-group{% if anom_active %} aktif-grup{% endif %}"{% if anom_active %} open{% endif %}>
       <summary class="nav-group-toggle">
         <span class="nav-group-kiri">{{ ikon('anomali') }}<span class="label">Anomalies</span></span>
@@ -90,6 +91,11 @@
         <a href="{{ url_for('deteksi.hampir') }}"{% if ep == 'deteksi.hampir' %} class="aktif" aria-current="page"{% endif %}>Near-Threshold</a>
       </div>
     </details>
+    {% else %}
+    <a class="nav-item{% if anom_active %} aktif{% endif %}" href="{{ url_for('deteksi.anomali') }}"{% if anom_active %} aria-current="page"{% endif %}>
+      {{ ikon('anomali') }}<span class="label">Anomalies</span>
+    </a>
+    {% endif %}
 
     <details class="nav-group{% if model_active %} aktif-grup{% endif %}"{% if model_active %} open{% endif %}>
       <summary class="nav-group-toggle">
@@ -131,9 +137,11 @@
       {{ ikon('rekaman') }}<span class="label">Traffic Logs</span>
     </a>
 
+    {% if boleh_audit %}
     <a class="nav-item{% if ep == 'web.audit' %} aktif{% endif %}" href="{{ url_for('web.audit') }}"{% if ep == 'web.audit' %} aria-current="page"{% endif %}>
       {{ ikon('audit') }}<span class="label">Audit Log</span>
     </a>
+    {% endif %}
 
     {% if boleh_kelola_pengguna %}
     <details class="nav-group{% if set_active %} aktif-grup{% endif %}"{% if set_active %} open{% endif %}>

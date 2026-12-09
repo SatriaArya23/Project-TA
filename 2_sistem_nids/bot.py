@@ -269,8 +269,8 @@ def main():
                                                 path_usage=a.ai_usage, aktor=oleh_tg)
                         if p[0] in ("ai", "modelai") and teks.startswith("✓"):
                             markup = {"inline_keyboard": [[
-                                {"text": "Ganti Model", "callback_data": "ai:list:0"},
-                                {"text": "Panel AI", "callback_data": "ai:menu"},
+                                {"text": "≡ Ganti Model", "callback_data": "ai:list:0"},
+                                {"text": "✦ Panel AI", "callback_data": "ai:menu"},
                             ]]}
                     gagal = teks.startswith("×")
                     audit_bersama.tulis(a.audit_eksternal, "TELEGRAM_AI_GAGAL" if gagal else "TELEGRAM_AI",

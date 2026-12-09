@@ -190,7 +190,7 @@
   <section class="wz-card">
     <div class="wz-card-head">
       <h2>Detection Summary &amp; Top Source IPs</h2>
-      <a class="kecil" href="{{ url_for('deteksi.hampir') }}">Near-Threshold →</a>
+      {% if boleh_lapor %}<a class="kecil" href="{{ url_for('deteksi.hampir') }}">Near-Threshold →</a>{% endif %}
     </div>
     <div class="wz-vuln-split">
       <div class="wz-stat-stack">

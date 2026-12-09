@@ -73,10 +73,10 @@ def _ip_ringkas(cidr):
 def tombol_blokir_ip(ip_atau_cidr, diblokir=False):
     kunci = _ip_ringkas(str(ip_atau_cidr))
     if diblokir:
-        return {"inline_keyboard": [[{"text": "Buka Blokir", "callback_data": "unblk:%s" % kunci}]]}
+        return {"inline_keyboard": [[{"text": "↺ Buka Blokir", "callback_data": "unblk:%s" % kunci}]]}
     return {"inline_keyboard": [[
-        {"text": "Blokir 1 Jam", "callback_data": "blk:1j:%s" % kunci},
-        {"text": "Blokir Permanen", "callback_data": "blk:perm:%s" % kunci},
+        {"text": "⊘ Blokir 1 Jam", "callback_data": "blk:1j:%s" % kunci},
+        {"text": "⊗ Blokir Permanen", "callback_data": "blk:perm:%s" % kunci},
     ]]}
 
 
@@ -346,7 +346,7 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
 
 
 BANTUAN = "\n".join([
-    "▸ <b>Perintah Bot ASUNA NIDS</b>",
+    "▸ <b>Perintah Bot ASUNA</b>",
     "",
     "<b>Pemantauan</b>",
     "/status — status deteksi &amp; kondisi server",
@@ -399,7 +399,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
     d = asisten_ai.daftar_aman(path_ai)
     profil = d["profil"]
     if not profil:
-        return ("◆ <b>Asisten AI belum dikonfigurasi.</b>\n"
+        return ("✦ <b>Asisten AI belum dikonfigurasi.</b>\n"
                 "Tambahkan API Key OpenAI / Gemini / Claude di tab <i>AI Assistant</i> pada dashboard ASUNA."), None
 
     aktif = next((p for p in profil if p["aktif"]), profil[0])
@@ -420,7 +420,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
         mulai = hal * AI_MODEL_PER_HAL
         potongan = models[mulai:mulai + AI_MODEL_PER_HAL]
 
-        baris = ["◆ <b>Pilih Model · %s</b>" % e(aktif["nama"]),
+        baris = ["✦ <b>Pilih Model · %s</b>" % e(aktif["nama"]),
                  "Aktif: <code>%s</code> · Hal %d/%d" % (e(aktif["model"]), hal + 1, total_hal)]
         if catatan:
             baris += ["", catatan]
@@ -451,7 +451,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
         kb.append(bawah)
         return "\n".join(baris), {"inline_keyboard": kb}
 
-    baris = ["◆ <b>Asisten AI</b>"]
+    baris = ["✦ <b>Asisten AI</b>"]
     if catatan:
         baris += ["", catatan]
     baris += [
@@ -471,7 +471,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
             "callback_data": "ai:p:%d" % i,
         })
     kb = _baris_dua(tombol_p)
-    aksi_baris = [{"text": "Ganti Model", "callback_data": "ai:list:0"}]
+    aksi_baris = [{"text": "≡ Ganti Model", "callback_data": "ai:list:0"}]
     if not aktif.get("dari_env"):
         aksi_baris.append({"text": "↻ Muat Ulang", "callback_data": "ai:sync:menu"})
     kb.append(aksi_baris)
@@ -584,7 +584,7 @@ def _teks_usage_ringkas(res):
 
 def _format_balasan_ai(judul, res):
     teks_bersih = e(res["teks"])
-    kepala = "◆ <b>%s</b>\n<i>%s · %s%s</i>\n\n" % (
+    kepala = "✦ <b>%s</b>\n<i>%s · %s%s</i>\n\n" % (
         e(judul), e(res["profil_nama"]), e(res["model"]),
         " (cache)" if res.get("dari_cache") else "",
     )
@@ -639,9 +639,9 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
             return "✓ Koneksi AI aktif diubah ke <b>%s</b> (model: <code>%s</code>)." % (e(p["nama"]), e(p["model"]))
         d = asisten_ai.daftar_aman(path_ai)
         if not d["profil"]:
-            return ("◆ <b>Asisten AI belum dikonfigurasi.</b>\n"
+            return ("✦ <b>Asisten AI belum dikonfigurasi.</b>\n"
                     "Tambahkan API Key OpenAI / Gemini / Claude di menu <i>AI Assistant</i> pada dashboard ASUNA.")
-        baris = ["◆ <b>Koneksi Asisten AI Terpasang</b>", ""]
+        baris = ["✦ <b>Koneksi Asisten AI Terpasang</b>", ""]
         for p in d["profil"]:
             tanda = "✓ <b>aktif</b>" if p["aktif"] else "tersimpan"
             jml_m = len(p.get("models") or [])
@@ -755,11 +755,11 @@ def aksi_ai_ip_callback_telegram(ip_str, path_log, path_ai=asisten_ai.PATH_BAWAA
         asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_tombol_ip", aktor, res)
         teks = _format_balasan_ai("Analisis AI · %s" % ip, res)
         if diblokir:
-            markup = {"inline_keyboard": [[{"text": "Buka Blokir %s" % ip, "callback_data": "unblk:%s" % ip}]]}
+            markup = {"inline_keyboard": [[{"text": "↺ Buka Blokir %s" % ip, "callback_data": "unblk:%s" % ip}]]}
         else:
             markup = {"inline_keyboard": [[
-                {"text": "Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
-                {"text": "Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
+                {"text": "⊘ Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
+                {"text": "⊗ Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
             ]]}
         ket = "tombol analisis %s · %s (%s)" % (ip, res.get("profil_nama") or "-", res.get("model") or "-")
         return teks, markup, ket, True

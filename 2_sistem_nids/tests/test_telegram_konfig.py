@@ -140,9 +140,11 @@ def test_gaya_telegram_tanpa_emote_kartun():
         "agg_ip_aliran": 35, "agg_ip_port_unik": 1, "agg_ip_rasio_gagal": 0.9, "agg_ip_aliran_ssh": 35,
     }
     msg = susun_pesan("203.0.113.66", [(1, f, (0.85, 0.88, "A+C"))], 0, "VPS Uji", 300)
-    assert msg.startswith("▲ <b>ASUNA NIDS · Anomali TINGGI</b>")
+    assert msg.startswith("▲ <b>ASUNA · Anomali TINGGI</b>") and "ASUNA NIDS" not in msg
     mk = susun_tombol_blokir("203.0.113.66")
+    assert "⊘ Blokir 1 Jam" in str(mk) and "⊗ Blokir Permanen" in str(mk) and "✦ Analisis AI" in str(mk)
     mk_buka = tombol_blokir_ip("203.0.113.66", diblokir=True)
+    assert "↺ Buka Blokir" in str(mk_buka) and "ASUNA NIDS" not in BANTUAN
     gabungan = msg + str(mk) + str(mk_buka) + BANTUAN
     for em in emote_terlarang:
         assert em not in gabungan, f"Found disallowed cartoon emoji {em!r} in Telegram output"

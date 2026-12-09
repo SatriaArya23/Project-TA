@@ -117,7 +117,8 @@ KET_PERAN = {
     "viewer": "Read-only monitoring access",
 }
 HAK = {
-    "lapor": ("admin", "analis"),           # kirim laporan periksa ulang
+    "lapor": ("admin", "analis"),           # kirim laporan periksa ulang & akses Near-Threshold triage
+    "lihat_audit": ("admin", "analis"),     # lihat catatan audit operasional & ekspor CSV
     "putuskan": ("admin",),                 # tandai laporan selesai, unduh kasus pelatihan ulang
     "kelola_pengguna": ("admin",),
     "kelola_blokir": ("admin",),            # blokir / buka blokir IP manual di firewall
