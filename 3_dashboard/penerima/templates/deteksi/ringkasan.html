@@ -28,7 +28,7 @@
   </div>
   <div class="wz-strip-item">
     <dt>Active Model</dt>
-    <dd>{% if info %}<a class="mono" href="{{ url_for('deteksi.model') }}">{{ info.versi }}</a>{% else %}—{% endif %}</dd>
+    <dd>{% if info %}<a href="{{ url_for('deteksi.model') }}" title="Internal ID: {{ info.versi }}">{{ info.nama or 'ASUNA Dual-IF' }} <span class="wz-tag mono">{{ info.versi_label or 'v1.0' }}</span></a>{% else %}—{% endif %}</dd>
   </div>
   <div class="wz-strip-item">
     <dt>Flows Inspected ({{ nama_rentang }})</dt>

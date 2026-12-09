@@ -20,11 +20,11 @@
 <dl class="wz-strip">
   <div class="wz-strip-item">
     <dt>Active Model</dt>
-    <dd>{{ info.nama or info.versi }}</dd>
+    <dd title="Internal ID: {{ info.versi }}">{{ info.nama or 'ASUNA Dual-IF' }}</dd>
   </div>
   <div class="wz-strip-item">
     <dt>Version</dt>
-    <dd class="mono">{{ info.versi }}</dd>
+    <dd class="mono" title="Internal ID: {{ info.versi }}">{{ info.versi_label or 'v1.0' }}</dd>
   </div>
   <div class="wz-strip-item">
     <dt>Mode</dt>
@@ -72,6 +72,32 @@
         </div>
         <div class="aksi-form akhir">
           <button type="submit" class="utama sedang">Save Mode</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="wz-card">
+      <div class="wz-card-head">
+        <h2>Model Name &amp; Version</h2>
+        <span class="wz-tag mono">{{ info.versi_label or 'v1.0' }}</span>
+      </div>
+      <form method="post" class="model-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="aksi" value="nama">
+        <input type="hidden" name="tab" value="overview">
+        <input type="hidden" name="versi" value="{{ info.versi }}">
+        <div class="model-form-grid">
+          <label>
+            <span class="lbl-judul">Model Name</span>
+            <input name="nama" maxlength="80" value="{{ info.nama or 'ASUNA Dual-IF' }}" placeholder="e.g. ASUNA Dual-IF" required>
+          </label>
+          <label>
+            <span class="lbl-judul">Version</span>
+            <input name="versi_label" maxlength="24" class="mono" value="{{ info.versi_label or 'v1.0' }}" placeholder="e.g. v1.0, v1.1, v2.0">
+          </label>
+        </div>
+        <div class="aksi-form akhir">
+          <button type="submit" class="utama sedang">Save Name &amp; Version</button>
         </div>
       </form>
     </section>
@@ -177,14 +203,18 @@
         </label>
         <div class="model-form-grid">
           <label>
-            <span class="lbl-judul">Profile Name <span class="redup">(optional)</span></span>
-            <input name="nama" maxlength="80" placeholder="Experiment Model v2">
+            <span class="lbl-judul">Model Name <span class="redup">(optional)</span></span>
+            <input name="nama" maxlength="80" placeholder="e.g. ASUNA Dual-IF">
           </label>
           <label>
-            <span class="lbl-judul">Notes <span class="redup">(optional)</span></span>
-            <input name="alasan" maxlength="200" placeholder="Trained on 14-day baseline capture">
+            <span class="lbl-judul">Version <span class="redup">(optional)</span></span>
+            <input name="versi_label" maxlength="24" class="mono" placeholder="e.g. v2.0 (auto if empty)">
           </label>
         </div>
+        <label class="atas-jarak">
+          <span class="lbl-judul">Notes <span class="redup">(optional)</span></span>
+          <input name="alasan" maxlength="200" placeholder="Trained on 14-day baseline capture">
+        </label>
         <details class="opsi-lanjutan">
           <summary>SHA-256 Integrity Verification (optional)</summary>
           <div class="opsi-lanjutan-isi">
@@ -228,7 +258,7 @@
           <tr class="{% if m.aktif %}baris-aktif{% endif %}">
             <td>
               <div class="tebal">{{ m.nama }}</div>
-              <div class="mono kecil redup">{{ m.versi }}{% if m.induk %} ← {{ m.induk }}{% endif %}</div>
+              <div class="mono kecil redup" title="Internal ID: {{ m.versi }}">{{ m.versi_label }}{% if m.induk_label %} ← {{ m.induk_label }}{% endif %}</div>
             </td>
             <td>
               {% if m.jumlah_aliran_latih %}{{ m.jumlah_aliran_latih|angka }} flows{% else %}—{% endif %}
@@ -266,13 +296,14 @@
                 </form>
                 {% endif %}
                 <details class="nama-popover">
-                  <summary>Rename</summary>
+                  <summary>Edit</summary>
                   <form method="post" class="nama-popover-form">
                     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
                     <input type="hidden" name="aksi" value="nama">
                     <input type="hidden" name="tab" value="catalog">
                     <input type="hidden" name="versi" value="{{ m.versi }}">
-                    <input name="nama" maxlength="80" value="{{ m.nama }}" placeholder="Profile name" required>
+                    <input name="nama" maxlength="80" value="{{ m.nama }}" placeholder="Model name" required>
+                    <input name="versi_label" maxlength="24" class="mono versi-input" value="{{ m.versi_label }}" placeholder="v1.0">
                     <button type="submit">Save</button>
                   </form>
                 </details>

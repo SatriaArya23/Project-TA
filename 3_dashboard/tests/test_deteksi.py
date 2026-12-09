@@ -707,3 +707,49 @@ def test_ai_chat_konteks_modular_blokir_model_rekaman(c, app_dasar, db_deteksi, 
                              path_blokir=path_blk, transport=fake_ai)
     sys_tg = captured[-1]["messages"][0]["content"]
     assert PENYERANG + "/32" in sys_tg and '"ip_diblokir"' in sys_tg
+
+
+def test_nama_versi_model_semantik_dan_pembersihan_ui(c, app_dasar, db_deteksi, tmp_path):
+    from nids import katalog_model
+
+    kat_dir = str(tmp_path / "katalog_ui")
+    os.makedirs(kat_dir)
+    app_dasar.config["MODEL_DIR"] = kat_dir
+    dummy_joblib = os.path.join(kat_dir, "m20261208-133959-680.joblib")
+    with open(dummy_joblib, "wb") as f:
+        f.write(b"dummy")
+    ringkas = {
+        "versi": "m20261208-133959-680",
+        "jendela_detik": 300,
+        "mode": "A+C",
+        "A": {"ambang": 0.7, "contamination": 0.001, "jumlah_fitur": 68},
+        "C": {"ambang": 0.65, "contamination": 0.0075, "jumlah_fitur": 7},
+    }
+    katalog_model.daftar_dari_file(kat_dir, dummy_joblib, ringkas, oleh="sistem", aktifkan=True)
+
+    # Awalnya tampil sebagai ASUNA Dual-IF & v1.0 pada Overview maupun Models
+    h_ov = c.get("/deteksi").get_data(as_text=True)
+    assert "ASUNA Dual-IF" in h_ov and "v1.0" in h_ov
+    h_mod = c.get("/deteksi/model").get_data(as_text=True)
+    assert "ASUNA Dual-IF" in h_mod and "v1.0" in h_mod and "Model Name &amp; Version" in h_mod
+
+    # Admin mengubah nama model & versi menjadi ASUNA Core + v2.1 (input '2.1' -> 'v2.1')
+    r_upd = c.post("/deteksi/model", data={
+        "csrf": csrf(c, "/deteksi/model"),
+        "aksi": "nama",
+        "tab": "overview",
+        "versi": "m20261208-133959-680",
+        "nama": "ASUNA Core",
+        "versi_label": "2.1",
+    })
+    assert r_upd.status_code == 302
+    assert "ASUNA Core" in c.get("/deteksi").get_data(as_text=True)
+    assert "v2.1" in c.get("/deteksi/model").get_data(as_text=True)
+
+    # Verifikasi pembersihan UI (Gambar 3, 4, 5)
+    h_rev = c.get("/deteksi/umpan-balik").get_data(as_text=True)
+    assert "alur-ringkas" not in h_rev and "safe limits IF-Flow" not in h_rev
+    h_usage = c.get("/deteksi/ai?tab=usage").get_data(as_text=True)
+    assert "Chat · Summary · IP Analysis · Telegram" not in h_usage
+    h_brand = c.get("/pengguna?tab=branding").get_data(as_text=True)
+    assert "PT Hotdog Water Sport" not in h_brand and "Acme Cloud Corp" in h_brand

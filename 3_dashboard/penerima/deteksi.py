@@ -570,6 +570,20 @@ def _render_ringkasan(rentang_req=None, hasil_ai=None, galat_ai=None):
     g_aliran, g_anomali = grafik_garis_jam(db, akhir, hari)
     sd_ringkas, g_cpu, g_ram = tren_sumber_daya(db, akhir, hari)
     m, info = model_aktif(db)
+    if katalog_siap():
+        kat = baca_katalog()
+        ak = katalog_model.cari(kat, kat.get("aktif")) if kat.get("model") else None
+        if ak:
+            info = dict(info or {})
+            info.update({
+                "versi": ak["versi"],
+                "nama": ak.get("nama") or katalog_model.NAMA_MODEL_BAWAAN,
+                "versi_label": ak.get("versi_label") or "v1.0",
+            })
+    if info:
+        info = dict(info)
+        info["nama"] = katalog_model._nama_bersih(info.get("nama"), info.get("versi", ""))
+        info["versi_label"] = info.get("versi_label") or "v1.0"
     terbuka = koneksi().execute("SELECT COUNT(*) FROM umpan_balik WHERE status != 'selesai'").fetchone()[0]
     ok_pesan, galat_kilas = _kilas()
     galat_pesan = galat_ai or galat_kilas
@@ -755,7 +769,7 @@ def hampir_putuskan():
             kw_amb = {"ambang_a": u["ambang_baru"]} if u["model"] == "A" else {"ambang_c": u["ambang_baru"]}
         baru = katalog_model.tambah_adaptasi(
             current_app.config["MODEL_DIR"], aturan,
-            nama="Review #%d" % ub_id,
+            nama="",
             alasan="review #%d (%s · %s)" % (ub_id, keputusan, ip),
             oleh=p["username"], **kw_amb,
         )
@@ -765,15 +779,16 @@ def hampir_putuskan():
         session["_kilas_galat"] = str(e)
         return redirect(url_for("deteksi.hampir"))
 
-    catatan_ok = "adapted (%s) on model %s" % (keputusan, baru["versi"])
+    v_tampil = baru.get("versi_label") or baru["versi"]
+    catatan_ok = "adapted (%s) on model %s (%s)" % (keputusan, v_tampil, baru["versi"])
     db_pen.execute("UPDATE umpan_balik SET status = 'selesai', selesai_utc = ?, catatan_selesai = ? WHERE id = ?",
                    (sekarang(), catatan_ok, ub_id))
     db_pen.commit()
     catat_audit("ADAPTASI_TAMBAH", aktor=p["username"], ip=ip_klien(), kode=200,
-                ket="#%d %s -> %s (%s, mode=%s)" % (ub_id, ip, keputusan, baru["versi"], aturan["mode_cocok"]))
+                ket="#%d %s -> %s (%s / %s, mode=%s)" % (ub_id, ip, keputusan, v_tampil, baru["versi"], aturan["mode_cocok"]))
     session["_kilas_ok"] = (
-        "Pattern for %s classified as %s on model %s. Similar traffic will be matched automatically (%s)."
-        % (ip, "ANOMALY" if keputusan == "anomali" else "NORMAL (Not an Anomaly)", baru["versi"], aturan["mode_cocok"])
+        "Pattern for %s classified as %s on model %s (%s). Similar traffic will be matched automatically (%s)."
+        % (ip, "ANOMALY" if keputusan == "anomali" else "NORMAL (Not an Anomaly)", baru.get("nama") or katalog_model.NAMA_MODEL_BAWAAN, v_tampil, aturan["mode_cocok"])
     )
     return redirect(url_for("deteksi.hampir", rentang=f.get("rentang") or "24j"))
 
@@ -907,7 +922,9 @@ def model():
         aksi = f.get("aksi", "")
         target_tab = {
             "mode": "overview",
-            "aktifkan": "catalog", "nama": "catalog", "hapus": "catalog",
+            "aktifkan": "catalog",
+            "nama": (tab if tab in ("overview", "catalog") else "catalog"),
+            "hapus": "catalog",
             "hapus_adaptasi": "rules", "ambang": "rules",
         }.get(aksi, tab)
         tab = target_tab
@@ -921,32 +938,39 @@ def model():
             elif aksi == "aktifkan":
                 versi = f.get("versi", "").strip()
                 entri = katalog_model.aktifkan(folder, versi, oleh=p["username"])
+                v_lbl = entri.get("versi_label") or entri["versi"]
                 catat_audit("MODEL_AKTIFKAN", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s (%s)" % (entri["versi"], entri.get("nama") or "-"))
+                            ket="%s %s (%s)" % (entri.get("nama") or "-", v_lbl, entri["versi"]))
                 session["_kilas_ok"] = "Model %s (%s) activated. The engine reloads automatically without restart." % (
-                    entri.get("nama") or entri["versi"], entri["versi"])
+                    entri.get("nama") or katalog_model.NAMA_MODEL_BAWAAN, v_lbl)
             elif aksi == "nama":
                 versi = f.get("versi", "").strip()
                 nama = f.get("nama", "").strip()
-                entri = katalog_model.ubah_nama(folder, versi, nama, oleh=p["username"])
+                versi_label = f.get("versi_label", "").strip()
+                entri = katalog_model.ubah_nama(folder, versi, nama, versi_label=(versi_label or None), oleh=p["username"])
+                v_lbl = entri.get("versi_label") or entri["versi"]
                 catat_audit("MODEL_NAMA", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s -> %s" % (entri["versi"], entri["nama"]))
-                session["_kilas_ok"] = "Model profile %s renamed to “%s”." % (entri["versi"], entri["nama"])
+                            ket="%s -> %s (%s)" % (entri["versi"], entri["nama"], v_lbl))
+                session["_kilas_ok"] = "Model updated to “%s” (%s)." % (entri["nama"], v_lbl)
             elif aksi == "hapus":
                 versi = f.get("versi", "").strip()
                 dihapus = katalog_model.hapus(folder, versi, oleh=p["username"])
                 if dihapus is None:
                     raise ValueError("Model version not found in catalog.")
-                catat_audit("MODEL_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200, ket=dihapus["versi"])
-                session["_kilas_ok"] = "Model %s deleted from catalog." % dihapus["versi"]
+                v_lbl = dihapus.get("versi_label") or dihapus["versi"]
+                catat_audit("MODEL_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200,
+                            ket="%s (%s)" % (v_lbl, dihapus["versi"]))
+                session["_kilas_ok"] = "Model %s (%s) deleted from catalog." % (
+                    dihapus.get("nama") or katalog_model.NAMA_MODEL_BAWAAN, v_lbl)
             elif aksi == "hapus_adaptasi":
                 id_at = f.get("id_aturan", "").strip()
                 baru = katalog_model.hapus_adaptasi(folder, id_at, oleh=p["username"])
                 if baru is None:
                     raise ValueError("Adaptation rule not found on active model.")
+                v_lbl = baru.get("versi_label") or baru["versi"]
                 catat_audit("ADAPTASI_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s (model %s)" % (id_at, baru["versi"]))
-                session["_kilas_ok"] = "Adaptation rule %s removed in version %s." % (id_at, baru["versi"])
+                            ket="%s (model %s / %s)" % (id_at, v_lbl, baru["versi"]))
+                session["_kilas_ok"] = "Adaptation rule %s removed in version %s." % (id_at, v_lbl)
             elif aksi == "ambang":
                 isi_ambang = {"cont_a": f.get("cont_a", "").strip(), "cont_c": f.get("cont_c", "").strip(),
                               "nama": f.get("nama", "").strip()[:80], "alasan": f.get("alasan", "").strip()[:200]}
@@ -958,11 +982,12 @@ def model():
                     nama=isi_ambang["nama"], alasan=isi_ambang["alasan"],
                     oleh=p["username"], aktifkan_langsung=True,
                 )
+                v_lbl = baru.get("versi_label") or baru["versi"]
                 catat_audit("MODEL_AMBANG", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s <- %s (A=%s, C=%s)" % (
-                                baru["versi"], baru.get("induk") or "-",
+                            ket="%s (%s) <- %s (A=%s, C=%s)" % (
+                                v_lbl, baru["versi"], baru.get("induk") or "-",
                                 baru["A"].get("contamination"), baru["C"].get("contamination")))
-                session["_kilas_ok"] = "New derived version %s created and activated. Previous version remains saved for rollback." % baru["versi"]
+                session["_kilas_ok"] = "New derived version %s created and activated. Previous version remains saved for rollback." % v_lbl
             else:
                 raise ValueError("Unknown model action.")
         except ValueError as e:
@@ -985,7 +1010,11 @@ def model():
 
     katalog = baca_katalog() if siap else {"aktif": None, "mode": live_mode or "A+C", "revisi": 0, "model": []}
     aktif_katalog = katalog_model.cari(katalog, katalog.get("aktif")) if katalog["model"] else None
-    info = aktif_katalog or (riwayat[0]["info"] if riwayat else None)
+    info = aktif_katalog or (dict(riwayat[0]["info"]) if riwayat else None)
+    if info:
+        info = dict(info)
+        info["nama"] = katalog_model._nama_bersih(info.get("nama"), info.get("versi", ""))
+        info["versi_label"] = info.get("versi_label") or "v1.0"
     mode_aktif = katalog.get("mode") if katalog["model"] else (info.get("mode", "A+C") if info else "A+C")
     sinkron = (not aktif_katalog or live_versi is None
                or (live_versi == aktif_katalog["versi"] and (live_mode or "A+C") == mode_aktif))
@@ -1015,12 +1044,16 @@ def model():
 
     daftar_model = []
     if siap and katalog["model"]:
+        v_to_lbl = {m["versi"]: (m.get("versi_label") or "v1.0") for m in katalog["model"]}
         for m in katalog["model"]:
             st_v = stat_versi.get(m["versi"]) or {}
+            ind = m.get("induk")
             daftar_model.append({
                 "versi": m["versi"],
-                "nama": m.get("nama") or m["versi"],
-                "induk": m.get("induk"),
+                "versi_label": m.get("versi_label") or "v1.0",
+                "nama": katalog_model._nama_bersih(m.get("nama"), m["versi"]),
+                "induk": ind,
+                "induk_label": v_to_lbl.get(ind, ind) if ind else None,
                 "alasan": m.get("alasan") or "initial training",
                 "oleh": m.get("oleh") or "",
                 "aktif": (m["versi"] == katalog.get("aktif")),
@@ -1034,12 +1067,16 @@ def model():
                 "C": m.get("C") or {},
             })
     else:
+        total_r = len(riwayat)
         for i, r in enumerate(riwayat):
             inf = r["info"]
+            v_lbl = inf.get("versi_label") or ("v1.%d" % max(0, total_r - 1 - i))
             daftar_model.append({
                 "versi": r["versi"],
-                "nama": inf.get("nama") or r["versi"],
+                "versi_label": v_lbl,
+                "nama": katalog_model._nama_bersih(inf.get("nama"), r["versi"]),
                 "induk": inf.get("induk"),
+                "induk_label": inf.get("induk"),
                 "alasan": inf.get("alasan") or ("retraining" if inf.get("evaluasi_umpan_balik") else "initial training"),
                 "oleh": inf.get("oleh") or "",
                 "aktif": (i == 0),
@@ -1076,6 +1113,7 @@ def unggah_model():
     folder = current_app.config["MODEL_DIR"]
     berkas = request.files.get("berkas")
     nama = request.form.get("nama", "").strip()[:80]
+    versi_label = request.form.get("versi_label", "").strip()[:24]
     alasan = request.form.get("alasan", "").strip()[:200]
     sha_harap = request.form.get("sha256", "").strip()
     aktifkan = request.form.get("aktifkan") == "1"
@@ -1114,7 +1152,7 @@ def unggah_model():
         p = pengguna_aktif()
         katalog_model.antre_impor(
             folder, nama_sementara, sha, nama=nama, alasan=alasan, oleh=p["username"],
-            sha_diharapkan=sha_harap, aktifkan=aktifkan,
+            sha_diharapkan=sha_harap, aktifkan=aktifkan, versi_label=versi_label,
         )
         catat_audit("MODEL_UNGGAH", aktor=p["username"], ip=ip_klien(), sha=sha, ukuran=total, kode=200,
                     ket="%s (%s)" % (nama or berkas.filename[:60], "activate immediately" if aktifkan else "stored"))
@@ -1464,36 +1502,38 @@ def terapkan_umpan_balik(ub_id):
             )
             baru = katalog_model.tambah_adaptasi(
                 current_app.config["MODEL_DIR"], aturan,
-                nama="Review #%d" % ub_id,
+                nama="",
                 alasan="review #%d (%s · %s)" % (ub_id, label_ad, r["src_ip"]),
                 oleh=p["username"], **kw_amb,
             )
+            v_lbl = baru.get("versi_label") or baru["versi"]
             audit_jenis = "ADAPTASI_TAMBAH"
-            audit_ket = "#%d %s -> %s (model %s, mode=%s)" % (ub_id, r["src_ip"], label_ad, baru["versi"], aturan["mode_cocok"])
+            audit_ket = "#%d %s -> %s (model %s / %s, mode=%s)" % (ub_id, r["src_ip"], label_ad, v_lbl, baru["versi"], aturan["mode_cocok"])
         else:
             if not kw_amb:
                 raise ValueError("Detection log is unavailable for adaptation feature extraction.")
             baru = katalog_model.buat_turunan_ambang(
                 current_app.config["MODEL_DIR"],
-                nama="Review #%d" % ub_id,
+                nama="",
                 alasan="review #%d (%s)" % (ub_id, r["src_ip"]),
                 oleh=p["username"], aktifkan_langsung=True, **kw_amb,
             )
+            v_lbl = baru.get("versi_label") or baru["versi"]
             audit_jenis = "MODEL_AMBANG"
-            audit_ket = "review #%d -> %s" % (ub_id, baru["versi"])
+            audit_ket = "review #%d -> %s (%s)" % (ub_id, v_lbl, baru["versi"])
     except ValueError as e:
         catat_audit("ADAPTASI_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket="#%d: %s" % (ub_id, e))
         session["_kilas_galat"] = str(e)
         return redirect(url_for("deteksi.rincian_umpan_balik", ub_id=ub_id))
 
-    catatan = "automatically applied on model %s (%s)" % (baru["versi"], label_ad)
+    catatan = "automatically applied on model %s (%s)" % (v_lbl, label_ad)
     db_pen.execute("UPDATE umpan_balik SET status = 'selesai', selesai_utc = ?, catatan_selesai = ? WHERE id = ?",
                    (sekarang(), catatan, ub_id))
     db_pen.commit()
     catat_audit(audit_jenis, aktor=p["username"], ip=ip_klien(), kode=200, ket=audit_ket)
     session["_kilas_ok"] = (
-        "Adaptation (%s) and update applied as model version %s. Similar traffic will be matched automatically."
-        % ("ANOMALY" if label_ad == "anomali" else "NORMAL", baru["versi"])
+        "Adaptation (%s) and update applied as model %s (%s). Similar traffic will be matched automatically."
+        % ("ANOMALY" if label_ad == "anomali" else "NORMAL", baru.get("nama") or katalog_model.NAMA_MODEL_BAWAAN, v_lbl)
     )
     return redirect(url_for("deteksi.rincian_umpan_balik", ub_id=ub_id))
 

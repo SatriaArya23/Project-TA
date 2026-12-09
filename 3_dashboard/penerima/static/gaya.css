@@ -702,8 +702,9 @@ tr.baris-aktif td { background: var(--aksen-lembut); }
   border: 1px solid var(--garis-kuat); border-radius: 4px; background: var(--panel-2); color: var(--teks); }
 .nama-popover summary::-webkit-details-marker { display: none; }
 .nama-popover summary:hover { border-color: var(--aksen); }
-.nama-popover-form { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
-.nama-popover-form input, .nama-popover-form select { width: 175px; padding: 4px 8px; font-size: 12px; }
+.nama-popover-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.nama-popover-form input, .nama-popover-form select { width: 160px; padding: 4px 8px; font-size: 12px; }
+.nama-popover-form input.versi-input { width: 78px; }
 
 .cek-baris { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-weight: 400; color: var(--teks); cursor: pointer; }
 .cek-baris input[type=checkbox] { width: auto; margin: 0; }

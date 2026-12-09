@@ -49,7 +49,11 @@ MODE_LABEL = {"A+C": "Dual-IF", "A": "IF-Flow saja", "C": "IF-Agg saja"}
 
 BATAS_CONTAMINATION_MIN = {"A": 0.0001, "C": 0.0005}
 BATAS_CONTAMINATION_MAKS = dict(BATAS_CONTAMINATION)     # A <= 0.01 (1%), C <= 0.05 (5%)
+NAMA_MODEL_BAWAAN = "ASUNA Dual-IF"
 _NAMA_AMAN = re.compile(r"^[A-Za-z0-9._-]+$")
+_VERSI_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,23}$")
+_SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)$", re.IGNORECASE)
+_ID_MENTAH_RE = re.compile(r"^m\d{8}-\d{6}(?:-\d+)?$")
 
 
 def sekarang_utc():
@@ -58,6 +62,84 @@ def sekarang_utc():
 
 def versi_baru():
     return datetime.now(timezone.utc).strftime("m%Y%m%d-%H%M%S-%f")[:-3]
+
+
+def normalisasi_versi_label(teks):
+    """Validasi & rapikan label versi semantik (mis. '2.0' -> 'v2.0', 'v1.1' -> 'v1.1')."""
+    t = (teks or "").strip()[:24]
+    if not t:
+        return ""
+    if not _VERSI_LABEL_RE.match(t):
+        raise ValueError("Invalid version format. Use letters, digits, dots, or hyphens (e.g. v1.0, v2.1).")
+    if t[0].isdigit():
+        t = "v" + t
+    return t
+
+
+def _parse_semver(label):
+    m = _SEMVER_RE.match((label or "").strip())
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def _nama_bersih(nama, versi=""):
+    n = (nama or "").strip()[:80]
+    if not n or n == versi or _ID_MENTAH_RE.match(n):
+        return NAMA_MODEL_BAWAAN
+    return n
+
+
+def _versi_label_berikut(model_list, induk_entri=None):
+    """Hitung versi semantik berikutnya: vX.0 untuk model baru, vX.(Y+1) untuk turunan/adaptasi."""
+    parsed = [_parse_semver(m.get("versi_label")) for m in (model_list or [])]
+    parsed = [p for p in parsed if p is not None]
+    if induk_entri is not None:
+        p_ind = _parse_semver(induk_entri.get("versi_label"))
+        maj = p_ind[0] if p_ind else (max((x[0] for x in parsed), default=1))
+        min_maks = max((x[1] for x in parsed if x[0] == maj), default=(p_ind[1] if p_ind else 0))
+        return "v%d.%d" % (maj, min_maks + 1)
+    maj_maks = max((x[0] for x in parsed), default=0)
+    return "v%d.0" % (maj_maks + 1)
+
+
+def _lengkapi_label_tampil(model_list):
+    """Lengkapi `versi_label` (v1.0, v1.1, v2.0, ...) dan `nama` manusiawi untuk model lama tanpa memutus ID internal."""
+    if not model_list:
+        return
+    # Iterasi dari tertua -> terbaru agar penomoran deterministik
+    by_id = {}
+    hutan_major = {}
+    major_terakhir = 0
+    minor_per_major = {}
+    for m in reversed(model_list):
+        v = m.get("versi", "")
+        m["nama"] = _nama_bersih(m.get("nama"), v)
+        vl = (m.get("versi_label") or "").strip()
+        if vl:
+            p = _parse_semver(vl)
+            if p:
+                major_terakhir = max(major_terakhir, p[0])
+                minor_per_major[p[0]] = max(minor_per_major.get(p[0], 0), p[1])
+                hutan_major.setdefault(m.get("hutan") or v, p[0])
+        else:
+            induk = by_id.get(m.get("induk"))
+            hutan = m.get("hutan") or v
+            if induk is not None:
+                p_ind = _parse_semver(induk.get("versi_label"))
+                maj = p_ind[0] if p_ind else hutan_major.get(hutan, max(1, major_terakhir))
+                mn = minor_per_major.get(maj, 0) + 1
+                minor_per_major[maj] = mn
+                m["versi_label"] = "v%d.%d" % (maj, mn)
+            elif hutan in hutan_major:
+                maj = hutan_major[hutan]
+                mn = minor_per_major.get(maj, 0) + 1
+                minor_per_major[maj] = mn
+                m["versi_label"] = "v%d.%d" % (maj, mn)
+            else:
+                major_terakhir += 1
+                hutan_major[hutan] = major_terakhir
+                minor_per_major[major_terakhir] = 0
+                m["versi_label"] = "v%d.0" % major_terakhir
+        by_id[v] = m
 
 
 def path_katalog(folder=DIR_BAWAAN):
@@ -125,18 +207,20 @@ def hapus_antrean_impor(folder=DIR_BAWAAN):
 
 
 def antre_impor(folder, nama_berkas_masuk, sha256, nama="", alasan="", oleh="",
-                sha_diharapkan="", aktifkan=False):
+                sha_diharapkan="", aktifkan=False, versi_label=""):
     """Daftarkan tugas validasi & impor berkas .joblib yang baru diunggah oleh admin."""
     nama_berkas_masuk = nama_berkas_aman(nama_berkas_masuk)
     sha_harap = (sha_diharapkan or "").strip().lower()
     if sha_harap and not re.match(r"^[0-9a-f]{64}$", sha_harap):
         raise ValueError("Format SHA-256 tidak valid (harus 64 karakter heksadesimal).")
+    vl = normalisasi_versi_label(versi_label) if versi_label else ""
     tugas = {
         "id": versi_baru(),
         "berkas_masuk": nama_berkas_masuk,
         "sha256": (sha256 or "").strip().lower(),
         "sha_diharapkan": sha_harap,
         "nama": (nama or "").strip()[:80],
+        "versi_label": vl,
         "alasan": (alasan or "").strip()[:200] or "diunggah lewat dashboard",
         "oleh": oleh,
         "aktifkan": bool(aktifkan),
@@ -197,6 +281,7 @@ def _baca_tanpa_kunci(folder):
     if hasil.get("mode") not in MODE_VALID:
         hasil["mode"] = "A+C"
     hasil["model"] = [m for m in (hasil.get("model") or []) if isinstance(m, dict) and m.get("versi")]
+    _lengkapi_label_tampil(hasil["model"])
     hasil["revisi"] = int(hasil.get("revisi") or 0)
     return hasil
 
@@ -272,27 +357,29 @@ def _entri_dari_ringkas(ringkas, berkas, nama=None, oleh="sistem"):
     return entri
 
 
-def daftar_dari_file(folder, path_joblib, ringkas_info, nama=None, oleh="sistem", aktifkan=False):
+def daftar_dari_file(folder, path_joblib, ringkas_info, nama=None, oleh="sistem", aktifkan=False, versi_label=""):
     """Daftarkan berkas .joblib ke katalog bersama (menyalin ke folder bersama bila belum ada)."""
     versi = ringkas_info.get("versi") or versi_baru()
     berkas = nama_berkas_aman("%s.joblib" % versi)
     tujuan = os.path.join(folder, berkas)
+    vl_req = normalisasi_versi_label(versi_label) if versi_label else ""
     with _kunci(folder):
         data = _baca_tanpa_kunci(folder)
         if os.path.abspath(path_joblib) != os.path.abspath(tujuan) and not os.path.exists(tujuan):
             _salin_joblib(path_joblib, tujuan)
         ada = cari(data, versi)
         if ada is None:
-            entri = _entri_dari_ringkas(ringkas_info, berkas, nama=nama or "Model Awal", oleh=oleh)
+            entri = _entri_dari_ringkas(ringkas_info, berkas, nama=nama or NAMA_MODEL_BAWAAN, oleh=oleh)
+            entri["versi_label"] = vl_req or normalisasi_versi_label(entri.get("versi_label") or "") or _versi_label_berikut(data["model"])
             data["model"].insert(0, entri)
         else:
             entri = ada
             if nama:
                 entri["nama"] = nama.strip()[:80]
+            if vl_req:
+                entri["versi_label"] = vl_req
             if not entri.get("berkas"):
                 entri["berkas"] = berkas
-        if "adaptasi" in entri:
-            pass
         if aktifkan or not data.get("aktif"):
             data["aktif"] = entri["versi"]
             data["revisi"] += 1
@@ -305,7 +392,7 @@ def daftar_dari_file(folder, path_joblib, ringkas_info, nama=None, oleh="sistem"
 def pastikan_awal(folder, path_joblib, ringkas_info):
     """Dipanggil modul deteksi saat mulai: pastikan model awal terdaftar, lalu kembalikan
     (data_katalog, entri_aktif) agar pilihan model/mode/ambang admin tetap berlaku saat restart."""
-    daftar_dari_file(folder, path_joblib, ringkas_info, nama=ringkas_info.get("nama") or "Baseline Awal",
+    daftar_dari_file(folder, path_joblib, ringkas_info, nama=ringkas_info.get("nama") or NAMA_MODEL_BAWAAN,
                      oleh="sistem", aktifkan=False)
     data = baca(folder)
     entri = cari(data, data.get("aktif"))
@@ -348,17 +435,20 @@ def aktifkan(folder, versi, oleh=""):
         return entri
 
 
-def ubah_nama(folder, versi, nama, oleh=""):
-    """Ubah nama profil / label manusiawi sebuah model di katalog."""
+def ubah_nama(folder, versi, nama, versi_label=None, oleh=""):
+    """Ubah nama profil & opsional label versi semantik (mis. v1.1, v2.0) sebuah model di katalog."""
     nama = (nama or "").strip()[:80]
     if not nama:
-        raise ValueError("Nama profil model tidak boleh kosong.")
+        raise ValueError("Model name cannot be empty.")
+    vl = normalisasi_versi_label(versi_label) if versi_label is not None and str(versi_label).strip() else None
     with _kunci(folder):
         data = _baca_tanpa_kunci(folder)
         entri = cari(data, versi)
         if entri is None:
             raise ValueError("Versi model %s tidak ditemukan di katalog." % versi)
         entri["nama"] = nama
+        if vl is not None:
+            entri["versi_label"] = vl
         if data.get("aktif") == versi:
             data["revisi"] += 1
         data["diperbarui_utc"] = sekarang_utc()
@@ -431,12 +521,13 @@ def buat_turunan_ambang(folder, versi_sumber=None, contamination_a=None, contami
             time.sleep(0.002)
             v = versi_baru()
         baru["versi"] = v
+        baru["versi_label"] = _versi_label_berikut(data["model"], induk_entri=sumber)
         baru["induk"] = sumber["versi"]
         baru["hutan"] = sumber.get("hutan") or sumber["versi"]
         baru["dilatih_utc"] = sumber.get("dilatih_utc")
         baru["dibuat_utc"] = sekarang_utc()
         baru["alasan"] = (alasan or "").strip()[:200] or "penyesuaian ambang dari dashboard"
-        baru["nama"] = (nama or "").strip()[:80] or ("%s (disesuaikan)" % (sumber.get("nama") or sumber["versi"]))[:80]
+        baru["nama"] = (nama or "").strip()[:80] or _nama_bersih(sumber.get("nama"), sumber["versi"])
         baru["oleh"] = oleh
         baru["riwayat_ambang"] = riwayat
 
@@ -486,8 +577,9 @@ def tambah_adaptasi(folder, aturan, versi_sumber=None, contamination_a=None, con
 
         label_teks = "anomali" if aturan.get("label") == "anomali" else "bukan anomali"
         alasan_teks = (alasan or "").strip()[:200] or ("adaptasi %s (%s)" % (label_teks, aturan.get("src_ip") or "-"))
-        nama_teks = (nama or "").strip()[:80] or (sumber.get("nama") or sumber["versi"])
+        nama_teks = (nama or "").strip()[:80] or _nama_bersih(sumber.get("nama"), sumber["versi"])
         baru = _salin_turunan_katalog(sumber, v, alasan_teks, nama=nama_teks, oleh=oleh)
+        baru["versi_label"] = _versi_label_berikut(data["model"], induk_entri=sumber)
 
         # Opsional perbarui ambang sekaligus jika ikut diusulkan
         riwayat = list(baru.get("riwayat_ambang") or [])
@@ -544,7 +636,8 @@ def hapus_adaptasi(folder, id_aturan, oleh=""):
             time.sleep(0.002)
             v = versi_baru()
         baru = _salin_turunan_katalog(sumber, v, "hapus aturan adaptasi %s" % id_aturan,
-                                      nama=sumber.get("nama") or sumber["versi"], oleh=oleh)
+                                      nama=_nama_bersih(sumber.get("nama"), sumber["versi"]), oleh=oleh)
+        baru["versi_label"] = _versi_label_berikut(data["model"], induk_entri=sumber)
         baru["adaptasi"] = sisa
         data["model"].insert(0, baru)
         data["aktif"] = v

@@ -38,7 +38,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <div class="model-form-grid">
       <label><span class="lbl-judul">Organization / Company Name <span class="redup">(optional)</span></span>
-        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. PT Hotdog Water Sport">
+        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. Acme Cloud Corp">
       </label>
       <label><span class="lbl-judul">Sidebar Subtitle</span>
         <input name="tagline_organisasi" value="{{ branding.tagline_organisasi }}" maxlength="80" placeholder="e.g. Anomaly Surveillance &amp; Network Alerts">

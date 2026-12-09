@@ -159,9 +159,10 @@ def validasi_dan_impor(folder=katalog_model.DIR_BAWAAN, path_audit=audit_bersama
     if peringatan:
         ringkas["peringatan_impor"] = peringatan[:3]
 
-    nama_profil = tugas.get("nama") or ringkas.get("nama") or ("Model Unggahan %s" % ringkas["versi"])
+    nama_profil = tugas.get("nama") or ringkas.get("nama") or katalog_model.NAMA_MODEL_BAWAAN
     entri = katalog_model.daftar_dari_file(
         folder, path_masuk, ringkas, nama=nama_profil,
+        versi_label=tugas.get("versi_label") or "",
         oleh=tugas.get("oleh") or "admin", aktifkan=bool(tugas.get("aktifkan")),
     )
 

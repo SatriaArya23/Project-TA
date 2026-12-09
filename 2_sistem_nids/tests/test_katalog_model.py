@@ -167,3 +167,33 @@ def test_detektor_hot_reload_tanpa_restart(tmp_path):
     versi_log = [r[0] for r in log.db.execute("SELECT versi FROM model ORDER BY id").fetchall()]
     assert versi_log == ["v1-awal", v_amb["versi"], "v2-baru"]
     log.tutup()
+
+
+def test_versi_semantik_dan_ubah_nama_versi(tmp_path):
+    kat = str(tmp_path / "katalog_semver")
+    os.makedirs(kat)
+    p1 = str(tmp_path / "m20261208-133959-680.joblib")
+    p2 = str(tmp_path / "m20261209-100000-001.joblib")
+    paket1 = latih(_df_latih(seed=30), contamination_A=0.001, contamination_C=0.005,
+                   info={"versi": "m20261208-133959-680"})
+    paket2 = latih(_df_latih(seed=31), contamination_A=0.002, contamination_C=0.01,
+                   info={"versi": "m20261209-100000-001"})
+    joblib.dump(paket1, p1)
+    joblib.dump(paket2, p2)
+
+    e1 = katalog_model.daftar_dari_file(kat, p1, ModelDeteksi(paket1).ringkas(), oleh="sistem")
+    assert e1["nama"] == "ASUNA Dual-IF" and e1["versi_label"] == "v1.0"
+
+    # Turunan ambang otomatis naik minor -> v1.1 dan mempertahankan nama bersih
+    e1_1 = katalog_model.buat_turunan_ambang(kat, contamination_a=0.005, oleh="admin")
+    assert e1_1["versi_label"] == "v1.1" and e1_1["nama"] == "ASUNA Dual-IF"
+
+    # Model dasar baru otomatis naik major -> v2.0
+    e2 = katalog_model.daftar_dari_file(kat, p2, ModelDeteksi(paket2).ringkas(), nama="ASUNA Pro", oleh="admin")
+    assert e2["versi_label"] == "v2.0" and e2["nama"] == "ASUNA Pro"
+
+    # Ubah nama & versi label secara kustom (angka '2.1' dinormalisasi -> 'v2.1')
+    upd = katalog_model.ubah_nama(kat, e2["versi"], "ASUNA Enterprise", versi_label="2.1", oleh="admin")
+    assert upd["nama"] == "ASUNA Enterprise" and upd["versi_label"] == "v2.1"
+    with pytest.raises(ValueError):
+        katalog_model.ubah_nama(kat, e2["versi"], "Bad", versi_label="v 2/0", oleh="admin")

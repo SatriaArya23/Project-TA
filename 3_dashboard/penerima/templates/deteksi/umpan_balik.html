@@ -1,12 +1,6 @@
 {% extends "dasar.html" %}
 {% block judul %}Review{% endblock %}
 {% block isi %}
-<ol class="alur-ringkas">
-  <li><strong>Report</strong> IP &amp; time range</li>
-  <li><strong>Re-evaluate</strong> safe limits IF-Flow ≤ {{ batas.A }}, IF-Agg ≤ {{ batas.C }}</li>
-  <li><strong>Outcome</strong> threshold suggestion or retraining queue</li>
-</ol>
-
 {% if boleh_lapor %}
 <section class="panel-kartu">
   <div class="panel-kepala">
