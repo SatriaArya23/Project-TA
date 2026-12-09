@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>{% block judul %}Dashboard{% endblock %} · ASUNA NIDS</title>
+<title>{% block judul %}Dashboard{% endblock %} · ASUNA</title>
+<link rel="icon" type="image/png" href="{{ aset('favicon.png') }}">
 <script src="{{ aset('tema.js') }}"></script>
 <script src="{{ aset('grafik.js') }}" defer></script>
 <script src="{{ aset('ai.js') }}" defer></script>
@@ -65,13 +66,19 @@
 <body class="wz-shell">
 <aside class="wz-sidebar sisi" id="sisi" aria-label="Main navigation">
   <div class="wz-sidebar-head">
-    <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}" aria-label="{{ branding.nama_organisasi or 'ASUNA NIDS' }}">
+    <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}" aria-label="{{ branding.nama_organisasi or 'ASUNA' }}">
       {% if branding.logo_berkas %}
       <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
-      {% else %}
-      <span class="asuna-wordmark"><span class="asuna-mark-teks">ASUNA</span></span>
-      {% endif %}
       <span class="wz-brand-sub">{{ branding.nama_organisasi or branding.tagline_organisasi }}</span>
+      {% else %}
+      <span class="wz-brand-lockup">
+        <img class="asuna-mark-pixel" src="{{ aset('asuna-logo.png') }}" alt="">
+        <span class="wz-brand-teks">
+          <span class="asuna-wordmark"><span class="asuna-mark-teks">ASUNA</span></span>
+          <span class="wz-brand-sub">{{ branding.nama_organisasi or branding.tagline_organisasi }}</span>
+        </span>
+      </span>
+      {% endif %}
     </a>
     <button type="button" class="sb-close-btn" data-tutup-sisi aria-label="Close navigation">{{ ikon('x') }}</button>
   </div>

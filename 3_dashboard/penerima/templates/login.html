@@ -7,6 +7,7 @@
       {% if branding.logo_berkas %}
       <img class="login-logo" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
       {% else %}
+      <img class="asuna-mark-pixel login-pixel" src="{{ aset('asuna-logo.png') }}" alt="ASUNA">
       <span class="asuna-wordmark besar"><span class="asuna-mark-teks">ASUNA</span></span>
       {% endif %}
       {% if branding.nama_organisasi %}
