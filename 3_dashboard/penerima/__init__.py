@@ -40,6 +40,8 @@ def create_app(uji=None):
         AI_CONFIG_PATH=os.environ.get("PENERIMA_AI_CONFIG", "/var/lib/nids-bersama/ai_konfig.json"),
         AI_USAGE_EKSTERNAL_PATH=os.environ.get("PENERIMA_AI_USAGE_EKSTERNAL",
                                                "/var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl"),
+        # konfigurasi notifikasi & bot Telegram bersama (Settings > Notifications, hot-reload ke nids-deteksi & nids-bot)
+        TELEGRAM_CONFIG_PATH=os.environ.get("PENERIMA_TELEGRAM_CONFIG", "/var/lib/nids-bersama/telegram_konfig.json"),
         # antrean audit lintas layanan (Telegram Bot, worker impor model)
         AUDIT_EKSTERNAL_PATH=os.environ.get("PENERIMA_AUDIT_EKSTERNAL", "/var/lib/nids-bersama/audit_eksternal.jsonl"),
     )

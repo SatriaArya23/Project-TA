@@ -36,6 +36,7 @@ from nids.laporan import (PERINTAH_MENU, aksi_ai_callback_telegram,   # noqa: E4
                           aksi_blokir_telegram, jawab, panel_ai_telegram)
 from nids.sistem import kondisi                                   # noqa: E402
 from nids.telegram import kirim_telegram, panggil_api             # noqa: E402
+from nids import telegram_konfig                                  # noqa: E402
 
 BATAS_PER_MENIT = 20
 
@@ -158,6 +159,18 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, pa
     cetak("tombol %s oleh %s -> %s" % (aksi, oleh, "terkirim" if ok else "GAGAL: %s" % ket))
 
 
+def _muat_kredensial(path_konfig, env_token, env_chat):
+    """Baca kredensial Telegram efektif (dashboard JSON > env). Kembalikan (token, chat, siap)."""
+    cfg = telegram_konfig.baca_efektif(path_konfig or None, env_token=env_token, env_chat_id=env_chat)
+    return cfg["token"], cfg["chat_id"], bool(cfg["siap"])
+
+
+def _tidur_pantau(detik, berhenti):
+    akhir = time.monotonic() + detik
+    while not berhenti["ya"] and time.monotonic() < akhir:
+        time.sleep(min(0.5, max(0.05, akhir - time.monotonic())))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--log", default="/var/lib/nids-deteksi/deteksi.db")
@@ -165,33 +178,51 @@ def main():
     ap.add_argument("--ai-konfig", default=asisten_ai.PATH_BAWAAN)
     ap.add_argument("--ai-usage", default=asisten_ai.USAGE_PATH_BAWAAN)
     ap.add_argument("--audit-eksternal", default=audit_bersama.PATH_BAWAAN)
+    ap.add_argument("--telegram-konfig", default=os.environ.get("NIDS_TELEGRAM_CONFIG", telegram_konfig.PATH_BAWAAN))
     a = ap.parse_args()
 
-    token = (os.environ.get("TELEGRAM_TOKEN") or "").strip()
-    chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
-    if not token or not chat:
-        cetak("TELEGRAM_TOKEN / TELEGRAM_CHAT_ID belum diatur; bot tidak dijalankan.")
-        return 0
+    env_token = (os.environ.get("TELEGRAM_TOKEN") or "").strip()
+    env_chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
     berhenti = {"ya": False}
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: berhenti.update(ya=True))
 
-    try:
-        panggil_api(token, "setMyCommands", {"commands": [{"command": c, "description": d} for c, d in PERINTAH_MENU]},
-                    batas_waktu=15)
-    except RuntimeError as ex:
-        cetak("setMyCommands gagal:", ex)
+    token_aktif = chat_aktif = ""
+    sudah_tunggu = False
     mulai, offset, jejak = time.time(), None, deque()
-    cetak("bot berjalan (long polling); hanya menjawab chat yang dikonfigurasi")
 
     while not berhenti["ya"]:
+        token, chat, siap = _muat_kredensial(a.telegram_konfig, env_token, env_chat)
+        if not siap:
+            if not sudah_tunggu or token_aktif:
+                cetak("Telegram belum aktif / dijeda; menunggu konfigurasi dari dashboard atau env...")
+                sudah_tunggu = True
+                token_aktif = chat_aktif = ""
+            _tidur_pantau(5, berhenti)
+            continue
+
+        sudah_tunggu = False
+        if token != token_aktif or chat != chat_aktif:
+            perubahan = bool(token_aktif)
+            token_aktif, chat_aktif = token, chat
+            offset = None
+            mulai = time.time()
+            try:
+                panggil_api(token, "setMyCommands",
+                            {"commands": [{"command": c, "description": d} for c, d in PERINTAH_MENU]},
+                            batas_waktu=15)
+            except RuntimeError as ex:
+                cetak("setMyCommands gagal:", ex)
+            cetak("konfigurasi Telegram diperbarui (hot-reload)" if perubahan
+                  else "bot berjalan (long polling); hanya menjawab chat yang dikonfigurasi")
+
         try:
             r = panggil_api(token, "getUpdates",
-                            {"timeout": 50, "offset": offset, "allowed_updates": ["message", "callback_query"]},
-                            batas_waktu=65)
+                            {"timeout": 20, "offset": offset, "allowed_updates": ["message", "callback_query"]},
+                            batas_waktu=30)
         except RuntimeError as ex:
             cetak("getUpdates gagal:", ex)
-            time.sleep(5)
+            _tidur_pantau(5, berhenti)
             continue
         for u in r.get("result", []):
             offset = u["update_id"] + 1

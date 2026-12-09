@@ -28,7 +28,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from flask import Blueprint, Response, abort, current_app, g, redirect, render_template, request, session, url_for
+from flask import (Blueprint, Response, abort, current_app, g, jsonify, redirect, render_template,
+                   request, session, url_for)
 
 from . import grafik, harian, sistem, statistik, waktu  # noqa: F401  (statistik menyiapkan sys.path untuk nids)
 from .db import (catat_audit, catat_penggunaan_ai, koneksi, ringkas_penggunaan_ai, sekarang,
@@ -438,6 +439,85 @@ def grafik_garis_jam(db, akhir_us, hari):
     return grafik.garis(t_aliran), grafik.garis(t_anomali, tinggi=150)
 
 
+def grafik_live(db, jendela="5m"):
+    """Grafik lalu lintas real-time bergulir (5 menit per 5 detik, atau 1 jam per 1 menit)."""
+    jendela = jendela if jendela in ("5m", "1j") else "5m"
+    tz, zlabel = _zona_aktif()
+    kini_us = sekarang_us()
+    s = status_modul(db)
+    akhir_us = akhir_data(db)
+    live_mode = bool(s["aktif"]) or (kini_us - akhir_us <= 300_000_000)
+    acuan_s = (kini_us if live_mode else akhir_us) // 1_000_000
+
+    t_aliran, t_anomali = [], []
+    if jendela == "5m":
+        step, n_pts = 5, 60
+        akhir_b = (acuan_s // step) * step
+        awal_b = akhir_b - (n_pts - 1) * step
+        rows = db.execute(
+            "SELECT (waktu_selesai_us / 5000000) * 5 AS b, COUNT(*) AS n, "
+            "SUM(CASE WHEN oleh != '' THEN 1 ELSE 0 END) AS m "
+            "FROM aliran WHERE waktu_selesai_us >= ? AND waktu_selesai_us < ? GROUP BY b",
+            (awal_b * 1_000_000, (akhir_b + step) * 1_000_000),
+        )
+        per = {int(r[0]): (int(r[1] or 0), int(r[2] or 0)) for r in rows}
+        for i in range(n_pts):
+            ts = awal_b + i * step
+            n, m = per.get(ts, (0, 0))
+            w = datetime.fromtimestamp(ts, timezone.utc).astimezone(tz)
+            w2 = datetime.fromtimestamp(ts + step - 1, timezone.utc).astimezone(tz)
+            lab = "%02d:%02d" % (w.hour, w.minute) if (ts % 60 == 0) else ""
+            kapan = "%02d:%02d:%02d–%02d:%02d:%02d %s" % (
+                w.hour, w.minute, w.second, w2.hour, w2.minute, w2.second, zlabel
+            )
+            t_aliran.append((lab, n, "%s|%s flows inspected" % (kapan, angka(n))))
+            t_anomali.append((lab, m, "%s|%s anomalies" % (kapan, angka(m))))
+        label_jendela = "Last 5 min · 5s buckets · %s" % zlabel
+        satuan_laju = "flows / 5s"
+    else:
+        step, n_pts = 60, 60
+        akhir_b = (acuan_s // step) * step
+        awal_b = akhir_b - (n_pts - 1) * step
+        rows = db.execute(
+            "SELECT menit_utc, aliran, anomali FROM ringkasan WHERE menit_utc >= ? AND menit_utc <= ?",
+            (awal_b, akhir_b),
+        )
+        per = {int(r[0]): (int(r[1] or 0), int(r[2] or 0)) for r in rows}
+        for i in range(n_pts):
+            ts = awal_b + i * step
+            n, m = per.get(ts, (0, 0))
+            w = datetime.fromtimestamp(ts, timezone.utc).astimezone(tz)
+            lab = "%02d:%02d" % (w.hour, w.minute) if (w.minute % 10 == 0) else ""
+            kapan = "%d %s, %02d:%02d %s" % (w.day, waktu.BULAN[w.month - 1], w.hour, w.minute, zlabel)
+            t_aliran.append((lab, n, "%s|%s flows inspected" % (kapan, angka(n))))
+            t_anomali.append((lab, m, "%s|%s anomalies" % (kapan, angka(m))))
+        label_jendela = "Last 1 hour · 1m buckets · %s" % zlabel
+        satuan_laju = "flows / min"
+
+    total_aliran = sum(x[1] for x in t_aliran)
+    total_anomali = sum(x[1] for x in t_anomali)
+    g_aliran = grafik.garis(t_aliran)
+    g_anomali = grafik.garis(t_anomali, tinggi=150)
+    return {
+        "jendela": jendela,
+        "label_jendela": label_jendela,
+        "satuan_laju": satuan_laju,
+        "zona": zlabel,
+        "mode_waktu": "live" if live_mode else "historis",
+        "total_aliran": total_aliran,
+        "total_anomali": total_anomali,
+        "aliran_terakhir": t_aliran[-1][1] if t_aliran else 0,
+        "anomali_terakhir": t_anomali[-1][1] if t_anomali else 0,
+        "g_aliran": g_aliran,
+        "g_anomali": g_anomali,
+        "diperbarui": "%s %s" % (filter_wita_us(akhir_us), zlabel),
+        "terakhir_lalu": filter_lalu_us(s["terakhir_us"]),
+        "sensor_aktif": bool(s["aktif"]),
+        "telegram_aktif": s.get("telegram") == "aktif",
+        "server_us": kini_us,
+    }
+
+
 def tren_sumber_daya(db, akhir_us, hari):
     """Riwayat overhead CPU & RAM VPS selama `hari` hari -> (ringkasan, g_cpu, g_ram) atau (None, None, None)."""
     tz, zlabel = _zona_aktif()
@@ -601,6 +681,19 @@ def _render_ringkasan(rentang_req=None, hasil_ai=None, galat_ai=None):
 @wajib_login
 def ringkasan():
     return _render_ringkasan(request.args.get("rentang"))
+
+
+@bp.get("/api/live-traffic")
+@wajib_login
+def api_live_traffic():
+    """Data JSON ringan untuk grafik lalu lintas real-time (polling 3 detik oleh grafik.js)."""
+    db = db_deteksi()
+    if db is None:
+        return jsonify(error="Detection log not available"), 404
+    jendela = (request.args.get("jendela") or "5m").strip().lower()
+    if jendela not in ("5m", "1j"):
+        jendela = "5m"
+    return jsonify(grafik_live(db, jendela=jendela))
 
 
 @bp.get("/sumber-daya.csv")

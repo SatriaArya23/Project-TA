@@ -46,7 +46,7 @@
 {% set set_active = ep in ('web.pengguna', 'web.ubah_pengguna') %}
 {% set model_tab = cur_tab if (model_active and cur_tab in ('overview', 'catalog', 'rules')) else 'overview' %}
 {% set ai_tab = cur_tab if (ai_active and cur_tab in ('chat', 'usage', 'connections')) else 'chat' %}
-{% set set_tab = cur_tab if (set_active and cur_tab in ('branding', 'users', 'profile')) else 'branding' %}
+{% set set_tab = cur_tab if (set_active and cur_tab in ('branding', 'notifications', 'users', 'profile')) else 'branding' %}
 {% set ns = namespace(judul='Dashboard', subjudul='') %}
 {% if ep == 'deteksi.ringkasan' %}{% set ns.judul = 'Overview' %}
 {% elif ep == 'deteksi.anomali' %}{% set ns.judul = 'Anomalies' %}{% set ns.subjudul = 'All Anomalies' %}
@@ -58,7 +58,7 @@
 {% elif ep == 'deteksi.blokir' %}{% set ns.judul = 'Blocked IPs' %}
 {% elif ep in ('web.beranda', 'web.berkas', 'web.hari') %}{% set ns.judul = 'Traffic Logs' %}
 {% elif ep == 'web.audit' %}{% set ns.judul = 'Audit Log' %}
-{% elif set_active %}{% set ns.judul = 'Settings' %}{% set ns.subjudul = {'branding': 'Organization & Branding', 'users': 'Users & Roles', 'profile': 'Profile & Security'}.get(set_tab, '') %}
+{% elif set_active %}{% set ns.judul = 'Settings' %}{% set ns.subjudul = {'branding': 'Organization & Branding', 'notifications': 'Telegram Notifications', 'users': 'Users & Roles', 'profile': 'Profile & Security'}.get(set_tab, '') %}
 {% elif ep == 'web.akun' %}{% set ns.judul = 'Profile' %}
 {% endif %}
 {% set isi_alat = self.alat()|trim %}
@@ -136,6 +136,7 @@
       </summary>
       <div class="nav-sub">
         <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if set_active and set_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Branding</a>
+        <a href="{{ url_for('web.pengguna', tab='notifications') }}"{% if set_active and set_tab == 'notifications' %} class="aktif" aria-current="page"{% endif %}>Notifications</a>
         <a href="{{ url_for('web.pengguna', tab='users') }}"{% if set_active and set_tab == 'users' %} class="aktif" aria-current="page"{% endif %}>Users &amp; Roles</a>
         <a href="{{ url_for('web.pengguna', tab='profile') }}"{% if set_active and set_tab == 'profile' %} class="aktif" aria-current="page"{% endif %}>Profile &amp; Security</a>
       </div>

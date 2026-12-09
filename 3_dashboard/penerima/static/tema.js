@@ -65,5 +65,14 @@
         btn.setAttribute("title", tampil ? "Hide password" : "Show password");
       });
     });
+
+    document.querySelectorAll("[data-isi-chat-id]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var inp = document.getElementById("tg-chat-id");
+        if (!inp) return;
+        inp.value = btn.dataset.isiChatId || "";
+        inp.focus();
+      });
+    });
   });
 })();

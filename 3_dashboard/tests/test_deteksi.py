@@ -753,3 +753,135 @@ def test_nama_versi_model_semantik_dan_pembersihan_ui(c, app_dasar, db_deteksi, 
     assert "Chat · Summary · IP Analysis · Telegram" not in h_usage
     h_brand = c.get("/pengguna?tab=branding").get_data(as_text=True)
     assert "PT Hotdog Water Sport" not in h_brand and "Acme Cloud Corp" in h_brand
+
+
+def test_live_traffic_api_dan_markup(c, app_dasar, tmp_path):
+    # 1) Tanpa login -> redirect ke /login
+    anon = app_dasar.test_client()
+    assert anon.get("/deteksi/api/live-traffic").status_code == 302
+
+    # 2) Markup Overview menyertakan kontrol Live 5m / Live 1h tanpa inline style
+    h = c.get("/deteksi").get_data(as_text=True)
+    assert "data-live-traffic" in h and "Live 5m" in h and "Live 1h" in h and 'style="' not in h
+
+    # 3) Endpoint live 5m (60 bucket x 5 detik) dan 1j (60 bucket x 1 menit)
+    r5 = c.get("/deteksi/api/live-traffic?jendela=5m")
+    assert r5.status_code == 200 and "no-store" in r5.headers.get("Cache-Control", "")
+    d5 = r5.get_json()
+    assert d5["jendela"] == "5m" and len(d5["g_aliran"]["sasaran"]) == 60 and len(d5["g_anomali"]["sasaran"]) == 60
+    assert d5["total_aliran"] >= 1 and d5["diperbarui"] and d5["zona"]
+
+    r1 = c.get("/deteksi/api/live-traffic?jendela=1j")
+    assert r1.status_code == 200
+    d1 = r1.get_json()
+    assert d1["jendela"] == "1j" and len(d1["g_aliran"]["sasaran"]) == 60 and d1["total_aliran"] >= 1
+
+    # 4) Bila log deteksi belum tersedia -> 404 JSON
+    lama_db = app_dasar.config["DETEKSI_DB"]
+    app_dasar.config["DETEKSI_DB"] = str(tmp_path / "hilang.db")
+    try:
+        assert c.get("/deteksi/api/live-traffic").status_code == 404
+    finally:
+        app_dasar.config["DETEKSI_DB"] = lama_db
+
+
+def test_pengaturan_notifikasi_telegram_dashboard(c, app_dasar, tmp_path):
+    from penerima import db as pdb
+
+    tg_path = str(tmp_path / "telegram_konfig.json")
+    app_dasar.config["TELEGRAM_CONFIG_PATH"] = tg_path
+    tok_rahasia = "8123456789:AAH_rahasia_dashboard_token_xyz"
+    chat_det = "777888999"
+    sent = []
+
+    def fake_api(tok, metode, params=None, batas_waktu=12):
+        assert tok == tok_rahasia
+        if metode == "getMe":
+            return {"ok": True, "result": {"username": "asuna_corp_bot", "first_name": "ASUNA Corp"}}
+        if metode == "getUpdates":
+            return {"ok": True, "result": [
+                {"update_id": 10, "message": {"chat": {"id": int(chat_det), "type": "private", "first_name": "Budi"}}},
+                {"update_id": 11, "message": {"chat": {"id": -1001122334455, "type": "supergroup", "title": "SOC Ops"}}},
+            ]}
+        raise AssertionError(metode)
+
+    def fake_send(tok, cid, teks):
+        sent.append((tok, cid, teks))
+        return True, 1761800000, None
+
+    app_dasar.config["TELEGRAM_API_FN"] = fake_api
+    app_dasar.config["TELEGRAM_SEND_FN"] = fake_send
+
+    # 1) Tab Notifications tampil bersih (sensor fixture punya telegram='aktif' -> Active · Server Env)
+    h0 = c.get("/pengguna?tab=notifications").get_data(as_text=True)
+    assert "Telegram Notifications" in h0 and "Active · Server Env" in h0 and 'style="' not in h0
+    assert "Detect Chat ID" in h0 and "Send Test Alert" in h0
+
+    # 2) Detect Chat ID -> memverifikasi bot, menyimpan token tersamarkan, dan menampilkan daftar chat
+    r_det = c.post("/pengaturan/telegram", data={
+        "csrf": csrf(c, "/pengguna?tab=notifications"),
+        "aksi": "deteksi",
+        "bot_token": tok_rahasia,
+        "aktif": "1",
+    }, follow_redirects=True)
+    h_det = r_det.get_data(as_text=True)
+    assert r_det.status_code == 200
+    assert "@asuna_corp_bot" in h_det and "SOC Ops" in h_det and chat_det in h_det
+    assert tok_rahasia not in h_det           # token mentah TIDAK BOLEH pernah muncul di HTML
+
+    # 3) Save Settings dengan token kosong -> tetap mempertahankan token tersimpan
+    r_save = c.post("/pengaturan/telegram", data={
+        "csrf": csrf(c, "/pengguna?tab=notifications"),
+        "aksi": "simpan",
+        "bot_token": "",
+        "chat_id": chat_det,
+        "nama_server": "Acme Prod VPS",
+        "jeda_menit": "5",
+        "min_aliran": "2",
+        "aktif": "1",
+    }, follow_redirects=True)
+    h_save = r_save.get_data(as_text=True)
+    assert r_save.status_code == 200 and "Connected · Dashboard" in h_save and tok_rahasia not in h_save
+    with open(tg_path, encoding="utf-8") as f:
+        saved = json.load(f)
+    assert saved["token"] == tok_rahasia and saved["chat_id"] == chat_det and saved["jeda_detik"] == 300
+
+    # 4) Send Test Alert menggunakan kredensial tersimpan (tanpa perlu mengetik token lagi)
+    r_uji = c.post("/pengaturan/telegram", data={
+        "csrf": csrf(c, "/pengguna?tab=notifications"),
+        "aksi": "uji",
+    }, follow_redirects=True)
+    h_uji = r_uji.get_data(as_text=True)
+    assert r_uji.status_code == 200 and "Test alert delivered to Chat ID " + chat_det in h_uji
+    assert len(sent) == 1 and sent[0][0] == tok_rahasia and "Acme Prod VPS" in sent[0][2]
+
+    # 5) Audit log mencatat aksi Telegram dengan sumber Web Dashboard & tanpa token mentah
+    with app_dasar.app_context():
+        rows_audit = pdb.koneksi().execute(
+            "SELECT jenis, keterangan FROM audit WHERE jenis IN ('TELEGRAM_KONFIG', 'TELEGRAM_UJI')"
+        ).fetchall()
+    jenis_set = {r["jenis"] for r in rows_audit}
+    assert "TELEGRAM_KONFIG" in jenis_set and "TELEGRAM_UJI" in jenis_set
+    assert all(tok_rahasia not in (r["keterangan"] or "") for r in rows_audit)
+
+    # 6) Analis / viewer tidak boleh mengubah konfigurasi Telegram (403)
+    with app_dasar.app_context():
+        from werkzeug.security import generate_password_hash
+        con = pdb.koneksi()
+        con.execute(
+            "INSERT INTO pengguna(username, hash_sandi, peran, aktif, wajib_ganti_sandi, dibuat_utc) "
+            "VALUES ('analis_tg', ?, 'analis', 1, 0, '2026-01-01T00:00:00Z')",
+            (generate_password_hash("sandi-analis-123"),),
+        )
+        con.commit()
+    ka = app_dasar.test_client()
+    masuk(ka, "analis_tg", "sandi-analis-123")
+    r_forbid = ka.post("/pengaturan/telegram", data={"csrf": csrf(ka, "/deteksi"), "aksi": "simpan"})
+    assert r_forbid.status_code == 403
+
+    # 7) Clear Saved Token mengosongkan kredensial dashboard
+    r_clr = c.post("/pengaturan/telegram", data={
+        "csrf": csrf(c, "/pengguna?tab=notifications"),
+        "aksi": "hapus",
+    }, follow_redirects=True)
+    assert r_clr.status_code == 200 and "Saved dashboard Telegram credentials cleared" in r_clr.get_data(as_text=True)

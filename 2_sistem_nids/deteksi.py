@@ -34,6 +34,7 @@ from nids.model import ModelDeteksi           # noqa: E402
 from nids.pcap import baca_pcap               # noqa: E402
 from nids.sistem import kondisi as kondisi_server  # noqa: E402
 from nids.telegram import Notifikasi          # noqa: E402
+from nids import telegram_konfig              # noqa: E402
 
 
 def kumpulkan(masukan):
@@ -77,12 +78,14 @@ def langsung(a):
     token = (os.environ.get("TELEGRAM_TOKEN") or "").strip() or None
     chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip() or None
     notif = Notifikasi(token, chat, path_log=a.log, jeda_detik=a.jeda_notifikasi, nama_server=a.nama_server,
-                       jendela_detik=model.jendela_detik, min_aliran=a.min_aliran_notifikasi)
+                       jendela_detik=model.jendela_detik, min_aliran=a.min_aliran_notifikasi,
+                       path_konfig=(a.telegram_konfig or None))
     det = Detektor(model, log, notif, jeda_batch_detik=a.jeda_batch,
                    katalog=pengawas, berkas_model=berkas_aktif)
-    log.status(mulai_us=sekarang_us(), berhenti="tidak", nama_server=a.nama_server, antarmuka=a.antarmuka,
-               telegram="aktif" if notif.aktif else "tidak aktif", jeda_notifikasi=a.jeda_notifikasi,
-               min_aliran_notifikasi=a.min_aliran_notifikasi, server_ip=",".join(sorted(det.server_ip)),
+    log.status(mulai_us=sekarang_us(), berhenti="tidak", nama_server=notif.nama_server or a.nama_server,
+               antarmuka=a.antarmuka,
+               telegram="aktif" if notif.aktif else "tidak aktif", jeda_notifikasi=notif.jeda,
+               min_aliran_notifikasi=notif.min_aliran, server_ip=",".join(sorted(det.server_ip)),
                model_versi=det.model.versi, model_mode=det.model.mode)
     log.catat_sumber_daya(kondisi_server())
 
@@ -121,11 +124,19 @@ def langsung(a):
         if p:
             det.paket(p, kini)
         det.detak(kini)
+        if notif.periksa_konfig():
+            cetak("konfigurasi Telegram diperbarui (hot-reload): %s | server=%s | jeda=%ds | min=%d" % (
+                "aktif" if notif.aktif else "tidak aktif", notif.nama_server or "-", notif.jeda, notif.min_aliran))
+            log.status(telegram="aktif" if notif.aktif else "tidak aktif",
+                       nama_server=notif.nama_server or a.nama_server,
+                       jeda_notifikasi=notif.jeda, min_aliran_notifikasi=notif.min_aliran)
         if kini - t_status >= 60_000_000:            # detak jantung untuk dashboard
             t_status = kini
             log.status(terakhir_us=kini, paket=det.pipa.jumlah_paket, aliran=det.jumlah_aliran,
                        anomali=det.jumlah_anomali, antrian=antrian.qsize(), aliran_aktif=len(det.pipa.penyusun.aktif),
                        aliran_keluar=det.jumlah_keluar, anomali_tidak_dikirim=notif.tidak_dikirim,
+                       telegram="aktif" if notif.aktif else "tidak aktif",
+                       nama_server=notif.nama_server or a.nama_server,
                        model_versi=det.model.versi, model_mode=det.model.mode)
             log.catat_sumber_daya(kondisi_server(), waktu_us=kini, antrian=antrian.qsize(),
                                   aliran_aktif=len(det.pipa.penyusun.aktif))
@@ -218,6 +229,8 @@ def main():
     s.add_argument("--retensi-aliran-hari", type=int, default=30, help="lama menyimpan skor semua aliran")
     s.add_argument("--katalog-dir", default=KATALOG_BAWAAN,
                    help="folder katalog model bersama (hot-reload dari dashboard); '' = nonaktif")
+    s.add_argument("--telegram-konfig", default=os.environ.get("NIDS_TELEGRAM_CONFIG", telegram_konfig.PATH_BAWAAN),
+                   help="berkas JSON konfigurasi Telegram bersama (hot-reload dari dashboard); '' = env saja")
     s.set_defaults(f=langsung)
 
     s = sub.add_parser("putar-ulang", help="proses rekaman pcap dengan pipa yang sama")

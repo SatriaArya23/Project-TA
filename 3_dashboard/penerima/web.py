@@ -3,6 +3,8 @@
 import os
 import re
 import secrets
+import sqlite3
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from flask import (Blueprint, Response, abort, current_app, g, redirect, render_template, request, send_file,
@@ -15,6 +17,7 @@ from .db import (baca_pengaturan, catat_audit, koneksi, sekarang, simpan_pengatu
 from .keamanan import (KET_PERAN, PERAN, boleh, catat_gagal_login, cek_csrf, csrf_token, ip_klien, login_diblokir,
                        mulai_sesi, pengguna_aktif, sidik_sandi, wajib_hak, wajib_login)
 from nids import rekam_kendali  # noqa: E402
+from nids import telegram_konfig  # noqa: E402
 
 bp = Blueprint("web", __name__)
 PER_HALAMAN = 50
@@ -298,7 +301,7 @@ KATEGORI_AUDIT = [
     ("deteksi", "Review & Adaptation", ("UMPAN_BALIK", "ADAPTASI_", "UNDUH_KASUS")),
     ("model", "Model Management", ("MODEL_",)),
     ("ai", "AI Assistant", ("AI_", "TELEGRAM_AI")),
-    ("pengguna", "Auth, Users & Branding", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "PENGATURAN_ORG", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
+    ("pengguna", "Auth, Users & Settings", ("LOGIN_", "LOGOUT", "PENGGUNA_", "GANTI_SANDI", "PROFIL_UBAH", "PENGATURAN_ORG", "TELEGRAM_KONFIG", "TELEGRAM_UJI", "TELEGRAM_GAGAL", "AKSES_DITOLAK", "AUDIT_EKSPOR")),
     ("rekaman", "Traffic Capture & PCAP", ("UPLOAD_", "UNDUH", "REKAM_")),
 ]
 _AUDIT_KAT_MAP = {k: awalan for k, _, awalan in KATEGORI_AUDIT}
@@ -336,6 +339,9 @@ LABEL_AUDIT = {
     "AI_CHAT_RESET": "Reset AI Chat",
     "AI_GAGAL": "AI Request Failed",
     "PENGATURAN_ORG": "Update Organization Branding",
+    "TELEGRAM_KONFIG": "Update Telegram Settings",
+    "TELEGRAM_UJI": "Send Telegram Test Alert",
+    "TELEGRAM_GAGAL": "Telegram Action Failed",
     "TELEGRAM_AI": "AI Assistant Command",
     "TELEGRAM_AI_GAGAL": "AI Command Failed",
     "REKAM_MULAI": "Start Traffic Recording",
@@ -365,12 +371,14 @@ def _meta_audit(row):
         kls = "model"
     elif j.startswith(("TELEGRAM_BLOKIR", "TELEGRAM_BUKA", "BLOKIR_", "REKAM_")) or j == "AI_HAPUS":
         kls = "waspada"
-    elif j.startswith(("AI_", "TELEGRAM_AI", "PENGGUNA_")) or j in ("UMPAN_BALIK", "LOGIN_OK", "PROFIL_UBAH", "GANTI_SANDI", "PENGATURAN_ORG"):
+    elif j.startswith(("AI_", "TELEGRAM_AI", "PENGGUNA_")) or j in ("UMPAN_BALIK", "LOGIN_OK", "PROFIL_UBAH", "GANTI_SANDI", "PENGATURAN_ORG", "TELEGRAM_KONFIG", "TELEGRAM_UJI"):
         kls = "ok"
     else:
         kls = "netral"
 
-    if j.startswith("TELEGRAM_") or aktor.startswith(("telegram", "tg:")):
+    if j in ("TELEGRAM_KONFIG", "TELEGRAM_UJI", "TELEGRAM_GAGAL"):
+        sumber = "Web Dashboard"
+    elif j.startswith("TELEGRAM_") or aktor.startswith(("telegram", "tg:")):
         sumber = "Telegram Bot"
     elif j.startswith("UPLOAD_"):
         sumber = "Recorder / API"
@@ -536,7 +544,7 @@ def _hapus_berkas_avatar(nama_berkas):
             pass
 
 
-SETTINGS_TABS = ("branding", "users", "profile")
+SETTINGS_TABS = ("branding", "notifications", "users", "profile")
 
 
 def _settings_tab(val=None, default="branding"):
@@ -549,9 +557,43 @@ def _tujuan_akun(lanjut):
         return None
     if lanjut == "/pengguna":
         return url_for("web.pengguna", tab="profile")
-    if lanjut in ("/pengguna?tab=profile", "/pengguna?tab=branding", "/pengguna?tab=users"):
+    if lanjut in ("/pengguna?tab=profile", "/pengguna?tab=branding", "/pengguna?tab=notifications", "/pengguna?tab=users"):
         return lanjut
     return None
+
+
+def _telegram_siap():
+    path = current_app.config.get("TELEGRAM_CONFIG_PATH")
+    if not path:
+        return False
+    folder = os.path.dirname(os.path.abspath(path))
+    return os.path.isdir(folder) and os.access(folder, os.W_OK)
+
+
+def _status_sensor_deteksi():
+    """Baca tabel status dari deteksi.db secara baca-saja (opsional) untuk mengetahui status Telegram env."""
+    path = current_app.config.get("DETEKSI_DB")
+    if not path or not os.path.isfile(path):
+        return None
+    con = None
+    try:
+        con = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+        return {r[0]: r[1] for r in con.execute("SELECT kunci, nilai FROM status")}
+    except sqlite3.Error:
+        return None
+    finally:
+        if con is not None:
+            con.close()
+
+
+def _info_telegram():
+    path = current_app.config.get("TELEGRAM_CONFIG_PATH")
+    env_tok = (os.environ.get("TELEGRAM_TOKEN") or "").strip() or None
+    env_chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip() or None
+    st = _status_sensor_deteksi()
+    if not path:
+        return telegram_konfig.ringkas_aman(None, env_token=env_tok, env_chat_id=env_chat, status_sensor=st)
+    return telegram_konfig.ringkas_aman(path, env_token=env_tok, env_chat_id=env_chat, status_sensor=st)
 
 
 def sandi_sementara():
@@ -701,6 +743,115 @@ def simpan_organisasi():
     return redirect(url_for("web.pengguna", tab="branding"))
 
 
+@bp.post("/pengaturan/telegram")
+@wajib_login
+def simpan_telegram():
+    """Khusus administrator: konfigurasi Bot Token, Chat ID, deteksi otomatis chat, dan kirim pesan uji Telegram."""
+    cek_csrf()
+    wajib_hak("kelola_pengguna", "Only administrators can manage Telegram notification settings.")
+    if not _telegram_siap():
+        abort(503, "Shared configuration directory is not available on this server.")
+
+    f = request.form
+    p = pengguna_aktif()
+    aksi = (f.get("aksi") or "simpan").strip().lower()
+    path = current_app.config["TELEGRAM_CONFIG_PATH"]
+    env_tok = (os.environ.get("TELEGRAM_TOKEN") or "").strip() or None
+    env_chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip() or None
+    eff = telegram_konfig.baca_efektif(path, env_token=env_tok, env_chat_id=env_chat)
+
+    token_in = (f.get("bot_token") or "").strip()
+    chat_in = (f.get("chat_id") or "").strip()
+    nama_server = (f.get("nama_server") or "").strip()[:80]
+    aktif = f.get("aktif") == "1"
+
+    try:
+        if aksi == "deteksi":
+            tok = token_in or eff["token"]
+            if not tok:
+                raise ValueError("Enter a Telegram Bot Token first before clicking Detect Chat ID.")
+            hasil = telegram_konfig.deteksi_chat(tok, panggil=current_app.config.get("TELEGRAM_API_FN"))
+            # Token terverifikasi valid oleh Telegram getMe -> simpan agar tidak hilang saat halaman dimuat ulang
+            if token_in:
+                telegram_konfig.simpan(
+                    path, token=token_in, chat_id=chat_in or eff["chat_id"],
+                    nama_server=nama_server or eff["nama_server"],
+                    aktif=aktif if eff["ada_berkas"] else True,
+                    oleh=p["username"], izinkan_tanpa_chat=True,
+                )
+            bot_label = ("@" + hasil["bot_username"]) if hasil["bot_username"] else (hasil["bot_nama"] or "Bot")
+            session["_tg_bot"] = bot_label
+            session["_tg_chats"] = hasil["chat"]
+            if hasil["chat"]:
+                if not chat_in and not eff["chat_id"]:
+                    session["_tg_chat_saran"] = hasil["chat"][0]["chat_id"]
+                session["_kilas_ok"] = (
+                    "Bot %s verified! Found %d recent %s — confirm the Recipient Chat ID below and click Save Settings."
+                    % (bot_label, len(hasil["chat"]), "chat" if len(hasil["chat"]) == 1 else "chats")
+                )
+            elif hasil.get("konflik_polling"):
+                session["_kilas_ok"] = (
+                    "Bot %s verified! Another active bot listener is polling this token, so enter your Chat ID manually."
+                    % bot_label
+                )
+            else:
+                session["_kilas_ok"] = (
+                    "Bot %s verified, but no recent messages were found. Open %s in Telegram, send /start, then click Detect Chat ID again."
+                    % (bot_label, bot_label)
+                )
+        elif aksi == "uji":
+            tok = token_in or eff["token"]
+            cid = chat_in or eff["chat_id"]
+            if not tok:
+                raise ValueError("Enter or save a Telegram Bot Token before sending a test alert.")
+            if not cid:
+                raise ValueError("Enter or detect a Recipient Chat ID before sending a test alert.")
+            res = telegram_konfig.uji_kirim(
+                tok, cid, nama_server=(nama_server or eff["nama_server"]),
+                kirim=current_app.config.get("TELEGRAM_SEND_FN"),
+            )
+            catat_audit("TELEGRAM_UJI", aktor=p["username"], ip=ip_klien(), kode=200,
+                        ket="chat_id=%s, latency=%.2fs" % (res["chat_id"], res["latensi_detik"]))
+            session["_kilas_ok"] = "Test alert delivered to Chat ID %s in %.2fs." % (res["chat_id"], res["latensi_detik"])
+        elif aksi == "hapus":
+            telegram_konfig.simpan(path, hapus_token=True, chat_id="", oleh=p["username"], izinkan_tanpa_chat=True)
+            catat_audit("TELEGRAM_KONFIG", aktor=p["username"], ip=ip_klien(), kode=200,
+                        ket="cleared dashboard Telegram credentials")
+            session["_kilas_ok"] = "Saved dashboard Telegram credentials cleared."
+        elif aksi == "simpan":
+            try:
+                jeda_menit = int((f.get("jeda_menit") or "10").strip())
+            except ValueError:
+                raise ValueError("Alert cooldown must be a whole number of minutes (1–120).")
+            if jeda_menit < 1 or jeda_menit > 120:
+                raise ValueError("Alert cooldown must be between 1 and 120 minutes.")
+            try:
+                min_aliran = int((f.get("min_aliran") or "3").strip())
+            except ValueError:
+                raise ValueError("Minimum anomalies per alert must be a whole number (1–50).")
+            res = telegram_konfig.simpan(
+                path,
+                token=(token_in if token_in else None),
+                chat_id=chat_in,
+                nama_server=nama_server,
+                jeda_detik=jeda_menit * 60,
+                min_aliran=min_aliran,
+                aktif=aktif,
+                oleh=p["username"],
+            )
+            catat_audit("TELEGRAM_KONFIG", aktor=p["username"], ip=ip_klien(), kode=200,
+                        ket="enabled=%s, chat_id=%s, cooldown=%dm, min_flows=%d" % (
+                            "yes" if res["aktif"] else "no", res["chat_id"] or "(env)",
+                            res["jeda_menit"], res["min_aliran"]))
+            session["_kilas_ok"] = "Telegram settings saved. Detection sensor and bot will reload automatically within seconds."
+        else:
+            raise ValueError("Unknown Telegram settings action.")
+    except (ValueError, RuntimeError) as ex:
+        catat_audit("TELEGRAM_GAGAL", aktor=p["username"], ip=ip_klien(), kode=400, ket=str(ex)[:200])
+        session["_kilas_galat"] = str(ex)
+    return redirect(url_for("web.pengguna", tab="notifications"))
+
+
 @bp.get("/avatar/<int:uid>")
 @wajib_login
 def avatar_pengguna(uid):
@@ -781,10 +932,15 @@ def daftar_pengguna():
 def tampil_pengguna(pesan=None, baru=None, kode=200, isi=None, ok=None, tab=None):
     ok_kilas = session.pop("_kilas_ok", None)
     galat_kilas = session.pop("_kilas_galat", None)
+    tg_chats = session.pop("_tg_chats", None)
+    tg_bot = session.pop("_tg_bot", None)
+    tg_chat_saran = session.pop("_tg_chat_saran", None)
     cur_tab = _settings_tab(tab)
     return render_template("pengguna.html", rows=daftar_pengguna(), pesan=pesan or galat_kilas, ok=ok or ok_kilas,
                            baru=baru, isi=isi or {}, ket_peran=KET_PERAN, min_sandi=MIN_SANDI,
                            avatar_warna_opsi=AVATAR_WARNA, zona_opsi=waktu.ZONA_OPSI,
+                           tg_siap=_telegram_siap(), tg_info=_info_telegram(),
+                           tg_chats=tg_chats, tg_bot=tg_bot, tg_chat_saran=tg_chat_saran,
                            p=pengguna_aktif(), tab=cur_tab), kode
 
 

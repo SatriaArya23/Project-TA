@@ -4,6 +4,7 @@
 {% set cur_tab = tab or 'branding' %}
 <nav class="wz-page-tabs" aria-label="Settings sections">
   <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if cur_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Branding</a>
+  <a href="{{ url_for('web.pengguna', tab='notifications') }}"{% if cur_tab == 'notifications' %} class="aktif" aria-current="page"{% endif %}>Notifications</a>
   <a href="{{ url_for('web.pengguna', tab='users') }}"{% if cur_tab == 'users' %} class="aktif" aria-current="page"{% endif %}>Users &amp; Roles <span class="wz-count-pill">{{ rows|length }}</span></a>
   <a href="{{ url_for('web.pengguna', tab='profile') }}"{% if cur_tab == 'profile' %} class="aktif" aria-current="page"{% endif %}>Profile &amp; Security</a>
 </nav>
@@ -68,7 +69,117 @@
   </form>
 </section>
 
-{# ================================================================ TAB 2: USERS & ROLES #}
+{# ================================================================ TAB 2: NOTIFICATIONS (TELEGRAM) #}
+{% elif cur_tab == 'notifications' %}
+<section class="panel-kartu">
+  <div class="panel-kepala">
+    <h2>Telegram Notifications</h2>
+    <div class="aksi-baris">
+      {% if tg_info.siap and tg_info.sumber == 'dashboard' %}
+      <span class="lencana ok">Connected · Dashboard</span>
+      {% elif tg_info.siap and tg_info.sumber in ('env', 'server_env') %}
+      <span class="lencana ok">Active · Server Env</span>
+      {% elif not tg_info.aktif %}
+      <span class="lencana waspada">Paused</span>
+      {% elif tg_info.ada_token %}
+      <span class="lencana waspada">Chat ID Needed</span>
+      {% else %}
+      <span class="lencana netral">Not Configured</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if tg_info.sumber == 'server_env' %}
+  <p class="info-baris">Telegram alerts are currently active using server environment credentials. Enter a Bot Token and Recipient Chat ID below whenever you want to manage or replace them from the dashboard.</p>
+  {% elif tg_info.ada_token %}
+  <div class="tg-ringkas">
+    <span><strong>Saved Token:</strong> <code class="mono">{{ tg_info.token_samar }}</code></span>
+    {% if tg_info.chat_id %}<span><strong>Chat ID:</strong> <code class="mono">{{ tg_info.chat_id }}</code></span>{% endif %}
+    {% if tg_info.diperbarui_utc %}<span class="redup">Updated {{ tg_info.diperbarui_utc|wita }}{% if tg_info.diperbarui_oleh %} by {{ tg_info.diperbarui_oleh }}{% endif %}</span>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if not tg_siap %}
+  <p class="peringatan atas-jarak">Shared configuration directory is not writable on this server. Check permissions on <code>/var/lib/nids-bersama</code>.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('web.simpan_telegram') }}" class="formulir form-penuh atas-jarak" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="model-form-grid">
+      <div class="tg-field-col">
+        <label for="tg-token"><span class="lbl-judul">Telegram Bot Token {% if tg_info.ada_token %}<span class="redup">(leave blank to keep saved)</span>{% endif %}</span></label>
+        <div class="wz-field">
+          <input id="tg-token" type="password" name="bot_token" autocomplete="new-password" class="mono"
+                 placeholder="{{ tg_info.token_samar ~ ' (saved)' if tg_info.ada_token else 'e.g. 123456789:AAH...' }}">
+          <button type="button" class="wz-eye-btn" data-lihat-sandi aria-controls="tg-token" aria-label="Show token" aria-pressed="false" title="Show token">
+            <svg class="ikon mata-buka" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="ikon mata-tutup" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5.5c6.2 0 10 6.5 10 6.5a18.2 18.2 0 0 1-3.3 4.1"/><path d="M6.3 6.3A18.3 18.3 0 0 0 2 12s3.8 6.5 10 6.5c1.5 0 2.9-.3 4.2-.8"/></svg>
+          </button>
+        </div>
+      </div>
+      <label><span class="lbl-judul">Recipient Chat ID <span class="redup">(personal or group ID)</span></span>
+        <input id="tg-chat-id" name="chat_id" class="mono" value="{{ tg_chat_saran or tg_info.chat_id }}"
+               placeholder="e.g. 123456789 or -1001234567890">
+      </label>
+    </div>
+
+    {% if tg_chats %}
+    <div class="tg-chat-daftar atas-jarak">
+      <div class="kecil redup">Detected chats{% if tg_bot %} for <strong>{{ tg_bot }}</strong>{% endif %} — click to fill Recipient Chat ID:</div>
+      <div class="aksi-baris">
+        {% for c in tg_chats %}
+        <button type="button" class="tg-chat-pil" data-isi-chat-id="{{ c.chat_id }}">
+          <strong>{{ c.judul }}</strong>
+          <span class="mono">{{ c.chat_id }}</span>
+          <span class="redup">({{ c.tipe }})</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="model-form-grid atas-jarak">
+      <label><span class="lbl-judul">Server Display Name <span class="redup">(shown in Telegram alerts)</span></span>
+        <input name="nama_server" value="{{ tg_info.nama_server }}" maxlength="80" placeholder="e.g. Prod VPS Jakarta">
+      </label>
+      <div class="model-form-grid">
+        <label><span class="lbl-judul">Alert Cooldown <span class="redup">(min)</span></span>
+          <input type="number" name="jeda_menit" min="1" max="120" value="{{ tg_info.jeda_menit }}">
+        </label>
+        <label><span class="lbl-judul">Min Flows / Alert</span>
+          <input type="number" name="min_aliran" min="1" max="50" value="{{ tg_info.min_aliran }}">
+        </label>
+      </div>
+    </div>
+
+    <label class="cek-baris atas-jarak">
+      <input type="checkbox" name="aktif" value="1" {% if tg_info.aktif %}checked{% endif %}>
+      <span>Enable Telegram anomaly alerts and interactive bot commands</span>
+    </label>
+
+    <div class="aksi-form antara">
+      <div class="aksi-baris">
+        <button type="submit" name="aksi" value="deteksi">Detect Chat ID</button>
+        <button type="submit" name="aksi" value="uji">Send Test Alert</button>
+        {% if tg_info.ada_berkas and tg_info.ada_token %}
+        <button type="submit" name="aksi" value="hapus" class="bahaya">Clear Saved Token</button>
+        {% endif %}
+      </div>
+      <button type="submit" name="aksi" value="simpan" class="utama sedang">Save Settings</button>
+    </div>
+  </form>
+  {% endif %}
+
+  <details class="catatan-lipat atas-jarak">
+    <summary>How to connect a Telegram Bot for your server (3 steps)</summary>
+    <ul class="lipat-poin">
+      <li>Open <strong>@BotFather</strong> on Telegram, send <code>/newbot</code>, follow the prompts, and copy the Bot Token into the field above.</li>
+      <li>Open your new bot in Telegram (or add it to your IT/SOC group) and send <code>/start</code>, then click <strong>Detect Chat ID</strong> above to fill the Chat ID automatically.</li>
+      <li>Click <strong>Send Test Alert</strong> to verify delivery, then click <strong>Save Settings</strong>. Both the detection sensor and bot reload automatically without SSH or restarts.</li>
+    </ul>
+  </details>
+</section>
+
+{# ================================================================ TAB 3: USERS & ROLES #}
 {% elif cur_tab == 'users' %}
 <div class="panel-grid-2">
   <section class="panel-kartu">
@@ -111,7 +222,7 @@
         <tr><td>Update own profile and password</td><td>✓</td><td>✓</td><td>✓</td></tr>
         <tr><td>Report missed attacks / false alarms, run reviews, use AI Assistant</td><td>✓</td><td>✓</td><td class="redup">—</td></tr>
         <tr><td>Resolve reviews, adapt models, block IPs, manage AI API keys</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
-        <tr><td>Manage organization branding, users, and role assignments</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
+        <tr><td>Manage organization branding, Telegram notifications, users, and role assignments</td><td>✓</td><td class="redup">—</td><td class="redup">—</td></tr>
       </tbody>
     </table></div>
   </section>

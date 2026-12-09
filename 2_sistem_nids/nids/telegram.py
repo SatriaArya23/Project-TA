@@ -17,6 +17,7 @@ Token bot dan chat ID dibaca dari konfigurasi (berkas rahasia), tidak pernah dit
 import html
 import http.client
 import json
+import os
 import queue
 import socket
 import ssl
@@ -27,9 +28,17 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from .agregasi import subnet
 from .dugaan import dugaan  # noqa: F401  (dipakai susun_pesan; diekspor ulang untuk kompatibilitas)
 from .log_anomali import LogAnomali, sekarang_us
+
+
+def _subnet(ip):
+    """Ringkas alamat IP menjadi subnet /24 (IPv4) atau /64 (IPv6) tanpa memuat numpy/pandas."""
+    ip = str(ip)
+    if ":" in ip:
+        blok = (ip.split("::")[0].split(":") + ["0"] * 4)[:4]
+        return ":".join(blok) + "::/64"
+    return ip.rsplit(".", 1)[0] + ".0/24"
 
 WITA = timezone(timedelta(hours=8))
 BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
@@ -63,7 +72,7 @@ def susun_pesan(ip, kejadian, ditahan, nama_server, jendela_detik):
                   teks_wita(min(k[1]["_mulai_us"] for k in kejadian))),
         "",
         "<b>Dugaan:</b> %s" % dugaan(f),
-        "<b>Sumber:</b> <code>%s</code>  (subnet <code>%s</code>)" % (e(ip), e(subnet(ip))),
+        "<b>Sumber:</b> <code>%s</code>  (subnet <code>%s</code>)" % (e(ip), e(_subnet(ip))),
         "<b>Port tujuan:</b> %s%s" % (", ".join(map(str, port[:10])), " …" if len(port) > 10 else ""),
         "",
         "<b>%d menit terakhir dari sumber ini</b>" % (jendela_detik // 60),
@@ -181,29 +190,90 @@ def panggil_api(token, metode, params=None, batas_waktu=60):
 
 class Notifikasi:
     def __init__(self, token=None, chat_id=None, path_log=None, jeda_detik=600, nama_server="",
-                 jendela_detik=300, kirim=None, jam=time.time, sinkron=False, min_aliran=3, tombol_blokir=True):
-        self.aktif = bool((token and chat_id) or kirim)
-        self.token, self.chat_id = token, chat_id
+                 jendela_detik=300, kirim=None, jam=time.time, sinkron=False, min_aliran=3, tombol_blokir=True,
+                 path_konfig=None, periksa_detik=5):
+        self._env_token = (token or "").strip() or None
+        self._env_chat = (chat_id or "").strip() or None
+        self._env_nama = nama_server or ""
+        self._env_jeda = int(jeda_detik)
+        self._env_min = max(1, int(min_aliran))
+        self.path_konfig = path_konfig or None
+        self._periksa_detik = max(0.0, float(periksa_detik))
+        self._terakhir_cek = 0.0
+        self._mtime_konfig = None
+        self._kunci_konfig = threading.Lock()
+
+        self.token, self.chat_id = self._env_token, self._env_chat
+        self.aktif = bool((self.token and self.chat_id) or kirim)
         self.tombol_blokir = tombol_blokir
         self._kirim_kustom = kirim is not None
-        self.kirim = kirim or (lambda teks, markup=None: kirim_telegram(self.token, self.chat_id, teks,
-                                                                         reply_markup=markup))
-        self.path_log, self.jeda, self.nama_server = path_log, jeda_detik, nama_server
+        self.kirim = kirim or self._kirim_bawaan
+        self.path_log, self.jeda, self.nama_server = path_log, self._env_jeda, self._env_nama
         self.jendela_detik, self.jam, self.sinkron = jendela_detik, jam, sinkron
-        self.min_aliran = max(1, int(min_aliran))
+        self.min_aliran = self._env_min
         self.terakhir, self.ditahan = {}, {}
         self.menunggu = {}                 # ip -> [(waktu, kejadian)] anomali yang belum mencapai ambang notifikasi
         self.tidak_dikirim = 0             # anomali yang tidak pernah mencapai ambang (hanya di log/dashboard)
         self.antrian = queue.Queue(maxsize=1000)
         self._log = None
         self._thread = None
-        if self.aktif and not sinkron:
+        if self.path_konfig and not self._kirim_kustom:
+            self.periksa_konfig(paksa=True)
+        self._pastikan_pekerja()
+
+    def _kirim_bawaan(self, teks, markup=None):
+        with self._kunci_konfig:
+            tok, cid = self.token, self.chat_id
+        if not tok or not cid:
+            return False, None, "Telegram belum dikonfigurasi"
+        return kirim_telegram(tok, cid, teks, reply_markup=markup)
+
+    def _pastikan_pekerja(self):
+        if self.aktif and not self.sinkron and self._thread is None:
             self._thread = threading.Thread(target=self._pekerja, name="telegram", daemon=True)
             self._thread.start()
+
+    def periksa_konfig(self, paksa=False):
+        """Muat ulang konfigurasi Telegram bersama bila berkas berubah (hot-reload). Kembalikan True bila berubah."""
+        if not self.path_konfig or self._kirim_kustom:
+            return False
+        kini = time.monotonic()
+        if not paksa and (kini - self._terakhir_cek) < self._periksa_detik:
+            return False
+        self._terakhir_cek = kini
+        try:
+            mtime = os.stat(self.path_konfig).st_mtime_ns
+        except OSError:
+            mtime = None
+        if not paksa and mtime == self._mtime_konfig:
+            return False
+        from . import telegram_konfig
+        cfg = telegram_konfig.baca_efektif(
+            self.path_konfig,
+            env_token=self._env_token,
+            env_chat_id=self._env_chat,
+            env_nama_server=self._env_nama,
+            env_jeda=self._env_jeda,
+            env_min_aliran=self._env_min,
+        )
+        lama = (self.aktif, self.token, self.chat_id, self.nama_server, self.jeda, self.min_aliran)
+        with self._kunci_konfig:
+            self._mtime_konfig = mtime
+            self.token = cfg["token"] or None
+            self.chat_id = cfg["chat_id"] or None
+            self.nama_server = cfg["nama_server"]
+            self.jeda = cfg["jeda_detik"]
+            self.min_aliran = cfg["min_aliran"]
+            self.aktif = bool(cfg["siap"])
+        self._pastikan_pekerja()
+        baru = (self.aktif, self.token, self.chat_id, self.nama_server, self.jeda, self.min_aliran)
+        return baru != lama
 
     # ------------------------------------------------------------------ dipanggil detektor
     def anomali(self, kejadian):
         """kejadian = list (id, aliran, hasil) dari LogAnomali.catat. Kembalikan jumlah pesan yang diantrekan."""
+        if self.path_konfig and not self._kirim_kustom:
+            self.periksa_konfig()
         if not self.aktif or not kejadian:
             return 0
         per_ip = {}

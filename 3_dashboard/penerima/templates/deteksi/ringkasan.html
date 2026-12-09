@@ -2,7 +2,7 @@
 {% from "_grafik.html" import garis, donat as gambar_donat, segmen as gambar_segmen, meter %}
 {% block judul %}Overview{% endblock %}
 {% block alat %}
-<span class="redup kecil">Updated to {{ akhir|wita_us }} {{ zona_label }}</span>
+<span class="redup kecil" data-live-updated>Updated to {{ akhir|wita_us }} {{ zona_label }}</span>
 <nav class="pil" aria-label="Time range">
   {% for k, v in semua_rentang.items() %}
   <a href="{{ url_for('deteksi.ringkasan', rentang=k) }}" {% if k == rentang %}class="aktif" aria-current="true"{% endif %}>{{ v[0] }}</a>
@@ -40,11 +40,11 @@
   </div>
   <div class="wz-strip-item">
     <dt>Telegram</dt>
-    <dd><span class="wz-tag">{{ 'Active' if s.telegram == 'aktif' else (s.telegram or '—') }}</span></dd>
+    <dd data-live-telegram><span class="wz-tag">{{ 'Active' if s.telegram == 'aktif' else ('Inactive' if s.telegram == 'tidak aktif' else (s.telegram or '—')) }}</span></dd>
   </div>
   <div class="wz-strip-item">
     <dt>Last Heartbeat</dt>
-    <dd>{{ s.terakhir_us|lalu_us }}</dd>
+    <dd data-live-heartbeat>{{ s.terakhir_us|lalu_us }}</dd>
   </div>
 </dl>
 
@@ -101,16 +101,41 @@
 
 {# ---------------------------------------------------------------- Row 1: 2fr (Charts) | 1fr (Anomaly Types) | 1fr (Model Breakdown) #}
 <div class="wz-grid-3">
-  <section class="wz-card">
+  <section class="wz-card" data-live-traffic
+           data-live-url="{{ url_for('deteksi.api_live_traffic') }}"
+           data-static-sub="{{ nama_rentang }} · {{ zona_label }}"
+           data-static-flows="{{ n[0]|angka }} flows"
+           data-rentang="{{ rentang }}">
     <div class="wz-card-head">
-      <h2>Hourly Traffic <span class="redup kecil">{{ nama_rentang }} · {{ zona_label }}</span></h2>
-      <span class="wz-tag">{{ n[0]|angka }} flows</span>
+      <h2 class="live-judul">
+        <span class="live-dot" data-live-dot hidden aria-hidden="true"></span>
+        <span data-live-title>Hourly Traffic</span>
+        <span class="redup kecil" data-live-sub>{{ nama_rentang }} · {{ zona_label }}</span>
+      </h2>
+      <div class="live-kontrol">
+        <div class="live-pil" role="group" aria-label="Traffic chart mode">
+          <button type="button" data-live-mode="5m" title="Real-time scrolling (5-second buckets)">Live 5m</button>
+          <button type="button" data-live-mode="1j" title="Real-time scrolling (1-minute buckets)">Live 1h</button>
+          <button type="button" data-live-mode="statis" class="aktif">{{ nama_rentang }}</button>
+        </div>
+        <span class="wz-tag" data-live-flows>{{ n[0]|angka }} flows</span>
+      </div>
     </div>
     <div class="wz-inner">
-      <h3><span class="kunci s1"></span>Flows Inspected</h3>
-      {{ garis(g_aliran, "Flows inspected per hour", "s1") }}
-      <h3><span class="kunci s2"></span>Flagged Anomalies</h3>
-      {{ garis(g_anomali, "Anomalies per hour", "s2") }}
+      <div class="live-seri-head">
+        <h3><span class="kunci s1"></span>Flows Inspected</h3>
+        <span class="redup kecil mono" data-live-stat="aliran"></span>
+      </div>
+      <div data-live-slot="aliran" data-live-kelas="s1" data-live-aria="Flows inspected">
+        {{ garis(g_aliran, "Flows inspected per hour", "s1") }}
+      </div>
+      <div class="live-seri-head">
+        <h3><span class="kunci s2"></span>Flagged Anomalies</h3>
+        <span class="redup kecil mono" data-live-stat="anomali"></span>
+      </div>
+      <div data-live-slot="anomali" data-live-kelas="s2" data-live-aria="Flagged anomalies">
+        {{ garis(g_anomali, "Anomalies per hour", "s2") }}
+      </div>
     </div>
   </section>
 
