@@ -89,9 +89,7 @@
     </div>
   </div>
 
-  {% if tg_info.sumber == 'server_env' %}
-  <p class="info-baris">Telegram alerts are currently active using server environment credentials. Enter a Bot Token and Recipient Chat ID below whenever you want to manage or replace them from the dashboard.</p>
-  {% elif tg_info.ada_token %}
+  {% if tg_info.ada_token %}
   <div class="tg-ringkas">
     <span><strong>Saved Token:</strong> <code class="mono">{{ tg_info.token_samar }}</code></span>
     {% if tg_info.chat_id %}<span><strong>Chat ID:</strong> <code class="mono">{{ tg_info.chat_id }}</code></span>{% endif %}
