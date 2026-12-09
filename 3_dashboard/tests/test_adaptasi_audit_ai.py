@@ -158,10 +158,11 @@ def test_hampir_anomali_adaptasi_model_dan_hapus(tmp_path):
     assert "Pattern for 203.0.113.51 classified as NORMAL" in h2
     assert ">198.51.100.11</a>" not in h2 and ">203.0.113.51</a>" not in h2
 
-    # Cek sub-tab Thresholds & Rules menampilkan 2 aturan adaptasi aktif, lalu hapus 1 aturan
+    # Cek sub-tab Thresholds & Rules menampilkan 2 aturan adaptasi aktif + Model Evolution Log pada 1 model saja!
     hm = adm.get("/deteksi/model?tab=rules").get_data(as_text=True)
-    assert "Active Adaptation Rules" in hm and "2 rules" in hm and 'style="' not in hm
+    assert "Active Adaptation Rules" in hm and "2 rules" in hm and "Model Evolution Log" in hm and 'style="' not in hm
     kat = katalog_model.baca(app.config["MODEL_DIR"])
+    assert len(kat["model"]) == 1 and kat["model"][0]["versi_label"] == "v1.2"
     aturan = kat["model"][0]["adaptasi"]
     assert len(aturan) == 2
 
@@ -173,6 +174,8 @@ def test_hampir_anomali_adaptasi_model_dan_hapus(tmp_path):
     assert r_del.status_code == 302 and "tab=rules" in r_del.headers["Location"]
     hm2 = adm.get("/deteksi/model?tab=rules").get_data(as_text=True)
     assert "1 rule" in hm2
+    kat2 = katalog_model.baca(app.config["MODEL_DIR"])
+    assert len(kat2["model"]) == 1 and kat2["model"][0]["versi_label"] == "v1.3"
 
     # Pastikan audit mencatat ADAPTASI_TAMBAH dan ADAPTASI_HAPUS
     aud = adm.get("/audit").get_data(as_text=True)

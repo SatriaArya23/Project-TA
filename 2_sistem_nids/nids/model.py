@@ -107,7 +107,7 @@ class ModelDeteksi:
         if "adaptasi" in entri:
             self.adaptasi = list(entri.get("adaptasi") or [])
             self.info["adaptasi"] = self.adaptasi
-        for k in ("nama", "alasan", "induk", "hutan", "riwayat_ambang", "dibuat_utc", "oleh"):
+        for k in ("nama", "versi_label", "alasan", "induk", "hutan", "riwayat_ambang", "riwayat_evolusi", "dibuat_utc", "oleh"):
             if k in entri:
                 self.info[k] = entri[k]
 

@@ -73,7 +73,7 @@
     <form method="post" action="{{ url_for('deteksi.terapkan_umpan_balik', ub_id=r.id) }}" class="aksi-form">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <button type="submit" class="utama sedang">Apply suggested threshold now</button>
-      <span class="redup kecil">Creates a derived model version &amp; activates automatically without restart.</span>
+      <span class="redup kecil">Upgrades the active model in-place &amp; reloads automatically without restart.</span>
     </form>
     {% endif %}
     <details class="catatan-lipat">
@@ -125,8 +125,8 @@ sudo systemctl restart nids-deteksi</pre>
   {% if model_diterapkan %}
   <div class="model-hero atas-jarak">
     <div class="model-hero-judul">
-      <strong>{{ model_diterapkan.nama or model_diterapkan.versi }}</strong>
-      <span class="lencana model">{{ model_diterapkan.versi }}</span>
+      <strong>{{ model_diterapkan.nama or 'ASUNA Dual-IF' }}</strong>
+      <span class="lencana model" title="Internal ID: {{ model_diterapkan.versi }}">{{ model_diterapkan.versi_label or model_diterapkan.versi }}</span>
       {% if model_aktif_katalog %}<span class="lencana ok">Active</span>{% else %}<span class="lencana netral">Stored</span>{% endif %}
       <span class="wz-tag">Mode: {{ mode_label }}</span>
     </div>
@@ -134,7 +134,6 @@ sudo systemctl restart nids-deteksi</pre>
       {% if model_diterapkan.dilatih_utc %}<span><strong>Trained:</strong> {{ model_diterapkan.dilatih_utc|wita }} {{ zona_label }}</span>{% endif %}
       <span><strong>Window:</strong> {{ model_diterapkan.jendela_detik }}s</span>
       {% if model_diterapkan.jumlah_aliran_latih %}<span><strong>Training Flows:</strong> {{ model_diterapkan.jumlah_aliran_latih|angka }}{% if model_diterapkan.jumlah_sumber_intens %} (-{{ model_diterapkan.jumlah_sumber_intens }} intense){% endif %}</span>{% endif %}
-      {% if model_diterapkan.induk %}<span><strong>Derived from:</strong> <code class="mono">{{ model_diterapkan.induk }}</code></span>{% endif %}
     </div>
     <div class="submodel-grid">
       <div class="submodel-box">

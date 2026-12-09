@@ -96,7 +96,7 @@ def test_katalog_lifecycle_validasi_dan_hapus_aman(tmp_path):
     katalog_model.ubah_nama(kat, "m-awal-1", "Baseline Normal", oleh="satria")
     assert katalog_model.cari(katalog_model.baca(kat), "m-awal-1")["nama"] == "Baseline Normal"
 
-    # Buat turunan ambang (tanpa melatih ulang pohon, berbagi berkas joblib yang sama)
+    # Perbarui ambang secara in-place pada model yang sama (tanpa menggandakan baris katalog)
     with pytest.raises(ValueError):
         katalog_model.buat_turunan_ambang(kat, contamination_a=0.50)   # melebihi batas aman 1%
     with pytest.raises(ValueError):
@@ -106,25 +106,27 @@ def test_katalog_lifecycle_validasi_dan_hapus_aman(tmp_path):
         kat, contamination_a=0.005, contamination_c=0.02,
         nama="Lebih Sensitif", alasan="uji sensitivitas", oleh="satria",
     )
-    assert turunan["induk"] == "m-awal-1"
+    assert turunan["versi"] == "m-awal-1"
+    assert turunan["versi_label"] == "v1.1"
     assert turunan["berkas"] == "m-awal-1.joblib"
-    assert katalog_model.baca(kat)["aktif"] == turunan["versi"]
+    assert len(katalog_model.baca(kat)["model"]) == 1          # tetap 1 kastil, tidak beranak-pinak
+    assert katalog_model.baca(kat)["aktif"] == "m-awal-1"
+    assert len(turunan["riwayat_evolusi"]) == 1 and turunan["riwayat_evolusi"][0]["dari"] == "v1.0"
 
     # Tidak boleh menghapus model yang sedang aktif
     with pytest.raises(ValueError):
-        katalog_model.hapus(kat, turunan["versi"])
+        katalog_model.hapus(kat, "m-awal-1")
 
-    # Rollback ke m-awal-1 lalu hapus turunan -> berkas m-awal-1.joblib HARUS tetap ada!
-    katalog_model.aktifkan(kat, "m-awal-1", oleh="satria")
-    assert katalog_model.baca(kat)["aktif"] == "m-awal-1"
-    katalog_model.hapus(kat, turunan["versi"], oleh="satria")
-    assert os.path.exists(os.path.join(kat, "m-awal-1.joblib"))
-
-    # Daftarkan model terpisah kedua, lalu hapus -> berkas m-ramai-2.joblib ikut dibersihkan
+    # Daftarkan model .joblib kedua (baru menambah baris kedua di katalog), aktifkan, lalu hapus
     katalog_model.daftar_dari_file(kat, p2, ModelDeteksi(paket2).ringkas(), nama="Profil Ramai", oleh="satria")
+    assert len(katalog_model.baca(kat)["model"]) == 2
     assert os.path.exists(os.path.join(kat, "m-ramai-2.joblib"))
+    katalog_model.aktifkan(kat, "m-ramai-2", oleh="satria")
+    assert katalog_model.baca(kat)["aktif"] == "m-ramai-2"
+    katalog_model.aktifkan(kat, "m-awal-1", oleh="satria")
     katalog_model.hapus(kat, "m-ramai-2", oleh="satria")
     assert not os.path.exists(os.path.join(kat, "m-ramai-2.joblib"))
+    assert os.path.exists(os.path.join(kat, "m-awal-1.joblib"))
 
 
 def test_detektor_hot_reload_tanpa_restart(tmp_path):
@@ -148,13 +150,14 @@ def test_detektor_hot_reload_tanpa_restart(tmp_path):
     det = Detektor(m1, log=log, katalog=pengawas, berkas_model=os.path.join(kat, "v1-awal.joblib"))
     assert det.model.versi == "v1-awal" and det.model.mode == "A+C"
 
-    # 1) Ubah mode & ambang di katalog (berkas joblib sama -> reload di memori tanpa ganti objek hutan)
+    # 1) Ubah mode & ambang di katalog secara in-place (berkas joblib sama -> reload di memori tanpa ganti objek hutan)
     hutan_awal = det.model.A.model
     katalog_model.atur_mode(kat, "A", oleh="admin")
     v_amb = katalog_model.buat_turunan_ambang(kat, contamination_a=0.008, nama="Sensitif A", oleh="admin")
     jam[0] += 6.0
     assert det.periksa_katalog() is True
-    assert det.model.versi == v_amb["versi"]
+    assert det.model.versi == "v1-awal" and v_amb["versi_label"] == "v1.1"
+    assert det.model.info.get("versi_label") == "v1.1"
     assert det.model.mode == "A"
     assert det.model.A.model is hutan_awal     # hutan sama, tidak memuat ulang dari disk!
 
@@ -165,7 +168,7 @@ def test_detektor_hot_reload_tanpa_restart(tmp_path):
     assert det.model.versi == "v2-baru"
     assert det.model.A.model is not hutan_awal
     versi_log = [r[0] for r in log.db.execute("SELECT versi FROM model ORDER BY id").fetchall()]
-    assert versi_log == ["v1-awal", v_amb["versi"], "v2-baru"]
+    assert versi_log == ["v1-awal", "v2-baru"]
     log.tutup()
 
 
@@ -184,11 +187,12 @@ def test_versi_semantik_dan_ubah_nama_versi(tmp_path):
     e1 = katalog_model.daftar_dari_file(kat, p1, ModelDeteksi(paket1).ringkas(), oleh="sistem")
     assert e1["nama"] == "ASUNA Dual-IF" and e1["versi_label"] == "v1.0"
 
-    # Turunan ambang otomatis naik minor -> v1.1 dan mempertahankan nama bersih
+    # Evolusi ambang otomatis naik minor -> v1.1 di model yang sama dan mempertahankan nama bersih
     e1_1 = katalog_model.buat_turunan_ambang(kat, contamination_a=0.005, oleh="admin")
     assert e1_1["versi_label"] == "v1.1" and e1_1["nama"] == "ASUNA Dual-IF"
+    assert len(katalog_model.baca(kat)["model"]) == 1
 
-    # Model dasar baru otomatis naik major -> v2.0
+    # Model dasar baru (.joblib baru) otomatis naik major -> v2.0
     e2 = katalog_model.daftar_dari_file(kat, p2, ModelDeteksi(paket2).ringkas(), nama="ASUNA Pro", oleh="admin")
     assert e2["versi_label"] == "v2.0" and e2["nama"] == "ASUNA Pro"
 
@@ -197,3 +201,49 @@ def test_versi_semantik_dan_ubah_nama_versi(tmp_path):
     assert upd["nama"] == "ASUNA Enterprise" and upd["versi_label"] == "v2.1"
     with pytest.raises(ValueError):
         katalog_model.ubah_nama(kat, e2["versi"], "Bad", versi_label="v 2/0", oleh="admin")
+
+
+def test_konsolidasi_turunan_lama(tmp_path):
+    """Katalog lama berisi 3 snapshot (v1.0, Umpan balik #7 v1.1, Review #8 v1.2) -> digabung jadi 1 kastil bersih."""
+    import json
+
+    kat = str(tmp_path / "katalog_lama")
+    os.makedirs(kat)
+    base_joblib = os.path.join(kat, "m20261111-121254-521.joblib")
+    with open(base_joblib, "wb") as f:
+        f.write(b"dummy")
+
+    sub_a = {"contamination": 0.001, "ambang": 0.7554, "jumlah_fitur": 68}
+    sub_c0 = {"contamination": 0.0075, "ambang": 0.7243, "jumlah_fitur": 7}
+    sub_c1 = {"contamination": 0.0097, "ambang": 0.7204, "jumlah_fitur": 7}
+    at7 = {"id": "ad7", "ub_id": 7, "label": "anomali", "src_ip": "2a01::1"}
+    at8 = {"id": "ad8", "ub_id": 8, "label": "normal", "src_ip": "182.11.33.135"}
+
+    legacy = {
+        "aktif": "m20261111-121254-521",   # bahkan bila user sempat klik balik ke v1.0
+        "mode": "A+C",
+        "revisi": 9,
+        "model": [
+            {"versi": "m20261208-133959-680", "berkas": "m20261111-121254-521.joblib", "hutan": "m20261111-121254-521",
+             "induk": "m20261207-100000-001", "nama": "Review #8", "versi_label": "v1.2",
+             "alasan": "review #8 (normal · 182.11.33.135)", "A": sub_a, "C": sub_c1, "adaptasi": [at8, at7]},
+            {"versi": "m20261207-100000-001", "berkas": "m20261111-121254-521.joblib", "hutan": "m20261111-121254-521",
+             "induk": "m20261111-121254-521", "nama": "Umpan balik #7", "versi_label": "v1.1",
+             "alasan": "umpan balik #7 (anomali · 2a01::1)", "A": sub_a, "C": sub_c1, "adaptasi": [at7]},
+            {"versi": "m20261111-121254-521", "berkas": "m20261111-121254-521.joblib", "hutan": "m20261111-121254-521",
+             "nama": "ASUNA Dual-IF", "versi_label": "v1.0", "alasan": "initial training", "A": sub_a, "C": sub_c0},
+        ],
+    }
+    with open(katalog_model.path_katalog(kat), "w", encoding="utf-8") as f:
+        json.dump(legacy, f)
+
+    assert katalog_model.konsolidasi_turunan(kat, oleh="migrasi") is True
+    assert katalog_model.konsolidasi_turunan(kat, oleh="migrasi") is False    # idempoten!
+    d = katalog_model.baca(kat)
+    assert len(d["model"]) == 1
+    m = d["model"][0]
+    assert d["aktif"] == m["versi"] == "m20261111-121254-521"
+    assert m["nama"] == "ASUNA Dual-IF" and m["versi_label"] == "v1.2"
+    assert [a["id"] for a in m["adaptasi"]] == ["ad8", "ad7"]
+    assert len(m["riwayat_evolusi"]) == 2
+    assert set(m["versi_tergabung"]) == {"m20261207-100000-001", "m20261208-133959-680"}

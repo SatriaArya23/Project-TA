@@ -90,7 +90,7 @@ def test_halaman_deteksi(c):
     h = c.get("/deteksi/model?tab=overview").get_data(as_text=True)
     assert "F1-score" in h and "0,874" in h
     h_cat = c.get("/deteksi/model?tab=catalog").get_data(as_text=True)
-    assert "Model Version History" in h_cat
+    assert "Model Catalog" in h_cat
     assert c.get("/deteksi/ip/bukan-ip").status_code == 404
     assert c.get("/deteksi/ip/192.0.2.99").status_code == 404
 
@@ -251,7 +251,7 @@ def test_kelola_model_katalog_dan_terapkan_umpan_balik(c, app_dasar, tmp_path):
     assert "Baseline Normal" in h and "Active Detection Mode" in h and "Upload New Model" not in h and 'style="' not in h
     hc = c.get("/deteksi/model?tab=catalog").get_data(as_text=True)
     assert "Baseline Normal" in hc and "Profil Hari Ramai" in hc
-    assert "Upload New Model" in hc and "Model Version History" in hc and 'style="' not in hc
+    assert "Upload New Model" in hc and "Model Catalog" in hc and 'style="' not in hc
     hr = c.get("/deteksi/model?tab=rules").get_data(as_text=True)
     assert "Sub-Model Thresholds" in hr and "Active Adaptation Rules" in hr and 'style="' not in hr
 
@@ -288,21 +288,24 @@ def test_kelola_model_katalog_dan_terapkan_umpan_balik(c, app_dasar, tmp_path):
     })
     assert r_bad.status_code == 400 and "harus antara" in r_bad.get_data(as_text=True)
 
-    # 3) Ubah ambang valid -> versi turunan baru dibuat dan langsung aktif
+    # 3) Ubah ambang valid -> meng-upgrade model aktif secara in-place (tetap 2 baris di katalog, versi naik v1.0 -> v1.1)
     r_ok = c.post("/deteksi/model", data={
         "csrf": csrf(c, "/deteksi/model"), "aksi": "ambang",
         "cont_a": "0,25", "cont_c": "1,50", "nama": "Sensitif Uji", "alasan": "uji dashboard"
     })
     assert r_ok.status_code == 302
     kat = katalog_model.baca(mdir)
-    versi_turunan = kat["aktif"]
-    assert versi_turunan not in ("m20251030-000000", "m20251105-000000")
+    assert len(kat["model"]) == 2
+    assert kat["aktif"] == "m20251030-000000"
+    m_aktif = katalog_model.cari(kat, "m20251030-000000")
+    assert m_aktif["versi_label"] == "v1.1" and len(m_aktif["riwayat_evolusi"]) == 1
+    assert "Model Evolution Log" in c.get("/deteksi/model?tab=rules").get_data(as_text=True)
 
-    # 4) Ubah nama profil & rollback ke Profil Hari Ramai & hapus versi turunan
+    # 4) Ubah nama profil, pindah ke model kedua (m20251105-000000), lalu aktifkan balik & hapus model kedua
     assert c.post("/deteksi/model", data={
-        "csrf": csrf(c, "/deteksi/model"), "aksi": "nama", "versi": versi_turunan, "nama": "Label Baru"
+        "csrf": csrf(c, "/deteksi/model"), "aksi": "nama", "versi": "m20251030-000000", "nama": "Label Baru"
     }).status_code == 302
-    assert katalog_model.cari(katalog_model.baca(mdir), versi_turunan)["nama"] == "Label Baru"
+    assert katalog_model.cari(katalog_model.baca(mdir), "m20251030-000000")["nama"] == "Label Baru"
 
     assert c.post("/deteksi/model", data={
         "csrf": csrf(c, "/deteksi/model"), "aksi": "aktifkan", "versi": "m20251105-000000"
@@ -310,24 +313,28 @@ def test_kelola_model_katalog_dan_terapkan_umpan_balik(c, app_dasar, tmp_path):
     assert katalog_model.baca(mdir)["aktif"] == "m20251105-000000"
 
     assert c.post("/deteksi/model", data={
-        "csrf": csrf(c, "/deteksi/model"), "aksi": "hapus", "versi": versi_turunan
+        "csrf": csrf(c, "/deteksi/model"), "aksi": "aktifkan", "versi": "m20251030-000000"
     }).status_code == 302
-    assert katalog_model.cari(katalog_model.baca(mdir), versi_turunan) is None
-    assert os.path.exists(os.path.join(mdir, "m20251030-000000.joblib"))    # berkas induk tetap aman!
+    assert c.post("/deteksi/model", data={
+        "csrf": csrf(c, "/deteksi/model"), "aksi": "hapus", "versi": "m20251105-000000"
+    }).status_code == 302
+    assert katalog_model.cari(katalog_model.baca(mdir), "m20251105-000000") is None
+    assert os.path.exists(os.path.join(mdir, "m20251030-000000.joblib"))    # berkas model aktif tetap aman!
 
     # Tidak boleh hapus model yang aktif
     assert c.post("/deteksi/model", data={
-        "csrf": csrf(c, "/deteksi/model"), "aksi": "hapus", "versi": "m20251105-000000"
+        "csrf": csrf(c, "/deteksi/model"), "aksi": "hapus", "versi": "m20251030-000000"
     }).status_code == 400
 
-    # 5) Tombol 1-klik "Apply suggested threshold now" dari Review
-    katalog_model.aktifkan(mdir, "m20251030-000000", oleh="satria")
+    # 5) Tombol 1-klik "Apply suggested threshold now" dari Review -> upgrade in-place (tetap 1 model!)
     r_ub = lapor(c, "lolos", NYARIS, T0 + 209 * MENIT, T0 + 216 * MENIT)
     url_ub = r_ub.headers["Location"]
     h_ub = c.get(url_ub).get_data(as_text=True)
     assert "Apply suggested threshold now" in h_ub and 'style="' not in h_ub
     r_terap = c.post(url_ub + "/terapkan", data={"csrf": csrf(c, url_ub)})
     assert r_terap.status_code == 302
+    assert len(katalog_model.baca(mdir)["model"]) == 1
+    assert katalog_model.cari(katalog_model.baca(mdir), "m20251030-000000")["versi_label"] == "v1.2"
     h_ub2 = c.get(url_ub).get_data(as_text=True)
     assert "automatically applied on model" in h_ub2 and "Resolved</span>" in h_ub2
     assert "Threshold Adjustment History" in h_ub2 and "IF-Agg" in h_ub2

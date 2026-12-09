@@ -88,6 +88,35 @@ def _nama_bersih(nama, versi=""):
     return n
 
 
+def _naik_versi_minor(versi_label):
+    """Naikkan versi minor pada evolusi in-place model yang sama (v1.0 -> v1.1, v2.3 -> v2.4)."""
+    p = _parse_semver(versi_label)
+    if p is not None:
+        return "v%d.%d" % (p[0], p[1] + 1)
+    t = (versi_label or "").strip()
+    m = re.match(r"^(.*?)(\d+)$", t)
+    if m:
+        return "%s%d" % (m.group(1), int(m.group(2)) + 1)
+    return "v1.1"
+
+
+def _catat_evolusi(entri, dari, ke, jenis, ringkas, oleh="", ub_id=None):
+    """Tambahkan catatan jejak evolusi (upgrade in-place) pada model."""
+    log = list(entri.get("riwayat_evolusi") or [])
+    item = {
+        "dari": dari or "v1.0",
+        "ke": ke,
+        "jenis": jenis,
+        "ringkas": (ringkas or "").strip()[:200],
+        "oleh": (oleh or "").strip()[:64],
+        "waktu_utc": sekarang_utc(),
+    }
+    if ub_id is not None:
+        item["ub_id"] = ub_id
+    log.insert(0, item)
+    entri["riwayat_evolusi"] = log[:100]
+
+
 def _versi_label_berikut(model_list, induk_entri=None):
     """Hitung versi semantik berikutnya: vX.0 untuk model baru, vX.(Y+1) untuk turunan/adaptasi."""
     parsed = [_parse_semver(m.get("versi_label")) for m in (model_list or [])]
@@ -468,8 +497,8 @@ def _validasi_contamination(nama_sub, nilai):
 
 def buat_turunan_ambang(folder, versi_sumber=None, contamination_a=None, contamination_c=None,
                         ambang_a=None, ambang_c=None, nama="", alasan="", oleh="", aktifkan_langsung=True):
-    """Buat versi model turunan dengan ambang/contamination baru tanpa melatih ulang pohon.
-    Berbagi berkas `.joblib` induknya; aman dipanggil dari dashboard Flask tanpa scikit-learn."""
+    """Perbarui ambang/contamination model secara in-place (evolusi versi minor v1.0 -> v1.1 pada model yang sama)
+    tanpa melatih ulang pohon dan tanpa menggandakan baris model di katalog."""
     if all(x is None for x in (contamination_a, contamination_c, ambang_a, ambang_c)):
         raise ValueError("Isi minimal satu nilai contamination atau ambang baru.")
     with _kunci(folder):
@@ -483,15 +512,16 @@ def buat_turunan_ambang(folder, versi_sumber=None, contamination_a=None, contami
         if not os.path.exists(path_berkas_model(folder, sumber)):
             raise ValueError("Berkas model induk %s tidak ditemukan di server." % sumber.get("berkas"))
 
-        baru = json.loads(json.dumps(sumber))
-        riwayat = list(baru.get("riwayat_ambang") or [])
+        riwayat = list(sumber.get("riwayat_ambang") or [])
+        perubahan_sub = {}
+        rincian_log = []
         berubah = False
 
         spec = [("A", contamination_a, ambang_a), ("C", contamination_c, ambang_c)]
         for kode, c_req, t_req in spec:
             if c_req is None and t_req is None:
                 continue
-            sub = dict(baru.get(kode) or {})
+            sub = dict(sumber.get(kode) or {})
             kuantil = sub.get("kuantil")
             ambang_lama = float(sub["ambang"])
             if t_req is not None:
@@ -511,54 +541,41 @@ def buat_turunan_ambang(folder, versi_sumber=None, contamination_a=None, contami
                 riwayat.append({"model": kode, "dari": ambang_lama, "ke": t_baru, "contamination": c_baru})
                 sub["ambang"] = t_baru
                 sub["contamination"] = c_baru
-                baru[kode] = sub
+                perubahan_sub[kode] = sub
+                rincian_log.append("%s %.4f->%.4f" % ("IF-Flow" if kode == "A" else "IF-Agg", ambang_lama, t_baru))
 
         if not berubah:
             raise ValueError("Nilai ambang dan contamination sama dengan model aktif saat ini.")
 
-        v = versi_baru()
-        while cari(data, v) is not None:
-            time.sleep(0.002)
-            v = versi_baru()
-        baru["versi"] = v
-        baru["versi_label"] = _versi_label_berikut(data["model"], induk_entri=sumber)
-        baru["induk"] = sumber["versi"]
-        baru["hutan"] = sumber.get("hutan") or sumber["versi"]
-        baru["dilatih_utc"] = sumber.get("dilatih_utc")
-        baru["dibuat_utc"] = sekarang_utc()
-        baru["alasan"] = (alasan or "").strip()[:200] or "penyesuaian ambang dari dashboard"
-        baru["nama"] = (nama or "").strip()[:80] or _nama_bersih(sumber.get("nama"), sumber["versi"])
-        baru["oleh"] = oleh
-        baru["riwayat_ambang"] = riwayat
+        versi_lama = sumber.get("versi_label") or "v1.0"
+        versi_selanjutnya = _naik_versi_minor(versi_lama)
+        for kode, sub in perubahan_sub.items():
+            sumber[kode] = sub
+        sumber["riwayat_ambang"] = riwayat
+        sumber["versi_label"] = versi_selanjutnya
+        sumber["diperbarui_utc"] = sekarang_utc()
+        sumber["oleh"] = oleh
+        alasan_teks = (alasan or "").strip()[:200] or ("threshold adjustment (%s)" % ", ".join(rincian_log))
+        sumber["alasan"] = alasan_teks
+        if (nama or "").strip():
+            sumber["nama"] = nama.strip()[:80]
+        else:
+            sumber["nama"] = _nama_bersih(sumber.get("nama"), sumber["versi"])
+        _catat_evolusi(sumber, versi_lama, versi_selanjutnya, "ambang", alasan_teks, oleh=oleh)
 
-        data["model"].insert(0, baru)
         if aktifkan_langsung:
-            data["aktif"] = v
-            data["revisi"] += 1
+            data["aktif"] = sumber["versi"]
+        data["revisi"] += 1
         data["diperbarui_utc"] = sekarang_utc()
         data["diperbarui_oleh"] = oleh
         _simpan_tanpa_kunci(folder, data)
-        return baru
-
-
-def _salin_turunan_katalog(sumber, versi, alasan, nama="", oleh=""):
-    baru = json.loads(json.dumps(sumber))
-    baru["versi"] = versi
-    baru["induk"] = sumber["versi"]
-    baru["hutan"] = sumber.get("hutan") or sumber["versi"]
-    baru["dilatih_utc"] = sumber.get("dilatih_utc")
-    baru["dibuat_utc"] = sekarang_utc()
-    baru["alasan"] = (alasan or "").strip()[:200]
-    if nama:
-        baru["nama"] = nama.strip()[:80]
-    baru["oleh"] = oleh
-    return baru
+        return sumber
 
 
 def tambah_adaptasi(folder, aturan, versi_sumber=None, contamination_a=None, contamination_c=None,
                     ambang_a=None, ambang_c=None, nama="", alasan="", oleh=""):
-    """Buat versi model adaptif baru yang membawa prototipe ruang fitur (`adaptasi`) dan opsional
-    penyesuaian ambang, lalu langsung mengaktifkannya via hot-reload tanpa restart."""
+    """Tambahkan aturan adaptasi online (dan opsional penyesuaian ambang) LANGSUNG ke model aktif (evolusi in-place:
+    v1.0 -> v1.1 -> v1.2), lalu aktifkan hot-reload tanpa restart dan tanpa menggandakan baris katalog."""
     with _kunci(folder):
         data = _baca_tanpa_kunci(folder)
         if not data["model"]:
@@ -570,23 +587,13 @@ def tambah_adaptasi(folder, aturan, versi_sumber=None, contamination_a=None, con
         if not os.path.exists(path_berkas_model(folder, sumber)):
             raise ValueError("Berkas model induk %s tidak ditemukan di server." % sumber.get("berkas"))
 
-        v = versi_baru()
-        while cari(data, v) is not None:
-            time.sleep(0.002)
-            v = versi_baru()
-
-        label_teks = "anomali" if aturan.get("label") == "anomali" else "bukan anomali"
-        alasan_teks = (alasan or "").strip()[:200] or ("adaptasi %s (%s)" % (label_teks, aturan.get("src_ip") or "-"))
-        nama_teks = (nama or "").strip()[:80] or _nama_bersih(sumber.get("nama"), sumber["versi"])
-        baru = _salin_turunan_katalog(sumber, v, alasan_teks, nama=nama_teks, oleh=oleh)
-        baru["versi_label"] = _versi_label_berikut(data["model"], induk_entri=sumber)
-
-        # Opsional perbarui ambang sekaligus jika ikut diusulkan
-        riwayat = list(baru.get("riwayat_ambang") or [])
+        # Validasi perubahan ambang lebih dulu sebelum memodifikasi entri
+        riwayat = list(sumber.get("riwayat_ambang") or [])
+        perubahan_sub = {}
         for kode, c_req, t_req in (("A", contamination_a, ambang_a), ("C", contamination_c, ambang_c)):
             if c_req is None and t_req is None:
                 continue
-            sub = dict(baru.get(kode) or {})
+            sub = dict(sumber.get(kode) or {})
             kuantil = sub.get("kuantil")
             ambang_lama = float(sub["ambang"])
             if t_req is not None:
@@ -603,49 +610,181 @@ def tambah_adaptasi(folder, aturan, versi_sumber=None, contamination_a=None, con
                 riwayat.append({"model": kode, "dari": ambang_lama, "ke": t_baru, "contamination": c_baru})
                 sub["ambang"] = t_baru
                 sub["contamination"] = c_baru
-                baru[kode] = sub
-        baru["riwayat_ambang"] = riwayat
+                perubahan_sub[kode] = sub
 
-        daftar_ad = [dict(a) for a in (baru.get("adaptasi") or [])
+        versi_lama = sumber.get("versi_label") or "v1.0"
+        versi_selanjutnya = _naik_versi_minor(versi_lama)
+        is_anom = aturan.get("label") == "anomali"
+        label_teks = "anomaly" if is_anom else "normal"
+        alasan_teks = (alasan or "").strip()[:200] or ("adapt %s (%s)" % (label_teks, aturan.get("src_ip") or "-"))
+
+        for kode, sub in perubahan_sub.items():
+            sumber[kode] = sub
+        sumber["riwayat_ambang"] = riwayat
+
+        daftar_ad = [dict(a) for a in (sumber.get("adaptasi") or [])
                      if not (a.get("ub_id") and aturan.get("ub_id") and a["ub_id"] == aturan["ub_id"])]
         daftar_ad.insert(0, dict(aturan))
-        baru["adaptasi"] = daftar_ad
+        sumber["adaptasi"] = daftar_ad
+        sumber["versi_label"] = versi_selanjutnya
+        sumber["alasan"] = alasan_teks
+        sumber["diperbarui_utc"] = sekarang_utc()
+        sumber["oleh"] = oleh
+        if (nama or "").strip():
+            sumber["nama"] = nama.strip()[:80]
+        else:
+            sumber["nama"] = _nama_bersih(sumber.get("nama"), sumber["versi"])
+        _catat_evolusi(
+            sumber, versi_lama, versi_selanjutnya,
+            "adaptasi_anomali" if is_anom else "adaptasi_normal",
+            alasan_teks, oleh=oleh, ub_id=aturan.get("ub_id"),
+        )
 
-        data["model"].insert(0, baru)
-        data["aktif"] = v
+        data["aktif"] = sumber["versi"]
         data["revisi"] += 1
         data["diperbarui_utc"] = sekarang_utc()
         data["diperbarui_oleh"] = oleh
         _simpan_tanpa_kunci(folder, data)
-        return baru
+        return sumber
 
 
 def hapus_adaptasi(folder, id_aturan, oleh=""):
-    """Hapus satu aturan adaptasi dari model aktif dengan membuat versi baru tanpa aturan itu."""
+    """Hapus satu aturan adaptasi langsung dari model aktif (in-place) dan naikkan versi minor."""
     with _kunci(folder):
         data = _baca_tanpa_kunci(folder)
         if not data["model"]:
             raise ValueError("Belum ada model di katalog.")
         sumber = cari(data, data.get("aktif")) or data["model"][0]
         lama = list(sumber.get("adaptasi") or [])
-        sisa = [a for a in lama if a.get("id") != id_aturan]
-        if len(sisa) == len(lama):
+        dihapus = next((a for a in lama if a.get("id") == id_aturan), None)
+        if dihapus is None:
             return None
-        v = versi_baru()
-        while cari(data, v) is not None:
-            time.sleep(0.002)
-            v = versi_baru()
-        baru = _salin_turunan_katalog(sumber, v, "hapus aturan adaptasi %s" % id_aturan,
-                                      nama=_nama_bersih(sumber.get("nama"), sumber["versi"]), oleh=oleh)
-        baru["versi_label"] = _versi_label_berikut(data["model"], induk_entri=sumber)
-        baru["adaptasi"] = sisa
-        data["model"].insert(0, baru)
-        data["aktif"] = v
+        sisa = [a for a in lama if a.get("id") != id_aturan]
+        versi_lama = sumber.get("versi_label") or "v1.0"
+        versi_selanjutnya = _naik_versi_minor(versi_lama)
+        ket_hapus = "removed %s rule (%s)" % (
+            "anomaly" if dihapus.get("label") == "anomali" else "normal",
+            dihapus.get("src_ip") or id_aturan,
+        )
+        sumber["adaptasi"] = sisa
+        sumber["versi_label"] = versi_selanjutnya
+        sumber["alasan"] = ket_hapus
+        sumber["diperbarui_utc"] = sekarang_utc()
+        sumber["oleh"] = oleh
+        _catat_evolusi(sumber, versi_lama, versi_selanjutnya, "hapus_adaptasi", ket_hapus, oleh=oleh)
+
         data["revisi"] += 1
         data["diperbarui_utc"] = sekarang_utc()
         data["diperbarui_oleh"] = oleh
         _simpan_tanpa_kunci(folder, data)
-        return baru
+        return sumber
+
+
+def konsolidasi_turunan(folder=DIR_BAWAAN, oleh="sistem"):
+    """Gabungkan entri turunan lama yang berbagi berkas `.joblib` sama menjadi satu model berevolusi.
+
+    Semua aturan adaptasi (`adaptasi`) dan riwayat penyesuaian ambang (`riwayat_ambang`) dari snapshot
+    turunan tetap dipertahankan dan dicatat ke `riwayat_evolusi`, lalu model gabungan tetap menjadi satu
+    entri bersih di katalog. Aman dijalankan berulang kali (idempoten).
+    """
+    _nama_auto = re.compile(r"^(umpan balik|review)\s*#\d+$", re.IGNORECASE)
+    with _kunci(folder):
+        data = _baca_tanpa_kunci(folder)
+        models = data.get("model") or []
+        if len(models) <= 1:
+            return False
+
+        grup = {}
+        urutan_berkas = []
+        for m in models:
+            k = m.get("berkas") or m.get("hutan") or m.get("versi")
+            if k not in grup:
+                grup[k] = []
+                urutan_berkas.append(k)
+            grup[k].append(m)
+
+        if all(len(v) == 1 for v in grup.values()):
+            return False
+
+        aktif_lama = data.get("aktif")
+        hasil_baru = []
+        aktif_baru = None
+
+        for k in urutan_berkas:
+            anggota = grup[k]
+            if len(anggota) == 1:
+                ent = anggota[0]
+                hasil_baru.append(ent)
+                if ent["versi"] == aktif_lama:
+                    aktif_baru = ent["versi"]
+                continue
+
+            # Urutkan dari tertua (induk/dasar) -> terbaru (paling berevolusi)
+            urut = list(reversed(anggota))
+            dasar = next((m for m in urut if not m.get("induk")), urut[0])
+            terbaru = urut[-1]
+            gabung = json.loads(json.dumps(terbaru))
+            gabung["versi"] = dasar["versi"]
+            gabung["hutan"] = dasar.get("hutan") or dasar["versi"]
+            gabung.pop("induk", None)
+
+            # Pilih nama bersih (hindari nama sementara 'Review #8' / 'Umpan balik #7')
+            nama_kandidat = [m.get("nama") or "" for m in urut]
+            nama_pilihan = next(
+                (n.strip() for n in reversed(nama_kandidat)
+                 if n.strip() and not _nama_auto.match(n.strip()) and not _ID_MENTAH_RE.match(n.strip())),
+                NAMA_MODEL_BAWAAN,
+            )
+            gabung["nama"] = nama_pilihan
+
+            # Gabungkan semua aturan adaptasi unik (terbaru di depan)
+            lihat_id = set()
+            semua_ad = []
+            for m in reversed(urut):
+                for a in (m.get("adaptasi") or []):
+                    aid = a.get("id") or (a.get("ub_id"), a.get("src_ip"), a.get("label"))
+                    if aid not in lihat_id:
+                        lihat_id.add(aid)
+                        semua_ad.append(dict(a))
+            gabung["adaptasi"] = semua_ad
+
+            # Susun riwayat evolusi dari rantai snapshot lama
+            ev_log = list(gabung.get("riwayat_evolusi") or [])
+            if not ev_log:
+                prev_v = dasar.get("versi_label") or "v1.0"
+                for m in urut[1:]:
+                    cur_v = m.get("versi_label") or _naik_versi_minor(prev_v)
+                    al = (m.get("alasan") or m.get("nama") or "model update").strip()
+                    jenis = "adaptasi_normal" if "normal" in al.lower() else (
+                        "adaptasi_anomali" if ("anomali" in al.lower() or "anomaly" in al.lower()) else "ambang"
+                    )
+                    ev_log.insert(0, {
+                        "dari": prev_v,
+                        "ke": cur_v,
+                        "jenis": jenis,
+                        "ringkas": al[:200],
+                        "oleh": m.get("oleh") or "",
+                        "waktu_utc": m.get("dibuat_utc") or sekarang_utc(),
+                    })
+                    prev_v = cur_v
+            gabung["riwayat_evolusi"] = ev_log[:100]
+
+            # Simpan daftar versi lama yang dilebur agar Flows Scored bisa menjumlahkan semuanya
+            versi_lama_set = sorted({m["versi"] for m in anggota if m["versi"] != gabung["versi"]})
+            if versi_lama_set:
+                gabung["versi_tergabung"] = sorted(set(gabung.get("versi_tergabung") or []) | set(versi_lama_set))
+
+            hasil_baru.append(gabung)
+            if any(m["versi"] == aktif_lama for m in anggota):
+                aktif_baru = gabung["versi"]
+
+        data["model"] = hasil_baru
+        data["aktif"] = aktif_baru or hasil_baru[0]["versi"]
+        data["revisi"] += 1
+        data["diperbarui_utc"] = sekarang_utc()
+        data["diperbarui_oleh"] = oleh
+        _simpan_tanpa_kunci(folder, data)
+        return True
 
 
 def hapus(folder, versi, oleh=""):

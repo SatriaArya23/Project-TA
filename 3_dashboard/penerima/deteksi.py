@@ -1063,7 +1063,7 @@ def model():
                 v_lbl = baru.get("versi_label") or baru["versi"]
                 catat_audit("ADAPTASI_HAPUS", aktor=p["username"], ip=ip_klien(), kode=200,
                             ket="%s (model %s / %s)" % (id_at, v_lbl, baru["versi"]))
-                session["_kilas_ok"] = "Adaptation rule %s removed in version %s." % (id_at, v_lbl)
+                session["_kilas_ok"] = "Adaptation rule %s removed; active model updated to %s." % (id_at, v_lbl)
             elif aksi == "ambang":
                 isi_ambang = {"cont_a": f.get("cont_a", "").strip(), "cont_c": f.get("cont_c", "").strip(),
                               "nama": f.get("nama", "").strip()[:80], "alasan": f.get("alasan", "").strip()[:200]}
@@ -1077,10 +1077,11 @@ def model():
                 )
                 v_lbl = baru.get("versi_label") or baru["versi"]
                 catat_audit("MODEL_AMBANG", aktor=p["username"], ip=ip_klien(), kode=200,
-                            ket="%s (%s) <- %s (A=%s, C=%s)" % (
-                                v_lbl, baru["versi"], baru.get("induk") or "-",
+                            ket="%s (%s) (A=%s, C=%s)" % (
+                                v_lbl, baru["versi"],
                                 baru["A"].get("contamination"), baru["C"].get("contamination")))
-                session["_kilas_ok"] = "New derived version %s created and activated. Previous version remains saved for rollback." % v_lbl
+                session["_kilas_ok"] = "Active model %s upgraded to %s. Engine reloads automatically without restart." % (
+                    baru.get("nama") or katalog_model.NAMA_MODEL_BAWAAN, v_lbl)
             else:
                 raise ValueError("Unknown model action.")
         except ValueError as e:
@@ -1139,6 +1140,9 @@ def model():
     if siap and katalog["model"]:
         v_to_lbl = {m["versi"]: (m.get("versi_label") or "v1.0") for m in katalog["model"]}
         for m in katalog["model"]:
+            id_terkait = [m["versi"]] + [x for x in (m.get("versi_tergabung") or []) if x != m["versi"]]
+            aliran_tot = sum((stat_versi.get(vid) or {}).get("aliran", 0) for vid in id_terkait)
+            ditandai_tot = sum((stat_versi.get(vid) or {}).get("ditandai", 0) for vid in id_terkait)
             st_v = stat_versi.get(m["versi"]) or {}
             ind = m.get("induk")
             daftar_model.append({
@@ -1151,11 +1155,12 @@ def model():
                 "oleh": m.get("oleh") or "",
                 "aktif": (m["versi"] == katalog.get("aktif")),
                 "dalam_katalog": True,
+                "jumlah_adaptasi": len(m.get("adaptasi") or []),
                 "jumlah_aliran_latih": m.get("jumlah_aliran_latih"),
                 "periode_latih": m.get("periode_latih"),
                 "aktif_sejak_us": st_v.get("aktif_sejak_us"),
-                "aliran": st_v.get("aliran", 0),
-                "ditandai": st_v.get("ditandai", 0),
+                "aliran": aliran_tot,
+                "ditandai": ditandai_tot,
                 "A": m.get("A") or {},
                 "C": m.get("C") or {},
             })
@@ -1174,6 +1179,7 @@ def model():
                 "oleh": inf.get("oleh") or "",
                 "aktif": (i == 0),
                 "dalam_katalog": False,
+                "jumlah_adaptasi": len(inf.get("adaptasi") or []),
                 "jumlah_aliran_latih": inf.get("jumlah_aliran_latih"),
                 "periode_latih": inf.get("periode_latih"),
                 "aktif_sejak_us": r["aktif_sejak_us"],
@@ -1188,6 +1194,7 @@ def model():
         tab=tab,
         riwayat=riwayat, daftar_model=daftar_model, info=info, katalog=katalog, siap=siap,
         aturan_aktif=(info.get("adaptasi") or []) if info else [],
+        evolusi_aktif=(info.get("riwayat_evolusi") or []) if info else [],
         mode_aktif=mode_aktif, mode_opsi=MODE_OPSI_EN, mode_label=MODE_LABEL_EN,
         batas_min=katalog_model.BATAS_CONTAMINATION_MIN, batas_maks=katalog_model.BATAS_CONTAMINATION_MAKS,
         isi_ambang=isi_ambang, sinkron=sinkron, live_versi=live_versi,
@@ -1538,7 +1545,12 @@ def rincian_umpan_balik(ub_id):
         cat = r["catatan_selesai"] or ""
         for m in kat.get("model", []):
             al_low = (m.get("alasan") or "").lower()
-            if any(td in al_low for td in tanda_id) or (m.get("versi") and m["versi"] in cat):
+            ev_cocok = any(
+                e.get("ub_id") == ub_id or any(td in (e.get("ringkas") or "").lower() for td in tanda_id)
+                for e in (m.get("riwayat_evolusi") or [])
+            )
+            ad_cocok = any(a.get("ub_id") == ub_id for a in (m.get("adaptasi") or []))
+            if ev_cocok or ad_cocok or any(td in al_low for td in tanda_id) or (m.get("versi") and m["versi"] in cat):
                 model_diterapkan = m
                 break
     return render_template("deteksi/umpan_balik_rincian.html", r=r, h=hasil,

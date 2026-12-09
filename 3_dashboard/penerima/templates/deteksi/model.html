@@ -237,8 +237,8 @@
 
   <section class="wz-card">
     <div class="wz-card-head">
-      <h2>Model Version History</h2>
-      <span class="wz-tag">{{ daftar_model|length }} {{ 'version' if daftar_model|length == 1 else 'versions' }}</span>
+      <h2>Model Catalog</h2>
+      <span class="wz-tag">{{ daftar_model|length }} {{ 'model' if daftar_model|length == 1 else 'models' }}</span>
     </div>
     <div class="wz-inner-table">
       <table>
@@ -248,7 +248,7 @@
             <th>Training Data</th>
             <th>Thresholds (IF-Flow / IF-Agg)</th>
             <th class="kanan">Flows Scored</th>
-            <th>Notes</th>
+            <th>Latest Update</th>
             <th>Status</th>
             {% if siap and boleh_model %}<th>Actions</th>{% endif %}
           </tr>
@@ -258,7 +258,9 @@
           <tr class="{% if m.aktif %}baris-aktif{% endif %}">
             <td>
               <div class="tebal">{{ m.nama }}</div>
-              <div class="mono kecil redup" title="Internal ID: {{ m.versi }}">{{ m.versi_label }}{% if m.induk_label %} ← {{ m.induk_label }}{% endif %}</div>
+              <div class="mono kecil redup" title="Internal ID: {{ m.versi }}">
+                {{ m.versi_label }}{% if m.jumlah_adaptasi %} · {{ m.jumlah_adaptasi }} {{ 'rule' if m.jumlah_adaptasi == 1 else 'rules' }}{% endif %}
+              </div>
             </td>
             <td>
               {% if m.jumlah_aliran_latih %}{{ m.jumlah_aliran_latih|angka }} flows{% else %}—{% endif %}
@@ -419,9 +421,45 @@
       </table>
     </div>
     {% else %}
-    <p class="redup">No active adaptation rules on this model version yet. Classify borderline traffic from <a href="{{ url_for('deteksi.hampir') }}">Near-Threshold</a> or apply a case from <a href="{{ url_for('deteksi.umpan_balik') }}">Review</a> to adapt the model online.</p>
+    <p class="redup">No active adaptation rules on this model yet. Classify borderline traffic from <a href="{{ url_for('deteksi.hampir') }}">Near-Threshold</a> or apply a case from <a href="{{ url_for('deteksi.umpan_balik') }}">Review</a> to adapt this model online.</p>
     {% endif %}
   </section>
+
+  {% if evolusi_aktif %}
+  <section class="wz-card">
+    <div class="wz-card-head">
+      <h2>Model Evolution Log</h2>
+      <span class="wz-tag">{{ evolusi_aktif|length }} {{ 'upgrade' if evolusi_aktif|length == 1 else 'upgrades' }}</span>
+    </div>
+    <div class="wz-inner-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Version</th>
+            <th>Upgrade Type</th>
+            <th>Summary</th>
+            <th>Applied ({{ zona_label }})</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in evolusi_aktif %}
+          <tr>
+            <td class="mono nowrap">{{ ev.dari }} → <strong>{{ ev.ke }}</strong></td>
+            <td>
+              {% if ev.jenis == 'adaptasi_anomali' %}<span class="lencana mati">Anomaly Rule</span>
+              {% elif ev.jenis == 'adaptasi_normal' %}<span class="lencana ok">Normal Rule</span>
+              {% elif ev.jenis == 'hapus_adaptasi' %}<span class="lencana waspada">Rule Removed</span>
+              {% else %}<span class="lencana model">Threshold</span>{% endif %}
+            </td>
+            <td class="teks-bungkus">{{ ev.ringkas or '—' }}</td>
+            <td class="nowrap">{{ ev.waktu_utc|wita if ev.waktu_utc else '—' }}{% if ev.oleh %}<span class="redup"> · {{ ev.oleh }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
 {% endif %}
 
 {% endif %}
