@@ -4,8 +4,8 @@
 {% block isi %}
 {% set cur_tab = tab or 'overview' %}
 <nav class="wz-page-tabs" aria-label="Model sections">
-  <a href="{{ url_for('deteksi.model', tab='overview') }}"{% if cur_tab == 'overview' %} class="aktif" aria-current="page"{% endif %}>Overview &amp; Mode</a>
-  <a href="{{ url_for('deteksi.model', tab='catalog') }}"{% if cur_tab == 'catalog' %} class="aktif" aria-current="page"{% endif %}>Catalog &amp; Upload <span class="wz-count-pill">{{ daftar_model|length }}</span></a>
+  <a href="{{ url_for('deteksi.model', tab='overview') }}"{% if cur_tab == 'overview' %} class="aktif" aria-current="page"{% endif %}>{{ 'Overview & Mode' if boleh_model else 'Overview' }}</a>
+  <a href="{{ url_for('deteksi.model', tab='catalog') }}"{% if cur_tab == 'catalog' %} class="aktif" aria-current="page"{% endif %}>{{ 'Catalog & Upload' if boleh_model else 'Catalog' }} <span class="wz-count-pill">{{ daftar_model|length }}</span></a>
   <a href="{{ url_for('deteksi.model', tab='rules') }}"{% if cur_tab == 'rules' %} class="aktif" aria-current="page"{% endif %}>Thresholds &amp; Rules <span class="wz-count-pill">{{ aturan_aktif|length }}</span></a>
 </nav>
 
@@ -336,7 +336,7 @@
       <h2>Sub-Model Thresholds</h2>
       <div class="aksi-baris">
         <a class="tombol-sekunder" href="{{ url_for('deteksi.hampir') }}">Near-Threshold IPs</a>
-        <a class="tombol-sekunder" href="{{ url_for('deteksi.umpan_balik') }}">Review Cases</a>
+        {% if boleh_lapor %}<a class="tombol-sekunder" href="{{ url_for('deteksi.umpan_balik') }}">Review Cases</a>{% endif %}
       </div>
     </div>
     <div class="submodel-grid">
@@ -421,7 +421,7 @@
       </table>
     </div>
     {% else %}
-    <p class="redup">No active adaptation rules on this model yet. Classify borderline traffic from <a href="{{ url_for('deteksi.hampir') }}">Near-Threshold</a> or apply a case from <a href="{{ url_for('deteksi.umpan_balik') }}">Review</a> to adapt this model online.</p>
+    <p class="redup">No active adaptation rules on this model yet.{% if boleh_model %} Classify borderline traffic from <a href="{{ url_for('deteksi.hampir') }}">Near-Threshold</a> or apply a case from <a href="{{ url_for('deteksi.umpan_balik') }}">Review</a> to adapt this model online.{% elif boleh_lapor %} Submit suspicious cases from <a href="{{ url_for('deteksi.umpan_balik') }}">Review</a> for administrator approval.{% endif %}</p>
     {% endif %}
   </section>
 

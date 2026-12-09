@@ -52,7 +52,7 @@
 {% elif ep == 'deteksi.anomali' %}{% set ns.judul = 'Anomalies' %}{% set ns.subjudul = 'All Anomalies' %}
 {% elif ep == 'deteksi.hampir' %}{% set ns.judul = 'Anomalies' %}{% set ns.subjudul = 'Near-Threshold' %}
 {% elif ep == 'deteksi.rincian_ip' %}{% set ns.judul = 'Anomalies' %}{% set ns.subjudul = 'IP Detail' %}
-{% elif ep == 'deteksi.model' %}{% set ns.judul = 'Models' %}{% set ns.subjudul = {'overview': 'Overview & Mode', 'catalog': 'Catalog & Upload', 'rules': 'Thresholds & Rules'}.get(model_tab, '') %}
+{% elif ep == 'deteksi.model' %}{% set ns.judul = 'Models' %}{% set ns.subjudul = {'overview': ('Overview & Mode' if boleh_model else 'Overview'), 'catalog': ('Catalog & Upload' if boleh_model else 'Catalog'), 'rules': 'Thresholds & Rules'}.get(model_tab, '') %}
 {% elif ep in ('deteksi.umpan_balik', 'deteksi.rincian_umpan_balik') %}{% set ns.judul = 'Review' %}
 {% elif ep == 'deteksi.ai_halaman' %}{% set ns.judul = 'AI Assistant' %}{% set ns.subjudul = {'chat': 'AI Chat', 'usage': 'Token Usage', 'connections': 'API Connections'}.get(ai_tab, '') %}
 {% elif ep == 'deteksi.blokir' %}{% set ns.judul = 'Blocked IPs' %}
@@ -96,16 +96,19 @@
         <span class="nav-group-kiri">{{ ikon('model') }}<span class="label">Models</span></span>
       </summary>
       <div class="nav-sub">
-        <a href="{{ url_for('deteksi.model', tab='overview') }}"{% if model_active and model_tab == 'overview' %} class="aktif" aria-current="page"{% endif %}>Overview &amp; Mode</a>
-        <a href="{{ url_for('deteksi.model', tab='catalog') }}"{% if model_active and model_tab == 'catalog' %} class="aktif" aria-current="page"{% endif %}>Catalog &amp; Upload</a>
+        <a href="{{ url_for('deteksi.model', tab='overview') }}"{% if model_active and model_tab == 'overview' %} class="aktif" aria-current="page"{% endif %}>{{ 'Overview & Mode' if boleh_model else 'Overview' }}</a>
+        <a href="{{ url_for('deteksi.model', tab='catalog') }}"{% if model_active and model_tab == 'catalog' %} class="aktif" aria-current="page"{% endif %}>{{ 'Catalog & Upload' if boleh_model else 'Catalog' }}</a>
         <a href="{{ url_for('deteksi.model', tab='rules') }}"{% if model_active and model_tab == 'rules' %} class="aktif" aria-current="page"{% endif %}>Thresholds &amp; Rules</a>
       </div>
     </details>
 
+    {% if boleh_lapor %}
     <a class="nav-item{% if ep in ('deteksi.umpan_balik', 'deteksi.rincian_umpan_balik') %} aktif{% endif %}" href="{{ url_for('deteksi.umpan_balik') }}"{% if ep in ('deteksi.umpan_balik', 'deteksi.rincian_umpan_balik') %} aria-current="page"{% endif %}>
       {{ ikon('review') }}<span class="label">Review</span>
     </a>
+    {% endif %}
 
+    {% if boleh_pakai_ai %}
     <details class="nav-group{% if ai_active %} aktif-grup{% endif %}"{% if ai_active %} open{% endif %}>
       <summary class="nav-group-toggle">
         <span class="nav-group-kiri">{{ ikon('ai') }}<span class="label">AI Assistant</span></span>
@@ -113,9 +116,12 @@
       <div class="nav-sub">
         <a href="{{ url_for('deteksi.ai_halaman', tab='chat') }}"{% if ai_active and ai_tab == 'chat' %} class="aktif" aria-current="page"{% endif %}>AI Chat</a>
         <a href="{{ url_for('deteksi.ai_halaman', tab='usage') }}"{% if ai_active and ai_tab == 'usage' %} class="aktif" aria-current="page"{% endif %}>Token Usage</a>
+        {% if boleh_ai %}
         <a href="{{ url_for('deteksi.ai_halaman', tab='connections') }}"{% if ai_active and ai_tab == 'connections' %} class="aktif" aria-current="page"{% endif %}>API Connections</a>
+        {% endif %}
       </div>
     </details>
+    {% endif %}
 
     <a class="nav-item{% if ep == 'deteksi.blokir' %} aktif{% endif %}" href="{{ url_for('deteksi.blokir') }}"{% if ep == 'deteksi.blokir' %} aria-current="page"{% endif %}>
       {{ ikon('blokir') }}<span class="label">Blocked IPs</span>

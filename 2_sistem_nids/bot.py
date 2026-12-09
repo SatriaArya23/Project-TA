@@ -88,7 +88,7 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, pa
         oleh = label_pengirim(cb)
         try:
             panggil_api(token, "answerCallbackQuery",
-                        {"callback_query_id": cb["id"], "text": ("🧠 Menganalisis %s dengan AI…" % ip_req)[:180]},
+                        {"callback_query_id": cb["id"], "text": ("Menganalisis %s dengan AI…" % ip_req)[:180]},
                         batas_waktu=10)
         except RuntimeError as ex:
             cetak("answerCallbackQuery gagal:", ex)
@@ -139,7 +139,7 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, pa
     oleh = label_pengirim(cb)
     teks, markup, ringkas = aksi_blokir_telegram(aksi, arg, oleh, path_blokir, path_log=path_log)
     if path_audit:
-        gagal = teks.startswith("❌")
+        gagal = teks.startswith("×")
         j = ("TELEGRAM_BLOKIR_GAGAL" if aksi == "blokir" else "TELEGRAM_BUKA") if gagal else (
             "TELEGRAM_BLOKIR" if aksi == "blokir" else "TELEGRAM_BUKA")
         audit_bersama.tulis(path_audit, j, aktor=oleh, kode=(400 if gagal else 200), ket=ringkas)
@@ -256,7 +256,7 @@ def main():
                 oleh_tg = label_pengirim(m)
                 if p[0] in ("blokir", "buka"):
                     teks, markup, ringkas = aksi_blokir_telegram(p[0], p[1], oleh_tg, a.diblokir, path_log=a.log)
-                    gagal = teks.startswith("❌")
+                    gagal = teks.startswith("×")
                     j = ("TELEGRAM_BLOKIR_GAGAL" if gagal else "TELEGRAM_BLOKIR") if p[0] == "blokir" else "TELEGRAM_BUKA"
                     audit_bersama.tulis(a.audit_eksternal, j, aktor=oleh_tg, kode=(400 if gagal else 200), ket=ringkas)
                 elif p[0] in ("ai", "modelai", "models", "analisis", "ringkasai", "tanya"):
@@ -267,12 +267,12 @@ def main():
                     else:
                         teks = aksi_ai_telegram(p[0], p[1], a.log, path_ai=a.ai_konfig, path_blokir=a.diblokir,
                                                 path_usage=a.ai_usage, aktor=oleh_tg)
-                        if p[0] in ("ai", "modelai") and teks.startswith("✅"):
+                        if p[0] in ("ai", "modelai") and teks.startswith("✓"):
                             markup = {"inline_keyboard": [[
-                                {"text": "🤖 Ganti Model", "callback_data": "ai:list:0"},
-                                {"text": "🧠 Panel AI", "callback_data": "ai:menu"},
+                                {"text": "Ganti Model", "callback_data": "ai:list:0"},
+                                {"text": "Panel AI", "callback_data": "ai:menu"},
                             ]]}
-                    gagal = teks.startswith("❌")
+                    gagal = teks.startswith("×")
                     audit_bersama.tulis(a.audit_eksternal, "TELEGRAM_AI_GAGAL" if gagal else "TELEGRAM_AI",
                                         aktor=oleh_tg, kode=(400 if gagal else 200),
                                         ket="/%s %s" % (p[0], (p[1] or "")[:120]))

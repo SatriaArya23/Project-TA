@@ -354,7 +354,7 @@ def uji_kirim(token, chat_id, nama_server="", kirim=None):
     e = html.escape
     nama = (nama_server or "").strip()
     baris = [
-        "✅ <b>ASUNA NIDS · Uji Koneksi Telegram</b>",
+        "✓ <b>ASUNA NIDS · Uji Koneksi Telegram</b>",
         "%s%s" % (("<b>%s</b> · " % e(nama)) if nama else "", teks_wita(sekarang_us())),
         "",
         "Notifikasi Telegram berhasil terhubung melalui dashboard ASUNA.",

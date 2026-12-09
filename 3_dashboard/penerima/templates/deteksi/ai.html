@@ -5,7 +5,9 @@
 <nav class="wz-page-tabs" aria-label="AI Assistant sections">
   <a href="{{ url_for('deteksi.ai_halaman', tab='chat') }}"{% if cur_tab == 'chat' %} class="aktif" aria-current="page"{% endif %}>AI Chat</a>
   <a href="{{ url_for('deteksi.ai_halaman', tab='usage') }}"{% if cur_tab == 'usage' %} class="aktif" aria-current="page"{% endif %}>Token Usage</a>
+  {% if boleh_ai %}
   <a href="{{ url_for('deteksi.ai_halaman', tab='connections') }}"{% if cur_tab == 'connections' %} class="aktif" aria-current="page"{% endif %}>API Connections <span class="wz-count-pill">{{ ai_list.profil|length }}</span></a>
+  {% endif %}
 </nav>
 
 {% if not siap %}<p class="peringatan">Shared AI configuration directory does not exist on this server yet; run <code>pasang-deteksi.sh</code> first.</p>{% endif %}

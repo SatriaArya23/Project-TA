@@ -73,10 +73,10 @@ def _ip_ringkas(cidr):
 def tombol_blokir_ip(ip_atau_cidr, diblokir=False):
     kunci = _ip_ringkas(str(ip_atau_cidr))
     if diblokir:
-        return {"inline_keyboard": [[{"text": "🔓 Buka Blokir", "callback_data": "unblk:%s" % kunci}]]}
+        return {"inline_keyboard": [[{"text": "Buka Blokir", "callback_data": "unblk:%s" % kunci}]]}
     return {"inline_keyboard": [[
-        {"text": "🚫 Blokir 1 Jam", "callback_data": "blk:1j:%s" % kunci},
-        {"text": "🔒 Blokir Permanen", "callback_data": "blk:perm:%s" % kunci},
+        {"text": "Blokir 1 Jam", "callback_data": "blk:1j:%s" % kunci},
+        {"text": "Blokir Permanen", "callback_data": "blk:perm:%s" % kunci},
     ]]}
 
 
@@ -152,11 +152,11 @@ def teks_status(db, kondisi=None, kini=None):
     m = db.execute("SELECT versi FROM model ORDER BY id DESC LIMIT 1").fetchone()
     nama = s.get("nama_server") or "server"
     if s["aktif"]:
-        baris = ["🟢 <b>%s · deteksi berjalan</b>" % e(nama)]
+        baris = ["● <b>%s · deteksi berjalan</b>" % e(nama)]
     elif s.get("berhenti") == "ya":
-        baris = ["🔴 <b>%s · deteksi BERHENTI</b>" % e(nama)]
+        baris = ["▲ <b>%s · deteksi BERHENTI</b>" % e(nama)]
     else:
-        baris = ["🔴 <b>%s · deteksi tidak berdetak</b>" % e(nama)]
+        baris = ["▲ <b>%s · deteksi tidak berdetak</b>" % e(nama)]
     if s["terakhir_us"]:
         baris.append("Detak terakhir: %s" % lalu(s["terakhir_us"], kini))
     if s.get("mulai_us"):
@@ -194,11 +194,11 @@ def teks_ringkasan(db, argumen="", kini=None):
         p["dugaan"][d] = p["dugaan"].get(d, 0) + 1
     notif = db.execute("SELECT COALESCE(SUM(berhasil), 0) FROM notifikasi WHERE waktu_kirim_us >= ?",
                        (awal,)).fetchone()[0]
-    baris = ["📊 <b>Ringkasan %s terakhir</b>" % nama,
+    baris = ["▸ <b>Ringkasan %s terakhir</b>" % nama,
              "%s aliran diperiksa · %s anomali (%s) · %s IP sumber · %s notifikasi" % (
                  angka(n[0]), angka(n[1]), persen(n[1] / n[0] if n[0] else 0, 2), angka(len(per_ip)), angka(notif))]
     if not rows:
-        return "\n".join(baris + ["", "Tidak ada anomali. ✅"])
+        return "\n".join(baris + ["", "✓ Tidak ada anomali."])
     baris += ["", "<b>Dugaan jenis</b>"]
     baris += ["• %s: %s aliran" % (e(k), angka(v)) for k, v in sorted(jenis.items(), key=lambda x: -x[1])]
     baris += ["", "<b>IP sumber teratas</b>"]
@@ -226,13 +226,13 @@ def teks_ip(db, argumen, diblokir=None, kini=None):
     if not r[0]:
         baris = []
         if bk:
-            baris.append("🚫 <b>%s sedang diblokir</b> (%s)" % (e(bk["cidr"]), wita_iso(bk.get("kedaluwarsa_utc"))))
+            baris.append("× <b>%s sedang diblokir</b> (%s)" % (e(bk["cidr"]), wita_iso(bk.get("kedaluwarsa_utc"))))
         baris.append("IP <code>%s</code> belum pernah tercatat oleh modul deteksi (belum pernah membuka koneksi ke server "
                      "dalam masa simpan log)." % e(ip))
         return "\n".join(baris)
-    baris = ["🔎 <b>%s</b>" % e(ip)]
+    baris = ["▸ <b>%s</b>" % e(ip)]
     if bk:
-        baris.append("🚫 <b>SEDANG DIBLOKIR</b> (%s · %s%s)" % (
+        baris.append("× <b>SEDANG DIBLOKIR</b> (%s · %s%s)" % (
             e(bk["cidr"]), wita_iso(bk.get("kedaluwarsa_utc")),
             (" · " + e(bk["keterangan"])) if bk.get("keterangan") else ""))
     baris += ["%s aliran · %s ditandai anomali (%s)" % (angka(r[0]), angka(r[1]), persen((r[1] or 0) / r[0], 1)),
@@ -272,8 +272,8 @@ def teks_hampir(db, argumen="", kini=None):
     hari, nama = _rentang(argumen)
     daftar = hampir_anomali(db, kini - hari * 24 * JAM_US)
     if not daftar:
-        return "Tidak ada IP yang hampir ditandai dalam %s terakhir. ✅" % nama
-    baris = ["🟡 <b>Hampir anomali · %s terakhir</b>" % nama,
+        return "✓ Tidak ada IP yang hampir ditandai dalam %s terakhir." % nama
+    baris = ["◆ <b>Hampir anomali · %s terakhir</b>" % nama,
              "%d IP tidak ditandai, tetapi skornya di atas batas aman periksa ulang. Teratas:" % len(daftar), ""]
     for p in daftar[:10]:
         t = p["terdekat"]
@@ -291,9 +291,9 @@ def teks_hampir(db, argumen="", kini=None):
 def teks_diblokir(path_blokir, kini=None):
     entri = daftar_blokir.baca(path_blokir, kini=kini)
     if not entri:
-        return ("🛡️ <b>Daftar IP diblokir</b>\nTidak ada IP yang sedang diblokir saat ini.\n\n"
+        return ("▸ <b>Daftar IP diblokir</b>\nTidak ada IP yang sedang diblokir saat ini.\n\n"
                 "Untuk memblokir: <code>/blokir &lt;ip&gt; [1j|24j|7h|permanen] [alasan]</code>")
-    baris = ["🚫 <b>Daftar IP diblokir (%d aktif)</b>" % len(entri), ""]
+    baris = ["× <b>Daftar IP diblokir (%d aktif)</b>" % len(entri), ""]
     for x in entri[:20]:
         ket = (" · " + e(x["keterangan"])) if x.get("keterangan") else ""
         oleh = (" · oleh " + e(x["oleh"])) if x.get("oleh") else ""
@@ -321,9 +321,9 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
             entri = daftar_blokir.tambah(path_blokir, ip_teks, durasi=durasi, keterangan=ket, oleh=oleh,
                                          ip_dilindungi=prot, kini=kini)
         except ValueError as ex:
-            return "❌ Gagal memblokir: %s" % e(str(ex)), None, str(ex)[:150]
+            return "× Gagal memblokir: %s" % e(str(ex)), None, str(ex)[:150]
         batas = wita_iso(entri.get("kedaluwarsa_utc"))
-        teks = ("🚫 <b>IP Diblokir:</b> <code>%s</code>\n"
+        teks = ("× <b>IP Diblokir:</b> <code>%s</code>\n"
                 "Berlaku: %s\nOleh: %s\nAlasan: %s\n\n"
                 "<i>Aturan firewall diterapkan dalam beberapa detik.</i>"
                 % (e(entri["cidr"]), e(batas), e(oleh), e(entri["keterangan"])))
@@ -336,9 +336,9 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
         ip_teks = bagian[0]
         dihapus = daftar_blokir.hapus(path_blokir, ip_teks, kini=kini)
         if not dihapus:
-            return "ℹ️ <code>%s</code> tidak sedang ada di daftar blokir." % e(ip_teks[:64]), tombol_blokir_ip(
+            return "▸ <code>%s</code> tidak sedang ada di daftar blokir." % e(ip_teks[:64]), tombol_blokir_ip(
                 ip_teks, diblokir=False), "IP tidak sedang diblokir"
-        teks = ("🔓 <b>Blokir Dibuka:</b> <code>%s</code>\nOleh: %s\n\n"
+        teks = ("✓ <b>Blokir Dibuka:</b> <code>%s</code>\nOleh: %s\n\n"
                 "<i>Aturan firewall dicabut dalam beberapa detik.</i>" % (e(dihapus["cidr"]), e(oleh)))
         return teks, tombol_blokir_ip(dihapus["cidr"], diblokir=False), "Blokir %s dibuka" % _ip_ringkas(dihapus["cidr"])
 
@@ -346,7 +346,7 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
 
 
 BANTUAN = "\n".join([
-    "🤖 <b>Perintah Bot ASUNA NIDS</b>",
+    "▸ <b>Perintah Bot ASUNA NIDS</b>",
     "",
     "<b>Pemantauan</b>",
     "/status — status deteksi &amp; kondisi server",
@@ -399,8 +399,8 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
     d = asisten_ai.daftar_aman(path_ai)
     profil = d["profil"]
     if not profil:
-        return ("🧠 <b>Asisten AI belum dikonfigurasi.</b>\n"
-                "Tambahkan API Key OpenAI / Gemini / Claude di tab <i>Asisten AI</i> pada dashboard ASUNA."), None
+        return ("◆ <b>Asisten AI belum dikonfigurasi.</b>\n"
+                "Tambahkan API Key OpenAI / Gemini / Claude di tab <i>AI Assistant</i> pada dashboard ASUNA."), None
 
     aktif = next((p for p in profil if p["aktif"]), profil[0])
     if segarkan and not aktif.get("dari_env"):
@@ -420,7 +420,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
         mulai = hal * AI_MODEL_PER_HAL
         potongan = models[mulai:mulai + AI_MODEL_PER_HAL]
 
-        baris = ["🤖 <b>Pilih Model · %s</b>" % e(aktif["nama"]),
+        baris = ["◆ <b>Pilih Model · %s</b>" % e(aktif["nama"]),
                  "Aktif: <code>%s</code> · Hal %d/%d" % (e(aktif["model"]), hal + 1, total_hal)]
         if catatan:
             baris += ["", catatan]
@@ -429,7 +429,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
         tombol_m = []
         for idx_lokal, m in enumerate(potongan):
             idx_global = mulai + idx_lokal
-            pref = "✅ " if m == aktif["model"] else ""
+            pref = "✓ " if m == aktif["model"] else ""
             tombol_m.append({
                 "text": pref + _potong_label(m, 26),
                 "callback_data": "ai:m:%d:%d" % (idx_global, hal),
@@ -439,19 +439,19 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
         if total_hal > 1:
             nav = []
             if hal > 0:
-                nav.append({"text": "◀ Sebelumnya", "callback_data": "ai:list:%d" % (hal - 1)})
+                nav.append({"text": "‹ Sebelumnya", "callback_data": "ai:list:%d" % (hal - 1)})
             nav.append({"text": "%d / %d" % (hal + 1, total_hal), "callback_data": "ai:noop"})
             if hal + 1 < total_hal:
-                nav.append({"text": "Berikutnya ▶", "callback_data": "ai:list:%d" % (hal + 1)})
+                nav.append({"text": "Berikutnya ›", "callback_data": "ai:list:%d" % (hal + 1)})
             kb.append(nav)
 
-        bawah = [{"text": "⬅️ Kembali", "callback_data": "ai:menu"}]
+        bawah = [{"text": "‹ Kembali", "callback_data": "ai:menu"}]
         if not aktif.get("dari_env"):
-            bawah.append({"text": "🔄 Muat Ulang", "callback_data": "ai:sync:list"})
+            bawah.append({"text": "↻ Muat Ulang", "callback_data": "ai:sync:list"})
         kb.append(bawah)
         return "\n".join(baris), {"inline_keyboard": kb}
 
-    baris = ["🧠 <b>Asisten AI</b>"]
+    baris = ["◆ <b>Asisten AI</b>"]
     if catatan:
         baris += ["", catatan]
     baris += [
@@ -465,15 +465,15 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
 
     tombol_p = []
     for i, p in enumerate(profil):
-        pref = "✅ " if p["aktif"] else ""
+        pref = "✓ " if p["aktif"] else ""
         tombol_p.append({
             "text": pref + _potong_label(p["nama"], 24),
             "callback_data": "ai:p:%d" % i,
         })
     kb = _baris_dua(tombol_p)
-    aksi_baris = [{"text": "🤖 Ganti Model", "callback_data": "ai:list:0"}]
+    aksi_baris = [{"text": "Ganti Model", "callback_data": "ai:list:0"}]
     if not aktif.get("dari_env"):
-        aksi_baris.append({"text": "🔄 Muat Ulang", "callback_data": "ai:sync:menu"})
+        aksi_baris.append({"text": "↻ Muat Ulang", "callback_data": "ai:sync:menu"})
     kb.append(aksi_baris)
     return "\n".join(baris), {"inline_keyboard": kb}
 
@@ -520,9 +520,9 @@ def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport
         try:
             p = asisten_ai.aktifkan_profil(path_ai, target["id"])
         except ValueError as ex:
-            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan="❌ %s" % e(str(ex)), transport=transport)
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan="× %s" % e(str(ex)), transport=transport)
             return teks, markup, str(ex)[:150], "gagal: %s" % ex
-        cat = "✅ Koneksi aktif diganti ke <b>%s</b> (<code>%s</code>)." % (e(p["nama"]), e(p["model"]))
+        cat = "✓ Koneksi aktif diganti ke <b>%s</b> (<code>%s</code>)." % (e(p["nama"]), e(p["model"]))
         teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan=cat, transport=transport)
         return teks, markup, "Koneksi aktif: %s" % p["nama"], "ganti koneksi -> %s (%s)" % (p["nama"], p["model"])
 
@@ -531,7 +531,7 @@ def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport
     if sub == "m":
         if aktif.get("dari_env"):
             teks, markup = panel_ai_telegram(path_ai, tampilan="menu",
-                                             catatan="ℹ️ Koneksi env server tidak dapat diubah lewat bot; tambahkan koneksi di dashboard.",
+                                             catatan="▸ Koneksi env server tidak dapat diubah lewat bot; tambahkan koneksi di dashboard.",
                                              transport=transport)
             return teks, markup, "Koneksi env tidak bisa diubah lewat bot", None
         models = list(aktif.get("models") or [aktif["model"]])
@@ -544,9 +544,9 @@ def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport
         try:
             p = asisten_ai.aktifkan_profil(path_ai, aktif["id"], model_default=model_baru)
         except ValueError as ex:
-            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan="❌ %s" % e(str(ex)), transport=transport)
+            teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan="× %s" % e(str(ex)), transport=transport)
             return teks, markup, str(ex)[:150], "gagal: %s" % ex
-        cat = "✅ Model aktif diubah ke <code>%s</code>." % e(p["model"])
+        cat = "✓ Model aktif diubah ke <code>%s</code>." % e(p["model"])
         teks, markup = panel_ai_telegram(path_ai, tampilan="menu", catatan=cat, transport=transport)
         return teks, markup, "Model aktif: %s" % p["model"], "ganti model -> %s (%s)" % (p["nama"], p["model"])
 
@@ -558,11 +558,11 @@ def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport
         try:
             seg = asisten_ai.segarkan_model(path_ai, aktif["id"], **kw_tr)
             jml = len(seg.get("models") or [])
-            cat = "🔄 Daftar model diperbarui (%d model tersedia)." % jml
+            cat = "✓ Daftar model diperbarui (%d model tersedia)." % jml
             teks, markup = panel_ai_telegram(path_ai, tampilan=view, hal=0, catatan=cat, transport=transport)
             return teks, markup, "%d model dimuat ulang" % jml, "segarkan model %s (%d)" % (seg["nama"], jml)
         except (ValueError, RuntimeError) as ex:
-            cat = "❌ Gagal memuat ulang model: %s" % e(str(ex))
+            cat = "× Gagal memuat ulang model: %s" % e(str(ex))
             teks, markup = panel_ai_telegram(path_ai, tampilan=view, hal=0, catatan=cat, transport=transport)
             return teks, markup, "Gagal memuat ulang model", "gagal sync: %s" % ex
 
@@ -572,19 +572,19 @@ def aksi_ai_callback_telegram(data_cb, path_ai=asisten_ai.PATH_BAWAAN, transport
 def _teks_usage_ringkas(res):
     u = res.get("usage") if isinstance(res, dict) else None
     if res.get("dari_cache"):
-        return "⚡ dari cache (0 token baru)"
+        return "› dari cache (0 token baru)"
     if not isinstance(u, dict) or not u.get("total"):
         return ""
     pref = "≈ " if u.get("perkiraan") else ""
     tot = "{:,}".format(int(u["total"])).replace(",", ".")
     in_t = "{:,}".format(int(u.get("masuk") or 0)).replace(",", ".")
     out_t = "{:,}".format(int(u.get("keluar") or 0)).replace(",", ".")
-    return "📊 %s%s token (%s in · %s out)" % (pref, tot, in_t, out_t)
+    return "› %s%s token (%s in · %s out)" % (pref, tot, in_t, out_t)
 
 
 def _format_balasan_ai(judul, res):
     teks_bersih = e(res["teks"])
-    kepala = "🧠 <b>%s</b>\n<i>%s · %s%s</i>\n\n" % (
+    kepala = "◆ <b>%s</b>\n<i>%s · %s%s</i>\n\n" % (
         e(judul), e(res["profil_nama"]), e(res["model"]),
         " (cache)" if res.get("dari_cache") else "",
     )
@@ -635,15 +635,15 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
             try:
                 p = asisten_ai.aktifkan_profil(path_ai, kunci_p, model_default=model_def)
             except ValueError as ex:
-                return "❌ %s" % e(str(ex))
-            return "✅ Koneksi AI aktif diubah ke <b>%s</b> (model: <code>%s</code>)." % (e(p["nama"]), e(p["model"]))
+                return "× %s" % e(str(ex))
+            return "✓ Koneksi AI aktif diubah ke <b>%s</b> (model: <code>%s</code>)." % (e(p["nama"]), e(p["model"]))
         d = asisten_ai.daftar_aman(path_ai)
         if not d["profil"]:
-            return ("🧠 <b>Asisten AI belum dikonfigurasi.</b>\n"
-                    "Tambahkan API Key OpenAI / Gemini / Claude di menu <i>Asisten AI</i> pada dashboard ASUNA.")
-        baris = ["🧠 <b>Koneksi Asisten AI Terpasang</b>", ""]
+            return ("◆ <b>Asisten AI belum dikonfigurasi.</b>\n"
+                    "Tambahkan API Key OpenAI / Gemini / Claude di menu <i>AI Assistant</i> pada dashboard ASUNA.")
+        baris = ["◆ <b>Koneksi Asisten AI Terpasang</b>", ""]
         for p in d["profil"]:
-            tanda = "✅ <b>aktif</b>" if p["aktif"] else "tersimpan"
+            tanda = "✓ <b>aktif</b>" if p["aktif"] else "tersimpan"
             jml_m = len(p.get("models") or [])
             baris.append("• <b>%s</b> (%s) — <code>%s</code> (%d model) [%s]" % (
                 e(p["nama"]), e(p["provider_label"]), e(p["model"]), jml_m, tanda))
@@ -656,29 +656,29 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
         data = asisten_ai.baca(path_ai)
         aktif = asisten_ai.cari_profil(data, None)
         if aktif is None:
-            return "❌ Belum ada koneksi AI yang dikonfigurasi."
+            return "× Belum ada koneksi AI yang dikonfigurasi."
         if aktif.get("dari_env"):
-            return "ℹ️ Koneksi dari environment server tidak dapat diubah lewat bot; tambahkan koneksi di dashboard."
+            return "▸ Koneksi dari environment server tidak dapat diubah lewat bot; tambahkan koneksi di dashboard."
         try:
             p = asisten_ai.aktifkan_profil(path_ai, aktif["id"], model_default=arg.split()[0])
         except ValueError as ex:
-            return "❌ %s" % e(str(ex))
-        return "✅ Model AI aktif pada <b>%s</b> diganti ke <code>%s</code>." % (e(p["nama"]), e(p["model"]))
+            return "× %s" % e(str(ex))
+        return "✓ Model AI aktif pada <b>%s</b> diganti ke <code>%s</code>." % (e(p["nama"]), e(p["model"]))
 
     if perintah == "models":
         data = asisten_ai.baca(path_ai)
         target = asisten_ai.cari_profil(data, arg or None)
         if target is None:
-            return "❌ Koneksi AI tidak ditemukan."
+            return "× Koneksi AI tidak ditemukan."
         if not target.get("dari_env"):
             try:
                 target = asisten_ai.segarkan_model(path_ai, target["id"], **kw_tr)
             except (ValueError, RuntimeError):
                 pass
         daftar = target.get("models") or [target.get("model")]
-        baris = ["📋 <b>Daftar Model · %s</b> (aktif: <code>%s</code>)" % (e(target["nama"]), e(target["model"])), ""]
+        baris = ["▸ <b>Daftar Model · %s</b> (aktif: <code>%s</code>)" % (e(target["nama"]), e(target["model"])), ""]
         for m in daftar[:25]:
-            tanda = " ✅" if m == target.get("model") else ""
+            tanda = " ✓" if m == target.get("model") else ""
             baris.append("• <code>%s</code>%s" % (e(m), tanda))
         if len(daftar) > 25:
             baris.append("<i>…dan %d model lainnya (lihat lengkap di dashboard Asisten AI).</i>" % (len(daftar) - 25))
@@ -696,7 +696,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
             try:
                 ip = str(ipaddress.ip_address(bagian[0].strip()))
             except ValueError:
-                return "❌ <code>%s</code> bukan alamat IP yang valid." % e(bagian[0][:64])
+                return "× <code>%s</code> bukan alamat IP yang valid." % e(bagian[0][:64])
             profil_req, model_req = _pisah_profil_model(path_ai, bagian[1:])
             diblokir = bool(daftar_blokir.cocok_dengan(_ambil_diblokir(path_blokir), ip)) if path_blokir else False
             res = asisten_ai.analisis_ip(path_ai, db, ip, profil_id=profil_req, model_override=model_req,
@@ -729,7 +729,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
 
         return "Perintah AI tidak dikenal."
     except (ValueError, RuntimeError) as ex:
-        return "❌ Analisis AI gagal: %s" % e(str(ex))
+        return "× Analisis AI gagal: %s" % e(str(ex))
     finally:
         db.close()
 
@@ -744,27 +744,27 @@ def aksi_ai_ip_callback_telegram(ip_str, path_log, path_ai=asisten_ai.PATH_BAWAA
     try:
         ip = str(ipaddress.ip_address((ip_str or "").strip()))
     except ValueError:
-        return "❌ Alamat IP pada tombol tidak valid.", None, "gagal tombol analisis IP tidak valid", False
+        return "× Alamat IP pada tombol tidak valid.", None, "gagal tombol analisis IP tidak valid", False
     try:
         db = buka_baca(path_log)
     except sqlite3.Error:
-        return "❌ Log deteksi belum tersedia.", None, "gagal analisis %s: log belum tersedia" % ip, False
+        return "× Log deteksi belum tersedia.", None, "gagal analisis %s: log belum tersedia" % ip, False
     try:
         diblokir = bool(daftar_blokir.cocok_dengan(_ambil_diblokir(path_blokir), ip)) if path_blokir else False
         res = asisten_ai.analisis_ip(path_ai, db, ip, diblokir=diblokir, **kw_tr)
         asisten_ai.catat_penggunaan_eksternal(path_usage, "telegram_tombol_ip", aktor, res)
         teks = _format_balasan_ai("Analisis AI · %s" % ip, res)
         if diblokir:
-            markup = {"inline_keyboard": [[{"text": "🔓 Buka Blokir %s" % ip, "callback_data": "unblk:%s" % ip}]]}
+            markup = {"inline_keyboard": [[{"text": "Buka Blokir %s" % ip, "callback_data": "unblk:%s" % ip}]]}
         else:
             markup = {"inline_keyboard": [[
-                {"text": "🚫 Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
-                {"text": "🔒 Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
+                {"text": "Blokir 1 Jam", "callback_data": "blk:1j:%s" % ip},
+                {"text": "Blokir Permanen", "callback_data": "blk:perm:%s" % ip},
             ]]}
         ket = "tombol analisis %s · %s (%s)" % (ip, res.get("profil_nama") or "-", res.get("model") or "-")
         return teks, markup, ket, True
     except (ValueError, RuntimeError) as ex:
-        return "❌ Analisis AI gagal: %s" % e(str(ex)), None, "gagal tombol analisis %s: %s" % (ip, ex), False
+        return "× Analisis AI gagal: %s" % e(str(ex)), None, "gagal tombol analisis %s: %s" % (ip, ex), False
     finally:
         db.close()
 

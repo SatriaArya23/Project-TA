@@ -5,6 +5,7 @@
 {% if ok_pesan %}<p class="berhasil">{{ ok_pesan }}</p>{% endif %}
 {% if galat_pesan %}<p class="galat">{{ galat_pesan }}</p>{% endif %}
 
+{% if boleh_rekam %}
 <section class="wz-card">
   <div class="wz-card-head">
     <h2>Traffic Capture Control</h2>
@@ -24,7 +25,7 @@
     {% if rekam_st.diperbarui_utc %}<span><strong>Updated:</strong> {{ rekam_st.diperbarui_utc|wita }} {{ zona_label }}</span>{% endif %}
   </div>
   {% endif %}
-  {% if boleh_rekam and rekam_siap %}
+  {% if rekam_siap %}
   <div class="rekam-aksi">
     {% if rekam_st and rekam_st.aktif %}
     <form method="post" action="{{ url_for('web.kendali_rekaman') }}" class="aksi-baris">
@@ -50,10 +51,9 @@
     </form>
     {% endif %}
   </div>
-  {% elif not boleh_rekam %}
-  <p class="catatan">Only administrators can start or stop traffic recording.</p>
   {% endif %}
 </section>
+{% endif %}
 
 <div class="grid">
 {% for r in ringkasan %}

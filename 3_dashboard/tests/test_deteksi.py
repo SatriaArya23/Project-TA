@@ -462,7 +462,8 @@ def test_multi_ai_dashboard_ringkasan_dan_ip(c, app_dasar, tmp_path):
 
     v = app_dasar.test_client()
     masuk(v, "paktut", "sandi-paktut-123")
-    assert v.post("/deteksi/ai", data={"csrf": csrf(v, "/deteksi/ai"), "aksi": "tambah", "nama": "X"}).status_code == 403
+    assert v.get("/deteksi/ai").status_code == 403
+    assert v.post("/deteksi/ai", data={"csrf": csrf(v, "/deteksi"), "aksi": "tambah", "nama": "X"}).status_code == 403
     assert v.post("/deteksi/ringkas-ai", data={"csrf": csrf(v, "/deteksi"), "rentang": "24j"}).status_code == 403
 
 
@@ -892,3 +893,51 @@ def test_pengaturan_notifikasi_telegram_dashboard(c, app_dasar, tmp_path):
         "aksi": "hapus",
     }, follow_redirects=True)
     assert r_clr.status_code == 200 and "Saved dashboard Telegram credentials cleared" in r_clr.get_data(as_text=True)
+
+
+def test_tampilan_navbar_dan_akses_per_peran(c, app_dasar):
+    """Admin, Analyst, dan Viewer hanya melihat menu & fitur sesuai kapabilitas masing-masing."""
+    from werkzeug.security import generate_password_hash
+    from penerima import db as pdb
+
+    with app_dasar.app_context():
+        con = pdb.koneksi()
+        con.execute(
+            "INSERT INTO pengguna(username, nama, hash_sandi, peran, aktif, wajib_ganti_sandi, dibuat_utc) "
+            "VALUES ('analis_ui', 'Analis Uji', ?, 'analis', 1, 0, '2026-01-01T00:00:00Z')",
+            (generate_password_hash("sandi-analis-ui-123"),),
+        )
+        con.commit()
+
+    # 1) Administrator melihat seluruh menu (termasuk Settings, Notifications, API Connections, Review, Capture Control)
+    h_adm = c.get("/deteksi").get_data(as_text=True)
+    for item in ("Overview &amp; Mode", "Catalog &amp; Upload", ">Review<", "AI Assistant", "API Connections", "Settings", "Notifications"):
+        assert item in h_adm
+    assert "Traffic Capture Control" in c.get("/rekaman").get_data(as_text=True)
+
+    # 2) Analyst: boleh Review & AI Chat/Usage, TETAPI tidak melihat API Connections, Settings, atau Upload/Capture
+    ka = app_dasar.test_client()
+    masuk(ka, "analis_ui", "sandi-analis-ui-123")
+    h_an = ka.get("/deteksi").get_data(as_text=True)
+    assert ">Review<" in h_an and "AI Assistant" in h_an and "AI Chat" in h_an and "Token Usage" in h_an
+    assert "API Connections" not in h_an and "Settings" not in h_an and "Catalog &amp; Upload" not in h_an
+    assert 'style="' not in h_an
+    # Akses langsung ?tab=connections oleh Analyst diarahkan kembali ke AI Chat
+    r_an_conn = ka.get("/deteksi/ai?tab=connections")
+    assert r_an_conn.status_code == 302 and "tab=chat" in r_an_conn.headers["Location"]
+    h_an_ai = ka.get("/deteksi/ai?tab=chat").get_data(as_text=True)
+    assert "AI Chat" in h_an_ai and "API Connections" not in h_an_ai
+    assert "Traffic Capture Control" not in ka.get("/rekaman").get_data(as_text=True)
+
+    # 3) Viewer: mode baca-saja bersih — TANPA AI Assistant, TANPA Review, TANPA Settings, TANPA Capture Control
+    kv = app_dasar.test_client()
+    masuk(kv, "paktut", "sandi-paktut-123")
+    h_vw = kv.get("/deteksi").get_data(as_text=True)
+    assert "Overview" in h_vw and "Anomalies" in h_vw and "Models" in h_vw and "Blocked IPs" in h_vw and "Traffic Logs" in h_vw
+    assert "AI Assistant" not in h_vw and "/deteksi/ai" not in h_vw
+    assert "/deteksi/umpan-balik" not in h_vw and "Settings" not in h_vw and "Catalog &amp; Upload" not in h_vw
+    assert 'style="' not in h_vw
+    assert kv.get("/deteksi/ai").status_code == 403
+    h_vw_hampir = kv.get("/deteksi/hampir").get_data(as_text=True)
+    assert "<th>Actions</th>" not in h_vw_hampir and "Review →" not in h_vw_hampir
+    assert "Traffic Capture Control" not in kv.get("/rekaman").get_data(as_text=True)

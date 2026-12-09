@@ -1303,6 +1303,7 @@ def _ringkas_rekaman_untuk_ai(db_pen, p_aktif):
 @bp.route("/ai", methods=["GET", "POST"])
 @wajib_login
 def ai_halaman():
+    wajib_hak("pakai_ai", "Only administrators and analysts can access the AI Assistant.")
     path = current_app.config.get("AI_CONFIG_PATH")
     siap = ai_siap()
     db_pen = koneksi()
@@ -1312,6 +1313,8 @@ def ai_halaman():
     tab = (request.args.get("tab") or request.form.get("tab") or "chat").strip().lower()
     if tab not in AI_TABS:
         tab = "chat"
+    if request.method == "GET" and tab == "connections" and not boleh("kelola_ai"):
+        return redirect(url_for("deteksi.ai_halaman", tab="chat"))
     konteks_sesi = [c for c in (session.get("_ai_konteks") or list(asisten_ai.CAKUPAN_BAWAAN))
                     if c in asisten_ai.CAKUPAN_SEMUA]
     konteks_aktif = konteks_sesi or list(asisten_ai.CAKUPAN_BAWAAN)

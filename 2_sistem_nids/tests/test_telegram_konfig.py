@@ -127,3 +127,22 @@ def test_notifikasi_dan_bot_hot_reload(tmp_path):
     assert notif.periksa_konfig() is True
     assert notif.aktif is False
     assert bot._muat_kredensial(p, "", "") == (TOKEN_A, CHAT_A, False)
+
+
+def test_gaya_telegram_tanpa_emote_kartun():
+    """Notifikasi & tombol Telegram memakai simbol tipografi bersih (Opsi A), tanpa emote kartun."""
+    from nids.telegram import susun_pesan, susun_tombol_blokir
+    from nids.laporan import BANTUAN, tombol_blokir_ip
+
+    emote_terlarang = ("🔴", "🟠", "🟢", "🟡", "✅", "❌", "🚫", "🔒", "🔓", "🧠", "🤖", "🛡️", "📊", "🔎", "⚠️", "🧪", "📋", "⚡", "ℹ️")
+    f = {
+        "_mulai_us": 1_761_800_000_000_000, "Destination Port": 22,
+        "agg_ip_aliran": 35, "agg_ip_port_unik": 1, "agg_ip_rasio_gagal": 0.9, "agg_ip_aliran_ssh": 35,
+    }
+    msg = susun_pesan("203.0.113.66", [(1, f, (0.85, 0.88, "A+C"))], 0, "VPS Uji", 300)
+    assert msg.startswith("▲ <b>ASUNA NIDS · Anomali TINGGI</b>")
+    mk = susun_tombol_blokir("203.0.113.66")
+    mk_buka = tombol_blokir_ip("203.0.113.66", diblokir=True)
+    gabungan = msg + str(mk) + str(mk_buka) + BANTUAN
+    for em in emote_terlarang:
+        assert em not in gabungan, f"Found disallowed cartoon emoji {em!r} in Telegram output"

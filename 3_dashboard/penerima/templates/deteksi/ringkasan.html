@@ -290,7 +290,11 @@
         <div><dt>Running Since</dt><dd>{{ s.mulai_us|int|wita_us }}</dd></div>
         {% endif %}
         <div><dt>Notified IPs</dt><dd>{{ notif[2]|angka }} of {{ ip_anomali|angka }} IPs{% if notif[0] - notif[1] %} · <span class="teks-bahaya">{{ notif[0] - notif[1] }} failed</span>{% endif %}{% if lat_maks is not none %} <span class="redup">(max {{ '%.1f'|format(lat_maks) }}s)</span>{% endif %}</dd></div>
+        {% if boleh_lapor %}
         <div><dt>Review Queue</dt><dd><a href="{{ url_for('deteksi.umpan_balik') }}">{{ terbuka }} open {{ 'case' if terbuka == 1 else 'cases' }}</a></dd></div>
+        {% else %}
+        <div><dt>Review Queue</dt><dd>{{ terbuka }} open {{ 'case' if terbuka == 1 else 'cases' }}</dd></div>
+        {% endif %}
       </dl>
 
       {% if sd_ringkas %}
