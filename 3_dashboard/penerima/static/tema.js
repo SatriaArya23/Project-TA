@@ -74,5 +74,58 @@
         inp.focus();
       });
     });
+
+    var splash = document.getElementById("asuna-splash");
+    if (splash) {
+      var segs = splash.querySelectorAll(".asuna-pxbar-seg");
+      var bar = splash.querySelector(".asuna-pxbar");
+      var msgEl = document.getElementById("asuna-splash-msg");
+      var pctEl = document.getElementById("asuna-splash-pct");
+      var pesanTahap = ["INITIALIZING ASUNA...", "SCANNING NETWORK...", "SYNCING SENSORS...", "READY!"];
+      var kurangGerak = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var selesai = false;
+      function tutupSplash() {
+        if (selesai) return;
+        selesai = true;
+        splash.classList.add("selesai");
+        setTimeout(function () {
+          if (splash.parentNode) splash.parentNode.removeChild(splash);
+        }, 260);
+      }
+      splash.addEventListener("click", tutupSplash);
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") tutupSplash();
+      }, { once: true });
+
+      if (kurangGerak) {
+        segs.forEach(function (s) { s.classList.add("nyala"); });
+        if (bar) bar.setAttribute("aria-valuenow", "100");
+        if (pctEl) pctEl.textContent = "100%";
+        if (msgEl) msgEl.textContent = "READY!";
+        setTimeout(tutupSplash, 320);
+      } else {
+        var total = segs.length || 12;
+        var idx = 0;
+        var jeda = 135;
+        function maju() {
+          if (selesai) return;
+          if (idx < total) {
+            segs[idx].classList.add("nyala");
+            idx += 1;
+            var pct = Math.round((idx / total) * 100);
+            if (bar) bar.setAttribute("aria-valuenow", String(pct));
+            if (pctEl) pctEl.textContent = pct + "%";
+            if (msgEl) {
+              var mi = idx >= total ? 3 : Math.min(2, Math.floor((idx / total) * 3));
+              msgEl.textContent = pesanTahap[mi];
+            }
+            setTimeout(maju, idx === total ? 240 : jeda);
+          } else {
+            tutupSplash();
+          }
+        }
+        setTimeout(maju, 90);
+      }
+    }
   });
 })();

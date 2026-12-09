@@ -64,6 +64,26 @@
 {% endif %}
 {% set isi_alat = self.alat()|trim %}
 <body class="wz-shell">
+{% if tampilkan_loader_login() %}
+<div class="asuna-splash" id="asuna-splash" role="status" aria-live="polite" aria-label="Loading ASUNA Dashboard">
+  <div class="asuna-splash-box">
+    <div class="asuna-splash-stage" aria-hidden="true">
+      <img class="asuna-splash-sprite" src="{{ aset('asuna-loader-sprite.png') }}" alt="">
+    </div>
+    <div class="asuna-splash-shadow" aria-hidden="true"></div>
+    <div class="asuna-splash-title">ASUNA</div>
+    <div class="asuna-pxbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Loading progress">
+      <span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span>
+      <span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span>
+      <span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span><span class="asuna-pxbar-seg"></span>
+    </div>
+    <div class="asuna-splash-meta">
+      <span class="asuna-splash-msg" id="asuna-splash-msg">INITIALIZING ASUNA...</span>
+      <span class="asuna-splash-pct" id="asuna-splash-pct">0%</span>
+    </div>
+  </div>
+</div>
+{% endif %}
 <aside class="wz-sidebar sisi" id="sisi" aria-label="Main navigation">
   <div class="wz-sidebar-head">
     <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}" aria-label="{{ branding.nama_organisasi or 'ASUNA' }}">

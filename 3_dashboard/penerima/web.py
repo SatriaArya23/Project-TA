@@ -38,6 +38,10 @@ def pengaturan_aktif():
     return g._pengaturan
 
 
+def _ambil_loader_login():
+    return bool(session.pop("tampil_loader", False))
+
+
 @bp.app_context_processor
 def isi_template():
     org = pengaturan_aktif()
@@ -51,6 +55,7 @@ def isi_template():
         "branding": org,
         "zona_label": org["zona_label"],
         "zona_teks": org["zona_teks"],
+        "tampilkan_loader_login": _ambil_loader_login,
     }
 
 
@@ -124,6 +129,7 @@ def login():
                 session.clear()
                 session.permanent = False       # cookie sesi browser; batas 30 menit diam / 12 jam dicek di server
                 mulai_sesi(p)
+                session["tampil_loader"] = True
                 koneksi().execute("UPDATE pengguna SET login_terakhir_utc = ? WHERE id = ?", (sekarang(), p["id"]))
                 catat_audit("LOGIN_OK", aktor=username, ip=ip, kode=200)
                 lanjut = request.args.get("lanjut", "")

@@ -233,3 +233,15 @@ def test_pengaturan_ubah_profil_avatar_dan_sandi_super_admin(app):
     })
     assert r_del.status_code == 200 and adm.get("/avatar/%d" % uid).status_code == 404
     assert "PROFIL_UBAH" in adm.get("/audit").get_data(as_text=True)
+
+
+def test_loader_pasca_login_sekali_tampil(app, db_deteksi):
+    app.config["DETEKSI_DB"] = db_deteksi
+    c = app.test_client()
+    r = masuk(c, "satria", "sandi-admin-123")
+    assert r.status_code == 302
+    h1 = c.get("/deteksi").get_data(as_text=True)
+    assert 'id="asuna-splash"' in h1 and "asuna-loader-sprite.png" in h1 and 'style="' not in h1
+    # Permintaan kedua tidak menampilkan splash lagi (sekali pakai pasca login)
+    h2 = c.get("/deteksi").get_data(as_text=True)
+    assert 'id="asuna-splash"' not in h2
