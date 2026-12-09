@@ -4,12 +4,10 @@
 <div class="wz-login-center">
   <section class="login">
     <div class="login-merek">
-      {% if branding.logo_berkas %}
-      <img class="login-logo" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
-      {% else %}
-      <img class="asuna-mark-pixel login-pixel" src="{{ aset('asuna-logo.png') }}" alt="ASUNA">
+      <span class="asuna-mark-stage login-pixel" aria-hidden="true">
+        <img class="asuna-mark-sprite" src="{{ aset('asuna-idle-sprite.png') }}" alt="">
+      </span>
       <span class="asuna-wordmark besar"><span class="asuna-mark-teks">ASUNA</span></span>
-      {% endif %}
       {% if branding.nama_organisasi %}
       <span class="login-org">{{ branding.nama_organisasi }}</span>
       {% endif %}

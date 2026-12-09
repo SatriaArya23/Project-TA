@@ -175,6 +175,15 @@ small { font-size: .84em; }
 .logo-gambar { display: block; height: 26px; width: auto; max-width: 150px; object-fit: contain; }
 .asuna-mark-pixel { display: block; width: 30px; height: 30px; flex: none; image-rendering: pixelated; object-fit: contain; }
 .asuna-mark-pixel.login-pixel { width: 64px; height: 64px; }
+.asuna-mark-stage { display: block; width: 30px; height: 30px; overflow: hidden; flex: none;
+  transition: transform .14s steps(2, end); }
+.asuna-mark-stage.login-pixel { width: 64px; height: 64px; }
+.asuna-mark-sprite { display: block; width: 500%; height: 100%; max-width: none; image-rendering: pixelated;
+  animation: asuna-idle 15s steps(1, end) infinite; }
+.wz-brand:hover .asuna-mark-sprite,
+.login-merek:hover .asuna-mark-sprite { animation: none; transform: translateX(-40%); }
+.wz-brand:hover .asuna-mark-stage,
+.login-merek:hover .asuna-mark-stage { transform: translateY(-1px); }
 .asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: var(--logo-track);
   font-family: var(--logo-font); font-weight: var(--logo-weight); font-size: 16px; line-height: 1.05; text-transform: uppercase; }
 .asuna-mark-teks { display: inline-block; }
@@ -952,6 +961,22 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
   width: 256px; max-width: 100%; margin-top: 12px; font-family: var(--pixel); font-weight: 400;
   font-size: 10px; letter-spacing: .04em; color: var(--redup); }
 .asuna-splash-pct { color: var(--teks); font-weight: 700; font-variant-numeric: tabular-nums; }
+@keyframes asuna-idle {
+  0%     { transform: translateX(0%); }
+  23%    { transform: translateX(-20%); }
+  24.2%  { transform: translateX(0%); }
+  43%    { transform: translateX(-60%); }
+  47%    { transform: translateX(0%); }
+  49%    { transform: translateX(-80%); }
+  53%    { transform: translateX(0%); }
+  73%    { transform: translateX(-20%); }
+  74%    { transform: translateX(0%); }
+  75%    { transform: translateX(-20%); }
+  76%    { transform: translateX(0%); }
+  86%    { transform: translateX(-40%); }
+  89.5%  { transform: translateX(0%); }
+  100%   { transform: translateX(0%); }
+}
 @keyframes asuna-nengok {
   from { transform: translateX(0); }
   to   { transform: translateX(-360px); }
@@ -961,5 +986,5 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
   25%, 75% { transform: scaleX(.86); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .asuna-splash-sprite, .asuna-splash-shadow { animation: none; }
+  .asuna-splash-sprite, .asuna-splash-shadow, .asuna-mark-sprite { animation: none; }
 }

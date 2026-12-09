@@ -701,53 +701,29 @@ def logo_organisasi():
 @bp.post("/pengaturan/organisasi")
 @wajib_login
 def simpan_organisasi():
-    """Khusus administrator: atur nama organisasi, tagline, zona waktu, dan logo kustom (white-label)."""
+    """Khusus administrator: atur nama perusahaan / VPS (status server) dan zona waktu tampilan."""
     cek_csrf()
-    wajib_hak("kelola_pengguna", "Only administrators can change organization branding.")
+    wajib_hak("kelola_pengguna", "Only administrators can change organization & server settings.")
     f = request.form
     org_lama = pengaturan_aktif()
     nama_org = (f.get("nama_organisasi") or "").strip()[:80]
-    tagline = (f.get("tagline_organisasi") or "").strip()[:80] or "Anomaly Surveillance & Network Alerts"
     zona = (f.get("zona_waktu") or "WITA").strip().upper()
     if zona not in waktu.ZONA_MAP:
         zona = "WITA"
 
-    logo_baru = org_lama.get("logo_berkas") or ""
-    if f.get("hapus_logo") == "1" and logo_baru:
-        _hapus_berkas_branding(logo_baru)
-        logo_baru = ""
-
-    berkas_logo = request.files.get("logo")
-    if berkas_logo and berkas_logo.filename:
-        data = berkas_logo.read(MAKS_AVATAR_BYTES + 1)
-        if len(data) > MAKS_AVATAR_BYTES:
-            session["_kilas_galat"] = "Organization logo must not exceed 1 MB."
-            return redirect(url_for("web.pengguna", tab="branding"))
-        ext, _ = _deteksi_gambar(data)
-        if not ext:
-            session["_kilas_galat"] = "Logo must be a valid PNG, JPG, or WEBP image."
-            return redirect(url_for("web.pengguna", tab="branding"))
-        folder = _dir_branding()
-        os.makedirs(folder, exist_ok=True)
-        nama_file = "org_%s.%s" % (secrets.token_hex(5), ext)
-        with open(os.path.join(folder, nama_file), "wb") as out:
-            out.write(data)
-        _hapus_berkas_branding(logo_baru)
-        logo_baru = nama_file
+    if org_lama.get("logo_berkas"):
+        _hapus_berkas_branding(org_lama.get("logo_berkas"))
 
     simpan_pengaturan({
         "nama_organisasi": nama_org,
-        "tagline_organisasi": tagline,
+        "tagline_organisasi": "Anomaly Surveillance & Network Alerts",
         "zona_waktu": zona,
-        "logo_berkas": logo_baru,
+        "logo_berkas": "",
     })
     g.pop("_pengaturan", None)
-    rincian = ["org=%s" % (nama_org or "(default ASUNA)"), "tz=%s" % zona]
-    if logo_baru != (org_lama.get("logo_berkas") or ""):
-        rincian.append("custom logo updated" if logo_baru else "reverted to ASUNA wordmark")
     catat_audit("PENGATURAN_ORG", aktor=pengguna_aktif()["username"], ip=ip_klien(), kode=200,
-                ket=", ".join(rincian))
-    session["_kilas_ok"] = "Organization identity & branding updated successfully."
+                ket="server=%s, tz=%s" % (nama_org or "(default hostname)", zona))
+    session["_kilas_ok"] = "Organization & server settings saved."
     return redirect(url_for("web.pengguna", tab="branding"))
 
 

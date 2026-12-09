@@ -3,7 +3,7 @@
 {% block isi %}
 {% set cur_tab = tab or 'branding' %}
 <nav class="wz-page-tabs" aria-label="Settings sections">
-  <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if cur_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Branding</a>
+  <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if cur_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Server</a>
   <a href="{{ url_for('web.pengguna', tab='notifications') }}"{% if cur_tab == 'notifications' %} class="aktif" aria-current="page"{% endif %}>Notifications</a>
   <a href="{{ url_for('web.pengguna', tab='users') }}"{% if cur_tab == 'users' %} class="aktif" aria-current="page"{% endif %}>Users &amp; Roles <span class="wz-count-pill">{{ rows|length }}</span></a>
   <a href="{{ url_for('web.pengguna', tab='profile') }}"{% if cur_tab == 'profile' %} class="aktif" aria-current="page"{% endif %}>Profile &amp; Security</a>
@@ -18,34 +18,18 @@
 </div>
 {% endif %}
 
-{# ================================================================ TAB 1: ORGANIZATION & BRANDING #}
+{# ================================================================ TAB 1: ORGANIZATION & SERVER #}
 {% if cur_tab == 'branding' %}
 <section class="panel-kartu">
   <div class="panel-kepala">
-    <h2>Organization &amp; Branding</h2>
+    <h2>Organization &amp; Server</h2>
   </div>
-  {% if branding.logo_berkas %}
-  <div class="branding-baris">
-    <div class="branding-pratinjau">
-      <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
-      <div class="profil-identitas">
-        <strong>{{ branding.nama_organisasi or 'ASUNA' }}</strong>
-        <span class="kecil redup">{{ zona_teks }}</span>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-  <form method="post" action="{{ url_for('web.simpan_organisasi') }}" enctype="multipart/form-data" class="formulir form-penuh{% if branding.logo_berkas %} atas-jarak{% endif %}">
+  <form method="post" action="{{ url_for('web.simpan_organisasi') }}" class="formulir form-penuh">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <div class="model-form-grid">
-      <label><span class="lbl-judul">Organization / Company Name <span class="redup">(optional)</span></span>
-        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. Acme Cloud Corp">
+      <label><span class="lbl-judul">Organization / VPS Name <span class="redup">(optional)</span></span>
+        <input name="nama_organisasi" value="{{ branding.nama_organisasi or '' }}" maxlength="80" placeholder="e.g. VPS Acme Cloud Corp">
       </label>
-      <label><span class="lbl-judul">Sidebar Subtitle</span>
-        <input name="tagline_organisasi" value="{{ branding.tagline_organisasi }}" maxlength="80" placeholder="e.g. Anomaly Surveillance &amp; Network Alerts">
-      </label>
-    </div>
-    <div class="model-form-grid atas-jarak">
       <label><span class="lbl-judul">Display Timezone</span>
         <select name="zona_waktu">
           {% for kode, label, _jam in zona_opsi %}
@@ -53,18 +37,10 @@
           {% endfor %}
         </select>
       </label>
-      <label><span class="lbl-judul">Custom Logo <span class="redup">(PNG/JPG/WEBP, max 1 MB)</span></span>
-        <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="unggah-berkas">
-      </label>
     </div>
-    {% if branding.logo_berkas %}
-    <label class="cek-baris atas-jarak">
-      <input type="checkbox" name="hapus_logo" value="1">
-      <span>Remove custom logo and revert to ASUNA text wordmark</span>
-    </label>
-    {% endif %}
+    <p class="kecil redup atas-jarak">Shown on the active server status badge, Overview server card, login subtitle, and footer. Leave blank to use the sensor hostname.</p>
     <div class="aksi-form akhir">
-      <button type="submit" class="utama sedang">Save Branding</button>
+      <button type="submit" class="utama sedang">Save Settings</button>
     </div>
   </form>
 </section>

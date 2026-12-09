@@ -59,7 +59,7 @@
 {% elif ep == 'deteksi.blokir' %}{% set ns.judul = 'Blocked IPs' %}
 {% elif ep in ('web.beranda', 'web.berkas', 'web.hari') %}{% set ns.judul = 'Traffic Logs' %}
 {% elif ep == 'web.audit' %}{% set ns.judul = 'Audit Log' %}
-{% elif set_active %}{% set ns.judul = 'Settings' %}{% set ns.subjudul = {'branding': 'Organization & Branding', 'notifications': 'Telegram Notifications', 'users': 'Users & Roles', 'profile': 'Profile & Security'}.get(set_tab, '') %}
+{% elif set_active %}{% set ns.judul = 'Settings' %}{% set ns.subjudul = {'branding': 'Organization & Server', 'notifications': 'Telegram Notifications', 'users': 'Users & Roles', 'profile': 'Profile & Security'}.get(set_tab, '') %}
 {% elif ep == 'web.akun' %}{% set ns.judul = 'Profile' %}
 {% endif %}
 {% set isi_alat = self.alat()|trim %}
@@ -86,19 +86,16 @@
 {% endif %}
 <aside class="wz-sidebar sisi" id="sisi" aria-label="Main navigation">
   <div class="wz-sidebar-head">
-    <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}" aria-label="{{ branding.nama_organisasi or 'ASUNA' }}">
-      {% if branding.logo_berkas %}
-      <img class="logo-gambar" src="{{ url_for('web.logo_organisasi', v=branding.logo_berkas) }}" alt="{{ branding.nama_organisasi or 'ASUNA' }}">
-      <span class="wz-brand-sub">{{ branding.nama_organisasi or branding.tagline_organisasi }}</span>
-      {% else %}
+    <a class="wz-brand" href="{{ url_for('deteksi.ringkasan') }}" aria-label="ASUNA">
       <span class="wz-brand-lockup">
-        <img class="asuna-mark-pixel" src="{{ aset('asuna-logo.png') }}" alt="">
+        <span class="asuna-mark-stage" aria-hidden="true">
+          <img class="asuna-mark-sprite" src="{{ aset('asuna-idle-sprite.png') }}" alt="">
+        </span>
         <span class="wz-brand-teks">
           <span class="asuna-wordmark"><span class="asuna-mark-teks">ASUNA</span></span>
-          <span class="wz-brand-sub">{{ branding.nama_organisasi or branding.tagline_organisasi }}</span>
+          <span class="wz-brand-sub">Anomaly Surveillance &amp; Network Alerts</span>
         </span>
       </span>
-      {% endif %}
     </a>
     <button type="button" class="sb-close-btn" data-tutup-sisi aria-label="Close navigation">{{ ikon('x') }}</button>
   </div>
@@ -176,7 +173,7 @@
         <span class="nav-group-kiri">{{ ikon('pengaturan') }}<span class="label">Settings</span></span>
       </summary>
       <div class="nav-sub">
-        <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if set_active and set_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Branding</a>
+        <a href="{{ url_for('web.pengguna', tab='branding') }}"{% if set_active and set_tab == 'branding' %} class="aktif" aria-current="page"{% endif %}>Organization &amp; Server</a>
         <a href="{{ url_for('web.pengguna', tab='notifications') }}"{% if set_active and set_tab == 'notifications' %} class="aktif" aria-current="page"{% endif %}>Notifications</a>
         <a href="{{ url_for('web.pengguna', tab='users') }}"{% if set_active and set_tab == 'users' %} class="aktif" aria-current="page"{% endif %}>Users &amp; Roles</a>
         <a href="{{ url_for('web.pengguna', tab='profile') }}"{% if set_active and set_tab == 'profile' %} class="aktif" aria-current="page"{% endif %}>Profile &amp; Security</a>
@@ -189,8 +186,8 @@
     <div class="status-modul sb-status {{ 'ok' if st and st.aktif else ('mati' if st else 'abu') }}">
       <span class="titik"></span>
       <span class="sb-status-teks">
-        {% if st %}{{ st.nama_server or 'VPS' }} · {{ 'Active' if st.aktif else 'Inactive' }}
-        {% else %}Not connected{% endif %}
+        {% if st %}{{ branding.nama_organisasi or st.nama_server or 'VPS' }} · {{ 'Active' if st.aktif else 'Inactive' }}
+        {% else %}{{ (branding.nama_organisasi ~ ' · ') if branding.nama_organisasi else '' }}Not connected{% endif %}
       </span>
     </div>
 
@@ -228,7 +225,7 @@
     <div class="wz-top-kiri">
       <button type="button" class="menu-tombol" data-ganti-sisi aria-label="Toggle navigation menu" aria-controls="sisi">{{ ikon('menu') }}</button>
       <nav class="wz-crumb" aria-label="Breadcrumb">
-        <span class="wz-pill-root">{{ branding.nama_organisasi or 'ASUNA' }}</span>
+        <span class="wz-pill-root">ASUNA</span>
         <span class="wz-sep">›</span>
         <h1 class="judul-hal">{{ ns.judul }}</h1>
         {% if ns.subjudul %}<span class="wz-sep wz-crumb-sub-sep">›</span><span class="wz-crumb-sub">{{ ns.subjudul }}</span>{% endif %}
@@ -237,8 +234,8 @@
     <div class="wz-top-kanan">
       <div class="status-modul {{ 'ok' if st and st.aktif else ('mati' if st else 'abu') }}">
         <span class="titik"></span>
-        {% if st %}{{ st.nama_server or 'VPS' }} · {{ 'Active' if st.aktif else 'Inactive' }}
-        {% else %}Not connected{% endif %}
+        {% if st %}{{ branding.nama_organisasi or st.nama_server or 'VPS' }} · {{ 'Active' if st.aktif else 'Inactive' }}
+        {% else %}{{ (branding.nama_organisasi ~ ' · ') if branding.nama_organisasi else '' }}Not connected{% endif %}
       </div>
       {{ tombol_tema() }}
       <a class="wz-avatar avatar-{{ pengguna.avatar_warna or 'emas' }}{% if ep == 'web.akun' %} aktif{% endif %}" href="{{ url_for('web.akun') }}"

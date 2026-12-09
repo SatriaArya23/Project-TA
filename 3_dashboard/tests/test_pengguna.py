@@ -34,7 +34,7 @@ def test_admin_menambah_bawahan_dan_hak_akses(app, db_deteksi):
     adm = app.test_client()
     masuk(adm, "satria", "sandi-admin-123")
     h_br = adm.get("/pengguna?tab=branding").get_data(as_text=True)
-    assert "Organization &amp; Branding" in h_br and 'style="' not in h_br
+    assert "Organization &amp; Server" in h_br and 'style="' not in h_br
     h_us = adm.get("/pengguna?tab=users").get_data(as_text=True)
     assert "Add User" in h_us and "Role Permissions" in h_us and "User Directory" in h_us and 'style="' not in h_us
     h_pr = adm.get("/pengguna?tab=profile").get_data(as_text=True)
