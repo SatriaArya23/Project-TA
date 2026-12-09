@@ -720,6 +720,9 @@ button.utama.bahaya:hover { filter: brightness(1.08); }
 .model-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .model-form-grid label { margin: 0; display: flex; flex-direction: column; gap: 5px; }
 .model-form-grid input, .model-form-grid select { width: 100%; }
+.model-form-grid .wz-field { background: var(--papan); border-radius: 4px; }
+.model-form-grid .wz-field input { border: none; margin: 0; padding: 6px 10px; font-size: 13px; background: transparent; }
+.model-form-grid .wz-field .wz-eye-btn { padding: 4px 9px; }
 
 .blokir-baris { display: grid; grid-template-columns: minmax(190px, 1.3fr) minmax(130px, .75fr) minmax(220px, 1.8fr) auto;
   gap: 10px 12px; align-items: end; }

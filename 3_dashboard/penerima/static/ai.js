@@ -50,8 +50,51 @@
     segarkanSelect();
   }
 
+  function aturFormTambah(form) {
+    var selProv = form.querySelector("[data-ai-provider]");
+    var inpKey = form.querySelector("[data-ai-apikey]");
+    var inpMod = form.querySelector("[data-ai-model]");
+    var boxUrl = form.querySelector("[data-ai-baseurl-box]");
+    var lblUrl = form.querySelector("[data-ai-baseurl-label]");
+    var inpUrl = form.querySelector("[data-ai-baseurl]");
+    if (!selProv) return;
+
+    var petunjuk = {
+      openai: { key: "sk-proj-... or sk-...", model: "Auto-detected (e.g. gpt-4o-mini)", url: "https://api.openai.com/v1/chat/completions", wajibUrl: false, wajibKey: true },
+      openrouter: { key: "sk-or-v1-...", model: "Auto-detected (e.g. openrouter/auto or openrouter/free)", url: "https://openrouter.ai/api/v1/chat/completions", wajibUrl: false, wajibKey: true },
+      gemini: { key: "AIza...", model: "Auto-detected (e.g. gemini-2.5-flash)", url: "Default Google Gemini endpoint", wajibUrl: false, wajibKey: true },
+      anthropic: { key: "sk-ant-...", model: "Auto-detected (e.g. claude-3-5-haiku-latest)", url: "https://api.anthropic.com/v1/messages", wajibUrl: false, wajibKey: true },
+      groq: { key: "gsk_...", model: "Auto-detected (e.g. llama-3.3-70b-versatile)", url: "https://api.groq.com/openai/v1/chat/completions", wajibUrl: false, wajibKey: true },
+      deepseek: { key: "sk-...", model: "Auto-detected (e.g. deepseek-chat)", url: "https://api.deepseek.com/v1/chat/completions", wajibUrl: false, wajibKey: true },
+      openai_compat: { key: "API key (optional for local Ollama)", model: "Auto-detected or custom model ID", url: "https://api.example.com/v1 or http://127.0.0.1:11434/v1", wajibUrl: true, wajibKey: false }
+    };
+
+    function sinkron() {
+      var cfg = petunjuk[selProv.value] || petunjuk.openai;
+      if (inpKey) {
+        inpKey.placeholder = cfg.key;
+        inpKey.required = cfg.wajibKey;
+      }
+      if (inpMod) inpMod.placeholder = cfg.model;
+      if (inpUrl) {
+        inpUrl.placeholder = cfg.url;
+        inpUrl.required = cfg.wajibUrl;
+      }
+      if (boxUrl && cfg.wajibUrl) boxUrl.open = true;
+      if (lblUrl) {
+        lblUrl.textContent = cfg.wajibUrl
+          ? "Base URL (required for Custom / Ollama)"
+          : "Custom Base URL (optional — pre-configured for selected provider)";
+      }
+    }
+
+    selProv.addEventListener("change", sinkron);
+    sinkron();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-ai-pemilih]").forEach(isiModel);
+    document.querySelectorAll("[data-ai-tambah-form]").forEach(aturFormTambah);
     document.querySelectorAll("[data-ai-contoh]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var card = btn.closest(".ai-chat-card") || btn.closest("form") || document;

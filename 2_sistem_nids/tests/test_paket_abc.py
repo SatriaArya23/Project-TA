@@ -467,3 +467,58 @@ def test_tombol_analisis_ai_di_notifikasi_telegram(tmp_path, monkeypatch):
     assert len(sent_msgs) == 1 and "SSH brute force" in sent_msgs[0][0]
     assert sent_msgs[0][1] is not None
     assert "TELEGRAM_AI" in open(audit_path, encoding="utf-8").read()
+
+
+def test_openrouter_preset_dan_normalisasi_url(tmp_path):
+    p_ai = str(tmp_path / "ai_or.json")
+    asisten_ai._CACHE.clear()
+    calls = []
+
+    def fake_tr(url, payload, headers, method="GET"):
+        calls.append((method, url, headers, payload))
+        if method == "GET" and url.endswith("/models"):
+            return {"data": [
+                {"id": "z-ai/glm-5"},
+                {"id": "~recursive/flint-latest:free"},
+                {"id": "openai/gpt-4o-mini"},
+                {"id": "openrouter/auto"},
+                {"id": "openrouter/free"},
+            ]}
+        return {
+            "choices": [{"message": {"content": "OpenRouter OK"}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17},
+        }
+
+    # 1) Preset OpenRouter langsung tanpa mengisi base_url dan model -> otomatis pakai openrouter.ai & urutkan auto/free di atas
+    p_or = asisten_ai.tambah_profil(
+        p_ai, "OpenRouter Utama", "openrouter", model="", api_key="sk-or-v1-abc123456789",
+        oleh="satria", jadikan_aktif=True, transport=fake_tr,
+    )
+    assert p_or["base_url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert p_or["model"] == "openrouter/auto"
+    assert p_or["models"][:3] == ["openrouter/auto", "openrouter/free", "openai/gpt-4o-mini"]
+    assert "~recursive/flint-latest:free" in p_or["models"]
+    assert calls[0][1] == "https://openrouter.ai/api/v1/models"
+    assert calls[0][2].get("X-Title") == "ASUNA"
+
+    res = asisten_ai.uji_profil(p_ai, p_or["id"], transport=fake_tr)
+    assert res["balasan"] == "OpenRouter OK" and res["usage"]["total"] == 17
+    assert calls[-1][1] == "https://openrouter.ai/api/v1/chat/completions"
+    assert calls[-1][2].get("X-Title") == "ASUNA"
+
+    # 2) Auto-deteksi OpenRouter dari prefiks sk-or- bila pengguna masih memilih openai_compat tanpa base_url
+    p_auto = asisten_ai.tambah_profil(
+        p_ai, "OpenRouter Compat", "openai_compat", model="", api_key="sk-or-v1-xyz987654321",
+        base_url="", oleh="satria", transport=fake_tr,
+    )
+    assert p_auto["base_url"] == "https://openrouter.ai/api/v1/chat/completions"
+
+    # 3) Normalisasi URL tanpa https:// (openrouter.ai/api/v1 -> https://openrouter.ai/api/v1) & root openrouter.ai
+    assert asisten_ai.validasi_url("openrouter.ai/api/v1", "openai_compat") == "https://openrouter.ai/api/v1"
+    assert asisten_ai.validasi_url("openrouter.ai", "openai_compat") == "https://openrouter.ai/api/v1/chat/completions"
+    assert asisten_ai.validasi_url("localhost:11434/v1", "openai_compat") == "http://localhost:11434/v1"
+    # SSRF & http eksternal eksplisit tetap ditolak!
+    with pytest.raises(ValueError):
+        asisten_ai.validasi_url("http://openrouter.ai/api/v1", "openai_compat")
+    with pytest.raises(ValueError):
+        asisten_ai.validasi_url("ftp://openrouter.ai/api/v1", "openai_compat")

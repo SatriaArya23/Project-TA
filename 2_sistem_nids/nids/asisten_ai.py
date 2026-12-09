@@ -42,25 +42,35 @@ USAGE_PATH_BAWAAN = "/var/lib/nids-bersama/ai_penggunaan_eksternal.jsonl"
 
 PROVIDER_OPSI = [
     ("openai", "OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini", True),
-    ("openai_compat", "OpenAI-Compatible (Groq / OpenRouter / DeepSeek / Ollama)", "", "llama-3.3-70b-versatile", False),
+    ("openrouter", "OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "openrouter/auto", True),
     ("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "gemini-2.5-flash", True),
     ("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1/messages", "claude-3-5-haiku-latest", True),
+    ("groq", "Groq", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile", True),
+    ("deepseek", "DeepSeek", "https://api.deepseek.com/v1/chat/completions", "deepseek-chat", True),
+    ("openai_compat", "OpenAI-Compatible (Custom / Ollama)", "", "llama-3.3-70b-versatile", False),
 ]
 PROVIDER_PETA = {k: {"label": lab, "url_bawaan": u, "model_bawaan": m, "wajib_kunci": w}
                  for k, lab, u, m, w in PROVIDER_OPSI}
 PROVIDER_VALID = tuple(PROVIDER_PETA.keys())
+_PROVIDER_OPENAI_FORMAT = ("openai", "openrouter", "groq", "deepseek", "openai_compat")
 
 MODEL_BAWAAN_DAFTAR = {
     "openai": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1", "o4-mini", "o3-mini"],
+    "openrouter": ["openrouter/auto", "openrouter/free", "openai/gpt-4o-mini", "google/gemini-2.5-flash-lite", "deepseek/deepseek-chat"],
     "gemini": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
     "anthropic": ["claude-sonnet-4-20250514", "claude-3-7-sonnet-latest", "claude-3-5-haiku-latest"],
+    "groq": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"],
+    "deepseek": ["deepseek-chat", "deepseek-reasoner"],
     "openai_compat": ["llama-3.3-70b-versatile", "deepseek-chat", "qwen-2.5-72b-instruct"],
 }
 
 _CACHE = {}           # kunci -> (ts_monotonic, hasil_dict)
 CACHE_TTL_DETIK = 300
 BATAS_WAKTU_HTTP = 25
-_NAMA_MODEL_RE = re.compile(r"^[A-Za-z0-9._:/+-]{2,120}$")
+_NAMA_MODEL_RE = re.compile(r"^[A-Za-z0-9._:/+~-]{2,120}$")
+_OPENROUTER_UTAMA = ("openrouter/auto", "openrouter/free", "openai/gpt-4o-mini", "openai/gpt-4o",
+                     "google/gemini-2.5-flash-lite", "deepseek/deepseek-chat")
+_OPENROUTER_KELUARGA = ("openai/", "anthropic/", "google/", "deepseek/", "meta-llama/", "qwen/")
 _OPENAI_CHAT_AWALAN = ("gpt-", "o1", "o3", "o4", "chatgpt-")
 _OPENAI_ABAIKAN = ("-audio", "-realtime", "-tts", "-transcribe", "whisper", "dall-e",
                    "embedding", "moderation", "-image", "sora", "babbage", "davinci", "instruct")
@@ -98,12 +108,32 @@ def _host_lokal(host):
     return (host or "").lower() in ("127.0.0.1", "localhost", "::1")
 
 
-def validasi_url(url, provider):
+def _deteksi_url_dari_kunci(api_key):
+    """Tebak base URL otomatis bila admin memilih OpenAI-Compatible tetapi kunci jelas milik OpenRouter/Groq."""
+    k = (api_key or "").strip()
+    if k.startswith("sk-or-"):
+        return PROVIDER_PETA["openrouter"]["url_bawaan"]
+    if k.startswith("gsk_"):
+        return PROVIDER_PETA["groq"]["url_bawaan"]
+    return ""
+
+
+def validasi_url(url, provider, api_key=""):
     u = (url or "").strip()
     if not u:
         u = PROVIDER_PETA[provider]["url_bawaan"]
+    if not u and provider == "openai_compat":
+        u = _deteksi_url_dari_kunci(api_key)
     if not u:
         raise ValueError("Endpoint / Base URL wajib diisi untuk provider %s." % PROVIDER_PETA[provider]["label"])
+    # Bila pengguna menulis domain/path tanpa skema (mis. openrouter.ai/api/v1 atau localhost:11434/v1),
+    # tambahkan skema secara aman (http:// khusus localhost, https:// untuk host eksternal).
+    if "://" not in u and not any(ch.isspace() for ch in u):
+        host_awal = u.split("/", 1)[0].split(":", 1)[0].lower()
+        if _host_lokal(host_awal):
+            u = "http://" + u
+        elif "." in host_awal and not u.startswith(("ftp:", "file:", "javascript:", "data:")):
+            u = "https://" + u
     p = urllib.parse.urlsplit(u)
     if p.scheme not in ("https", "http"):
         raise ValueError("URL API harus menggunakan https:// (atau http:// khusus localhost).")
@@ -118,6 +148,8 @@ def validasi_url(url, provider):
     except ValueError as ex:
         if "tidak diizinkan" in str(ex):
             raise
+    if p.hostname and p.hostname.lower() == "openrouter.ai" and p.path in ("", "/"):
+        u = PROVIDER_PETA["openrouter"]["url_bawaan"]
     return u
 
 
@@ -266,6 +298,7 @@ def cari_profil(data, kunci_atau_nama=None):
 def _http_req(url, payload=None, headers=None, method=None, batas_waktu=BATAS_WAKTU_HTTP):
     met = method or ("POST" if payload is not None else "GET")
     hdrs = dict(headers or {})
+    hdrs.setdefault("User-Agent", "ASUNA-NIDS/1.0")
     data = None
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -316,14 +349,38 @@ def _url_models_compat(base_url):
     return u + "/models"
 
 
+def _header_openai_compat(provider, url, kunci):
+    hdr = {"Authorization": "Bearer %s" % kunci} if kunci else {}
+    if provider == "openrouter" or "openrouter.ai" in (url or "").lower():
+        hdr["HTTP-Referer"] = "https://github.com/SatriaArya23/Project-TA"
+        hdr["X-Title"] = "ASUNA"
+    return hdr
+
+
+def _urutkan_model_openrouter(daftar):
+    """Urutkan model OpenRouter agar auto/free dan model populer muncul di paling atas."""
+    prioritas = {m: i for i, m in enumerate(_OPENROUTER_UTAMA)}
+
+    def kunci_urut(m):
+        if m in prioritas:
+            return (0, prioritas[m], m)
+        if m.endswith(":free"):
+            return (1, 0, m)
+        if m.startswith(_OPENROUTER_KELUARGA):
+            return (2, 0, m)
+        return (3, 0, m)
+
+    return sorted(set(daftar), key=kunci_urut)
+
+
 def ambil_daftar_model(provider, api_key="", base_url="", transport=_http_req):
     """Ambil daftar model resmi langsung dari API provider (GET /models), dengan fallback kurasi."""
-    url_base = validasi_url(base_url, provider)
     kunci = (api_key or "").strip()
+    url_base = validasi_url(base_url, provider, api_key=kunci)
 
     if provider == "openai":
         url = _url_models_compat(url_base) if base_url else "https://api.openai.com/v1/models"
-        j = _panggil_transport(transport, url, None, {"Authorization": "Bearer %s" % kunci} if kunci else {}, method="GET")
+        j = _panggil_transport(transport, url, None, _header_openai_compat(provider, url, kunci), method="GET")
         semua = [str(m.get("id", "")).strip() for m in (j.get("data") or []) if isinstance(m, dict)]
         cocok = [m for m in semua if _NAMA_MODEL_RE.match(m)
                  and m.startswith(_OPENAI_CHAT_AWALAN)
@@ -331,11 +388,14 @@ def ambil_daftar_model(provider, api_key="", base_url="", transport=_http_req):
         pilihan = sorted(set(cocok or semua), key=lambda x: (0 if "gpt-4o" in x else (1 if "gpt-4" in x or "gpt-5" in x else 2), x))
         return pilihan or list(MODEL_BAWAAN_DAFTAR["openai"])
 
-    if provider == "openai_compat":
+    if provider in ("openrouter", "groq", "deepseek", "openai_compat"):
         url = _url_models_compat(url_base)
-        j = _panggil_transport(transport, url, None, {"Authorization": "Bearer %s" % kunci} if kunci else {}, method="GET")
+        j = _panggil_transport(transport, url, None, _header_openai_compat(provider, url, kunci), method="GET")
         semua = [str(m.get("id", "")).strip() for m in (j.get("data") or []) if isinstance(m, dict) and m.get("id")]
-        return sorted(set(m for m in semua if _NAMA_MODEL_RE.match(m))) or list(MODEL_BAWAAN_DAFTAR["openai_compat"])
+        valid = [m for m in semua if _NAMA_MODEL_RE.match(m)]
+        if provider == "openrouter" or "openrouter.ai" in url.lower():
+            return _urutkan_model_openrouter(valid) or list(MODEL_BAWAAN_DAFTAR["openrouter"])
+        return sorted(set(valid)) or list(MODEL_BAWAAN_DAFTAR.get(provider, MODEL_BAWAAN_DAFTAR["openai_compat"]))
 
     if provider == "gemini":
         url = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -374,8 +434,8 @@ def tambah_profil(path, nama, provider, model="", api_key="", base_url="", oleh=
     model = (model or "").strip()
     if model and not _NAMA_MODEL_RE.match(model):
         raise ValueError("Nama model bawaan tidak valid.")
-    url = validasi_url(base_url, provider)
     kunci = (api_key or "").strip()
+    url = validasi_url(base_url, provider, api_key=kunci)
     if PROVIDER_PETA[provider]["wajib_kunci"] and not kunci:
         raise ValueError("API Key wajib diisi untuk %s." % PROVIDER_PETA[provider]["label"])
     if provider == "openai_compat" and not kunci and not _host_lokal(urllib.parse.urlsplit(url).hostname):
@@ -384,7 +444,7 @@ def tambah_profil(path, nama, provider, model="", api_key="", base_url="", oleh=
     # Muat daftar model dari API secara dinamis (fallback aman bila offline)
     sync_ok = False
     try:
-        daftar_model = ambil_daftar_model(provider, api_key=kunci, base_url=base_url, transport=transport)
+        daftar_model = ambil_daftar_model(provider, api_key=kunci, base_url=url, transport=transport)
         sync_ok = True
     except (RuntimeError, ValueError):
         daftar_model = list(MODEL_BAWAAN_DAFTAR.get(provider, [PROVIDER_PETA[provider]["model_bawaan"]]))
@@ -518,7 +578,7 @@ def _ekstrak_usage(prov, resp_json, teks_input="", teks_output=""):
     """Ambil pemakaian token asli dari respons API provider; fallback perkiraan hanya bila tidak tersedia."""
     j = resp_json if isinstance(resp_json, dict) else {}
     masuk = keluar = total = 0
-    if prov in ("openai", "openai_compat"):
+    if prov in _PROVIDER_OPENAI_FORMAT:
         u = j.get("usage") if isinstance(j.get("usage"), dict) else {}
         masuk = _int_aman(u.get("prompt_tokens") or u.get("input_tokens"))
         keluar = _int_aman(u.get("completion_tokens") or u.get("output_tokens"))
@@ -559,10 +619,10 @@ def panggil_ai_detail(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks
                   if isinstance(m, dict) and m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
     teks_in_gabung = "\n".join([prompt_sistem or ""] + [h["content"] for h in pesan_hist[-10:]] + [prompt_pengguna or ""])
 
-    if prov in ("openai", "openai_compat"):
+    if prov in _PROVIDER_OPENAI_FORMAT:
         if not url.rstrip("/").endswith("/chat/completions"):
             url = url.rstrip("/") + "/chat/completions"
-        headers = {"Authorization": "Bearer %s" % kunci} if kunci else {}
+        headers = _header_openai_compat(prov, url, kunci)
         msgs = [{"role": "system", "content": prompt_sistem}]
         for h in pesan_hist[-10:]:
             msgs.append({"role": h["role"], "content": h["content"]})
@@ -574,8 +634,13 @@ def panggil_ai_detail(profil, prompt_pengguna, prompt_sistem=PROMPT_SISTEM, maks
             payload["temperature"] = 0.2
             payload["max_tokens"] = maks_token
         j = _panggil_transport(transport, url, payload, headers, method="POST")
+        if isinstance(j, dict) and j.get("error"):
+            err_obj = j.get("error")
+            err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+            raise RuntimeError("API AI mengembalikan galat: %s" % (err_msg or "unknown error"))
         pilihan = (j.get("choices") or [{}])[0]
-        teks = ((pilihan.get("message") or {}).get("content") or "").strip()
+        msg_obj = pilihan.get("message") or {}
+        teks = (msg_obj.get("content") or msg_obj.get("reasoning") or "").strip()
         if not teks:
             raise RuntimeError("API AI mengembalikan respons kosong.")
         return teks, model, _ekstrak_usage(prov, j, teks_in_gabung, teks)

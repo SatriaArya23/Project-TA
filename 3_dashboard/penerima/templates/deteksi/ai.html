@@ -275,38 +275,44 @@
 <section class="wz-card">
   <div class="wz-card-head">
     <h2>Add AI Connection</h2>
-    <span class="wz-tag">OpenAI · Gemini · Claude · OpenAI-Compatible</span>
+    <span class="wz-tag">OpenAI · OpenRouter · Gemini · Claude · Groq · DeepSeek · Custom</span>
   </div>
-  <form method="post" class="model-form">
+  <form method="post" class="model-form" data-ai-tambah-form>
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="aksi" value="tambah">
     <input type="hidden" name="tab" value="connections">
     <div class="model-form-grid">
       <label>
         <span class="lbl-judul">Connection Name</span>
-        <input name="nama" value="{{ isi.nama }}" required maxlength="60" placeholder="Primary OpenAI or Office Gemini">
+        <input name="nama" value="{{ isi.nama }}" required maxlength="60" placeholder="OpenRouter / Primary OpenAI / Gemini">
       </label>
       <label>
         <span class="lbl-judul">AI Provider</span>
-        <select name="provider">
+        <select name="provider" data-ai-provider>
           {% for item in provider_opsi %}
           <option value="{{ item[0] }}" {% if isi.provider == item[0] %}selected{% endif %}>{{ item[1] }}</option>
           {% endfor %}
         </select>
       </label>
-      <label>
-        <span class="lbl-judul">API Key</span>
-        <input type="password" name="api_key" required autocomplete="off" placeholder="sk-... / AIza... / sk-ant-...">
-      </label>
+      <div class="tg-field-col">
+        <label for="ai-api-key" class="lbl-judul">API Key</label>
+        <div class="wz-field">
+          <input id="ai-api-key" type="password" name="api_key" data-ai-apikey required autocomplete="off" placeholder="sk-... / sk-or-v1-... / AIza... / sk-ant-...">
+          <button type="button" class="wz-eye-btn" data-lihat-sandi aria-controls="ai-api-key" aria-label="Show API key" aria-pressed="false" title="Show API key">
+            <svg class="ikon mata-buka" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="ikon mata-tutup" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5.5c6.2 0 10 6.5 10 6.5a18.2 18.2 0 0 1-3.3 4.1"/><path d="M6.3 6.3A18.3 18.3 0 0 0 2 12s3.8 6.5 10 6.5c1.5 0 2.9-.3 4.2-.8"/></svg>
+          </button>
+        </div>
+      </div>
       <label>
         <span class="lbl-judul">Default Model <span class="redup">(optional)</span></span>
-        <input name="model" value="{{ isi.model }}" maxlength="120" class="mono" placeholder="Auto-detected from API if left empty">
+        <input name="model" value="{{ isi.model }}" data-ai-model maxlength="120" class="mono" placeholder="Auto-detected from API if left empty">
       </label>
     </div>
-    <details class="opsi-lanjutan">
-      <summary>Custom Base URL / OpenAI-Compatible (optional)</summary>
+    <details class="opsi-lanjutan" data-ai-baseurl-box{% if isi.base_url or isi.provider == 'openai_compat' %} open{% endif %}>
+      <summary data-ai-baseurl-label>Custom Base URL <span class="redup">(optional — pre-configured for OpenRouter, OpenAI, Gemini, Claude, Groq, DeepSeek)</span></summary>
       <div class="opsi-lanjutan-isi">
-        <input name="base_url" value="{{ isi.base_url }}" maxlength="240" class="mono" placeholder="https://api.groq.com/openai/v1">
+        <input name="base_url" value="{{ isi.base_url }}" data-ai-baseurl maxlength="240" class="mono" placeholder="https://openrouter.ai/api/v1 or http://127.0.0.1:11434/v1">
       </div>
     </details>
     <div class="aksi-form antara">
