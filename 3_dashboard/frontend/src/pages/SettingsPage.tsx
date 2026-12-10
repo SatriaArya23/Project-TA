@@ -38,7 +38,7 @@ export const SettingsPage: React.FC = () => {
   const [usersData, setUsersData] = useState<any>(null);
   const [newUser, setNewUser] = useState("");
   const [newName, setNewName] = useState("");
-  const [newRole, setNewRole] = useState<"admin" | "analis" | "viewer">("analis");
+  const [newRole, setNewRole] = useState<"admin" | "analis">("analis");
   const [tempCred, setTempCred] = useState<{ username: string; password: string; action: string } | null>(null);
 
   const loadOrg = useCallback(async () => {
@@ -268,7 +268,7 @@ export const SettingsPage: React.FC = () => {
             <div className="wz-card-head">
               <h2>Organization &amp; Monitored VPS Identity</h2>
               <a className="tombol-sekunder" href="/docs" target="_blank" rel="noopener noreferrer">
-                OpenAPI / Swagger Docs ↗
+                API Docs (/docs) ↗
               </a>
             </div>
 
@@ -509,12 +509,11 @@ export const SettingsPage: React.FC = () => {
                   <span>Role</span>
                   <select
                     value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as "admin" | "analis" | "viewer")}
+                    onChange={(e) => setNewRole(e.target.value as "admin" | "analis")}
                     disabled={busy}
                   >
                     <option value="admin">Administrator</option>
                     <option value="analis">Analyst</option>
-                    <option value="viewer">Viewer</option>
                   </select>
                 </label>
               </div>
@@ -581,7 +580,6 @@ export const SettingsPage: React.FC = () => {
                               >
                                 <option value="admin">Administrator</option>
                                 <option value="analis">Analyst</option>
-                                <option value="viewer">Viewer</option>
                               </select>
                               <button
                                 type="button"

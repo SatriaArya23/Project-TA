@@ -14,7 +14,7 @@ export interface UserInfo {
   id: number;
   username: string;
   nama: string;
-  peran: "admin" | "analis" | "viewer";
+  peran: "admin" | "analis";
   peran_label: string;
   instalasi_id: number | null;
   aktif: boolean;

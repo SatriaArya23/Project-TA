@@ -269,8 +269,8 @@ def main():
     s = sub.add_parser("token-cabut"); s.add_argument("id", type=int); s.set_defaults(f=token_cabut)
 
     s = sub.add_parser("pengguna-tambah", help="tambah/ubah akun dashboard")
-    s.add_argument("username"); s.add_argument("--peran", choices=["admin", "analis", "viewer"], default="viewer")
-    s.add_argument("--instalasi", help="batasi viewer ke satu instalasi")
+    s.add_argument("username"); s.add_argument("--peran", choices=["admin", "analis"], default="analis")
+    s.add_argument("--instalasi", help="batasi analis ke satu instalasi")
     s.add_argument("--sandi-acak", action="store_true", help="buat password acak")
     s.add_argument("--keluar", help="dengan --sandi-acak: tulis kredensial ke berkas (izin 600)")
     s.set_defaults(f=pengguna_tambah)

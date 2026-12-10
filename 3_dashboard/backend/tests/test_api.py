@@ -128,7 +128,6 @@ def env(tmp_path):
     for uname, pw, role in (
         ("admin", "AdminPass12345!", "admin"),
         ("analis", "AnalisPass12345!", "analis"),
-        ("viewer", "ViewerPass12345!", "viewer"),
     ):
         con.execute(
             "INSERT INTO pengguna (username, nama, hash_sandi, peran, aktif, wajib_ganti_sandi, dibuat_utc) "
@@ -170,15 +169,16 @@ def test_uploader_v1_and_swagger_docs_guard(env):
     r_fl = c.get("/api/v1/files", headers={"Authorization": "Bearer " + env["tok_rd"]})
     assert r_fl.status_code == 200 and r_fl.json()["total"] == 1
 
-    # Login sebagai Viewer -> /docs ditolak (403)
-    cv = TestClient(env["app"])
-    _login(cv, "viewer", "ViewerPass12345!")
-    assert cv.get("/docs").status_code == 403
+    # Login sebagai Analyst -> /docs ditolak (403)
+    can = TestClient(env["app"])
+    _login(can, "analis", "AnalisPass12345!")
+    assert can.get("/docs").status_code == 403
+    assert can.get("/openapi.json").status_code == 403
 
-    # Login sebagai Admin -> Swagger /docs dan /openapi.json terbuka (200)
+    # Login sebagai Admin -> Scalar /docs dan /openapi.json terbuka (200)
     ca = TestClient(env["app"])
     _login(ca, "admin", "AdminPass12345!")
-    assert ca.get("/docs").status_code == 200 and "Swagger UI" in ca.get("/docs").text
+    assert ca.get("/docs").status_code == 200 and "@scalar/api-reference" in ca.get("/docs").text
     spec = ca.get("/openapi.json").json()
     assert spec["info"]["title"] == "ASUNA NIDS REST API" and "/api/overview" in spec["paths"]
 
@@ -244,23 +244,16 @@ def test_rbac_csrf_and_full_admin_workflow(env):
     assert aud["total"] >= 5
     assert "text/csv" in ca.get("/api/audit.csv").headers["content-type"]
 
-    # RBAC Viewer: blokir /api/audit, /api/ai/chat, /api/near-threshold, /api/reviews, /api/users (403)
-    cv = TestClient(env["app"])
-    hdr_v, _ = _login(cv, "viewer", "ViewerPass12345!")
-    assert cv.get("/api/overview").status_code == 200
-    assert cv.get("/api/anomalies").status_code == 200
-    assert cv.get("/api/models").status_code == 200
-    assert cv.get("/api/blocks").status_code == 200
-    assert cv.get("/api/audit").status_code == 403
-    assert cv.get("/api/ai/chat").status_code == 403
-    assert cv.get("/api/near-threshold").status_code == 403
-    assert cv.get("/api/reviews").status_code == 403
-    assert cv.get("/api/users").status_code == 403
-    assert cv.post("/api/blocks", headers=hdr_v, json={"ip": "203.0.113.10", "durasi": "1j"}).status_code == 403
+    # Peran 'viewer' sudah dihapus -> pembuatan akun viewer harus ditolak (422)
+    assert ca.post("/api/users", headers=hdr, json={"username": "no_viewer", "nama": "No", "peran": "viewer"}).status_code == 422
 
-    # RBAC Analyst: boleh AI Chat, Usage, Audit, Review, Near-Threshold; ditolak AI Connections & Settings
+    # RBAC Analyst: boleh AI Chat, Usage, Audit, Review, Near-Threshold; ditolak AI Connections, Settings, Block
     can = TestClient(env["app"])
-    _login(can, "analis", "AnalisPass12345!")
+    hdr_an, _ = _login(can, "analis", "AnalisPass12345!")
+    assert can.get("/api/overview").status_code == 200
+    assert can.get("/api/anomalies").status_code == 200
+    assert can.get("/api/models").status_code == 200
+    assert can.get("/api/blocks").status_code == 200
     assert can.get("/api/ai/chat").status_code == 200
     assert can.get("/api/ai/usage").status_code == 200
     assert can.get("/api/audit").status_code == 200
@@ -269,6 +262,7 @@ def test_rbac_csrf_and_full_admin_workflow(env):
     assert can.get("/api/ai/connections").status_code == 403
     assert can.get("/api/settings/org").status_code == 403
     assert can.get("/api/users").status_code == 403
+    assert can.post("/api/blocks", headers=hdr_an, json={"ip": "203.0.113.10", "durasi": "1j"}).status_code == 403
 
 
 def test_users_profile_reviews_and_traffic_capture(env):

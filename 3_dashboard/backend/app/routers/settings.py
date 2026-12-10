@@ -311,7 +311,7 @@ def list_users(
         u["dibuat_lokal"] = fmt_iso_lokal(r["dibuat_utc"], org["tz"])
         u["login_lokal"] = fmt_iso_lokal(r["login_terakhir_utc"], org["tz"]) if r["login_terakhir_utc"] else None
         items.append(u)
-    return {"rows": items, "roles": [{"kode": k, "label": PERAN[k], "ket": KET_PERAN[k]} for k in ("admin", "analis", "viewer")]}
+    return {"rows": items, "roles": [{"kode": k, "label": PERAN[k], "ket": KET_PERAN[k]} for k in ("admin", "analis")]}
 
 
 @router.post("/users")

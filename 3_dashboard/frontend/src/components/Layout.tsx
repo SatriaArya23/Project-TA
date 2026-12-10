@@ -266,7 +266,7 @@ export const Layout: React.FC<{
                   Profile &amp; Security
                 </Link>
                 <a href="/docs" target="_blank" rel="noopener noreferrer">
-                  API Docs (Swagger) ↗
+                  API Docs ↗
                 </a>
               </div>
             </details>

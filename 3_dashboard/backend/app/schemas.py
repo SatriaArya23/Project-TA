@@ -127,12 +127,12 @@ class TelegramActionRequest(BaseModel):
 class UserCreateRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
     nama: str = Field(default="", max_length=80)
-    peran: str = Field(..., pattern="^(admin|analis|viewer)$")
+    peran: str = Field(..., pattern="^(admin|analis)$")
 
 
 class UserUpdateRequest(BaseModel):
     aksi: str = Field(..., pattern="^(peran|aktif|nonaktif|reset)$")
-    peran: Optional[str] = Field(default=None, pattern="^(admin|analis|viewer)$")
+    peran: Optional[str] = Field(default=None, pattern="^(admin|analis)$")
 
 
 class PasswordChangeRequest(BaseModel):

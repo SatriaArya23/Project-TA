@@ -16,11 +16,10 @@ JENDELA_GAGAL_MENIT = 15
 BATAS_DIAM_DETIK = 30 * 60       # 30 menit diam -> otomatis keluar
 BATAS_SESI_DETIK = 12 * 3600     # maks 12 jam sejak login
 
-PERAN = {"admin": "Administrator", "analis": "Analyst", "viewer": "Viewer"}
+PERAN = {"admin": "Administrator", "analis": "Analyst"}
 KET_PERAN = {
     "admin": "Full access, including user management, model tuning, blocking, and server settings",
-    "analis": "View all data, submit missed-attack / false-alarm reviews, and use AI Assistant",
-    "viewer": "Read-only monitoring access",
+    "analis": "View all data, submit missed-attack / false-alarm reviews, view Audit Log, and use AI Assistant",
 }
 HAK = {
     "lapor": ("admin", "analis"),
