@@ -549,8 +549,23 @@ export const AiAssistantPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Floating pill composer (ChatGPT / Gemini / Claude style) */}
+          {/* Quick suggested prompts (compact bar during active chat) + Floating pill composer */}
           <div className="chat-composer-wrap">
+            {!isEmpty && (
+              <div className="chat-quick-bar" aria-label="Suggested questions">
+                {SUGGESTION_CARDS.map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    className="chat-quick-chip"
+                    disabled={sending || !hasConns}
+                    onClick={() => sendChat(undefined, card.prompt)}
+                  >
+                    {card.title}
+                  </button>
+                ))}
+              </div>
+            )}
             <form className="chat-pill-box" onSubmit={(e) => sendChat(e)}>
               <textarea
                 ref={textareaRef}
