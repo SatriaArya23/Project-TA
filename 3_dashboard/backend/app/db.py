@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS pengguna (
     id          INTEGER PRIMARY KEY,
     username    TEXT UNIQUE NOT NULL,
     hash_sandi  TEXT NOT NULL,
-    peran       TEXT NOT NULL CHECK (peran IN ('admin', 'analis', 'viewer')),
+    peran       TEXT NOT NULL CHECK (peran IN ('admin', 'analis')),
     instalasi_id INTEGER REFERENCES instalasi(id),
     dibuat_utc  TEXT NOT NULL,
     aktif       INTEGER NOT NULL DEFAULT 1,

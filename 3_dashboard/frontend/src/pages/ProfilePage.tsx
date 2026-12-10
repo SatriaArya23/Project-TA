@@ -1,16 +1,22 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Layout, UserAvatar } from "../components/Layout";
+import { Icon } from "../components/Icons";
 import { PasswordInput } from "../components/PasswordInput";
+import { AvatarCropModal } from "../components/AvatarCropModal";
 
 export const ProfileContent: React.FC = () => {
   const { user, refreshAuth } = useAuth();
   const [meta, setMeta] = useState<any>(null);
   const [nama, setNama] = useState(user?.nama || "");
   const [avatarWarna, setAvatarWarna] = useState(user?.avatar_warna || "emas");
-  const [foto, setFoto] = useState<File | null>(null);
-  const [hapusFoto, setHapusFoto] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarWrapRef = useRef<HTMLDivElement | null>(null);
 
   const [sandiLama, setSandiLama] = useState("");
   const [sandiBaru, setSandiBaru] = useState("");
@@ -35,6 +41,93 @@ export const ProfileContent: React.FC = () => {
     load();
   }, [load]);
 
+  // Close avatar popover on outside click or Escape
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (avatarWrapRef.current && !avatarWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const triggerFilePicker = () => {
+    setMenuOpen(false);
+    fileInputRef.current?.click();
+  };
+
+  const onFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] || null;
+    e.target.value = "";
+    if (!f) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(f.type)) {
+      setError("Please select a PNG, JPG, or WEBP image.");
+      return;
+    }
+    setError("");
+    setCropFile(f);
+  };
+
+  const uploadCroppedPhoto = async (blob: Blob) => {
+    setSavingPhoto(true);
+    setError("");
+    setOkMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("nama", nama);
+      fd.append("avatar_warna", avatarWarna);
+      fd.append("hapus_foto", "false");
+      fd.append("foto", new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+      const res = await apiFetch<{ message: string }>("/api/profile", {
+        method: "POST",
+        body: fd,
+        isFormData: true,
+      });
+      setCropFile(null);
+      setOkMsg(res.message);
+      await refreshAuth();
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Failed to update profile photo.");
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setMenuOpen(false);
+    setBusy(true);
+    setError("");
+    setOkMsg("");
+    try {
+      const fd = new FormData();
+      fd.append("nama", nama);
+      fd.append("avatar_warna", avatarWarna);
+      fd.append("hapus_foto", "true");
+      const res = await apiFetch<{ message: string }>("/api/profile", {
+        method: "POST",
+        body: fd,
+        isFormData: true,
+      });
+      setOkMsg(res.message);
+      await refreshAuth();
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Failed to remove profile photo.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -44,16 +137,13 @@ export const ProfileContent: React.FC = () => {
       const fd = new FormData();
       fd.append("nama", nama);
       fd.append("avatar_warna", avatarWarna);
-      fd.append("hapus_foto", hapusFoto ? "true" : "false");
-      if (foto) fd.append("foto", foto);
+      fd.append("hapus_foto", "false");
       const res = await apiFetch<{ message: string }>("/api/profile", {
         method: "POST",
         body: fd,
         isFormData: true,
       });
       setOkMsg(res.message);
-      setFoto(null);
-      setHapusFoto(false);
       await refreshAuth();
       await load();
     } catch (e: any) {
@@ -99,6 +189,15 @@ export const ProfileContent: React.FC = () => {
       {okMsg && <p className="berhasil">{okMsg}</p>}
       {error && <p className="galat">{error}</p>}
 
+      {cropFile && (
+        <AvatarCropModal
+          file={cropFile}
+          saving={savingPhoto}
+          onCancel={() => setCropFile(null)}
+          onConfirm={uploadCroppedPhoto}
+        />
+      )}
+
       <div className="wz-grid-2">
         <section className="wz-card">
           <div className="wz-card-head">
@@ -106,11 +205,66 @@ export const ProfileContent: React.FC = () => {
           </div>
 
           <div className="profil-kepala">
-            <UserAvatar user={user} size="lg" />
+            <div className="av-picker-wrap" ref={avatarWrapRef}>
+              <button
+                type="button"
+                className="av-trigger"
+                disabled={busy || user.wajib_ganti_sandi}
+                aria-label="Change profile photo"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => {
+                  if (user.avatar_url) {
+                    setMenuOpen((o) => !o);
+                  } else {
+                    triggerFilePicker();
+                  }
+                }}
+              >
+                <UserAvatar user={user} size="lg" />
+                <span className="av-trigger-hover" aria-hidden="true">
+                  <Icon name="camera" />
+                </span>
+                <span className="av-trigger-badge" aria-hidden="true">
+                  <Icon name="camera" />
+                </span>
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="sr"
+                accept="image/png,image/jpeg,image/webp"
+                tabIndex={-1}
+                onChange={onFileSelected}
+              />
+
+              {menuOpen && (
+                <div className="av-menu" role="menu">
+                  <button type="button" role="menuitem" className="av-menu-item" onClick={triggerFilePicker}>
+                    <Icon name="camera" />
+                    <span>Change Photo</span>
+                  </button>
+                  {user.avatar_url && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="av-menu-item bahaya"
+                      onClick={removePhoto}
+                    >
+                      <Icon name="trash" />
+                      <span>Remove Photo</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="profil-identitas">
               <strong className="tebal">{user.nama || user.username}</strong>
               <span className="redup mono">@{user.username}</span>
               <span className={`lencana peran-${user.peran}`}>{user.peran_label}</span>
+              <span className="kecil redup">Click photo to change &amp; crop</span>
             </div>
           </div>
 
@@ -140,29 +294,6 @@ export const ProfileContent: React.FC = () => {
                 ))}
               </select>
             </label>
-
-            <label>
-              <span>Profile Photo (PNG / JPG / WEBP, max 1 MB)</span>
-              <input
-                type="file"
-                className="unggah-berkas"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={busy || user.wajib_ganti_sandi}
-                onChange={(e) => setFoto(e.target.files?.[0] || null)}
-              />
-            </label>
-
-            {user.avatar_url && (
-              <label className="cek-baris">
-                <input
-                  type="checkbox"
-                  checked={hapusFoto}
-                  onChange={(e) => setHapusFoto(e.target.checked)}
-                  disabled={busy || user.wajib_ganti_sandi}
-                />
-                <span>Remove current profile photo</span>
-              </label>
-            )}
 
             <div className="aksi-form">
               <button type="submit" className="utama sedang" disabled={busy || user.wajib_ganti_sandi}>

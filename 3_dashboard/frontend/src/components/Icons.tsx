@@ -19,7 +19,12 @@ export type IconName =
   | "user"
   | "lock"
   | "eye"
-  | "eyeOff";
+  | "eyeOff"
+  | "camera"
+  | "trash"
+  | "rotate"
+  | "flip"
+  | "reset";
 
 export const Icon: React.FC<{ name: IconName; className?: string }> = ({ name, className = "ikon" }) => {
   return (
@@ -105,6 +110,37 @@ export const Icon: React.FC<{ name: IconName; className?: string }> = ({ name, c
           <path d="M10.6 10.6a2.8 2.8 0 0 0 3.8 3.8" />
           <path d="M9.9 5.2A10.7 10.7 0 0 1 12 5.5c6.2 0 10 6.5 10 6.5a18.2 18.2 0 0 1-3.3 4.1" />
           <path d="M6.3 6.3A18.3 18.3 0 0 0 2 12s3.8 6.5 10 6.5c1.5 0 2.9-.3 4.2-.8" />
+        </>
+      )}
+      {name === "camera" && (
+        <>
+          <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5v-9z" />
+          <circle cx="12" cy="13" r="3.2" />
+        </>
+      )}
+      {name === "trash" && (
+        <>
+          <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7" />
+          <path d="M10 11v5.5M14 11v5.5" />
+        </>
+      )}
+      {name === "rotate" && (
+        <>
+          <path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.5" />
+          <path d="M20 4v4.5h-4.5" />
+        </>
+      )}
+      {name === "flip" && (
+        <>
+          <path d="M12 3v18" />
+          <path d="M8.5 7 3.5 17h5V7z" />
+          <path d="M15.5 7 20.5 17h-5V7z" />
+        </>
+      )}
+      {name === "reset" && (
+        <>
+          <path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5" />
+          <path d="M4 4v4.5h4.5" />
         </>
       )}
     </svg>

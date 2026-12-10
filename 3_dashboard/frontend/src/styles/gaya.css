@@ -282,10 +282,67 @@ small { font-size: .84em; }
 .avatar-ungu { background: #6b4fbb; }
 .avatar-merah { background: #bd271e; }
 .avatar-gelap, .avatar-abu { background: #4b5563; }
-.profil-kepala { display: flex; align-items: center; gap: 14px; }
-.profil-avatar { width: 52px; height: 52px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  color: #fff; font: 700 20px/1 var(--sans); text-transform: uppercase; overflow: hidden; flex: none; }
-.profil-identitas { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.profil-kepala { display: flex; align-items: center; gap: 16px; }
+.profil-avatar { width: 68px; height: 68px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font: 700 24px/1 var(--sans); text-transform: uppercase; overflow: hidden; flex: none; }
+.profil-identitas { display: flex; flex-direction: column; gap: 3px; min-width: 0; align-items: flex-start; }
+
+/* Interactive Avatar Picker + ASUNA Circular Cropper Modal */
+.av-picker-wrap { position: relative; flex: none; }
+.av-trigger { position: relative; display: inline-flex; padding: 0; border: 2px solid var(--garis); border-radius: 50%;
+  background: transparent; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+.av-trigger:hover:not(:disabled) { border-color: var(--aksen); transform: scale(1.02); }
+.av-trigger:disabled { cursor: not-allowed; opacity: .7; }
+.av-trigger-hover { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: rgba(15, 23, 42, .48); color: #fff; opacity: 0; transition: opacity .15s ease; }
+.av-trigger:hover:not(:disabled) .av-trigger-hover,
+.av-trigger:focus-visible .av-trigger-hover { opacity: 1; }
+.av-trigger-badge { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; background: var(--papan); color: var(--teks);
+  border: 1.5px solid var(--garis-kuat); box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
+.av-trigger-badge .ikon { width: 13px; height: 13px; }
+.av-trigger:hover:not(:disabled) .av-trigger-badge { border-color: var(--aksen); color: var(--aksen); }
+
+.av-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 45; min-width: 170px; padding: 5px;
+  background: var(--papan); border: 1px solid var(--garis); border-radius: 7px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .18); display: flex; flex-direction: column; gap: 2px; }
+.av-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none;
+  border-radius: 5px; background: transparent; color: var(--teks); font: 500 12.5px/1.3 var(--sans); text-align: left; }
+.av-menu-item:hover { background: var(--panel-2); border-color: transparent; }
+.av-menu-item.bahaya { color: var(--bahaya); }
+.av-menu-item.bahaya:hover { background: var(--bahaya-lembut); }
+
+.av-modal-backdrop { position: fixed; inset: 0; z-index: 900; padding: 18px; display: flex; align-items: center; justify-content: center;
+  background: rgba(15, 20, 28, .64); backdrop-filter: blur(4px); }
+.av-modal-card { width: 100%; max-width: 440px; padding: 18px 20px; background: var(--papan);
+  border: 1px solid var(--garis); border-radius: 10px; box-shadow: 0 18px 44px rgba(0, 0, 0, .32);
+  display: flex; flex-direction: column; gap: 14px; }
+.av-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.av-modal-head h2 { margin: 0; font: 600 16px/1.3 var(--sans); color: var(--teks); }
+.av-modal-sub { margin: 2px 0 0; font-size: 12px; color: var(--redup); }
+
+.av-stage-wrap { display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: var(--panel-2); border: 1px solid var(--garis-dalam); border-radius: 8px; }
+.av-stage-canvas { width: 280px; height: 280px; max-width: 100%; aspect-ratio: 1 / 1; border-radius: 6px;
+  cursor: grab; touch-action: none; display: block; user-select: none; }
+.av-stage-canvas.seret { cursor: grabbing; }
+
+.av-controls { display: flex; flex-direction: column; gap: 10px; }
+.av-zoom-row { display: flex; align-items: center; gap: 8px; }
+.av-zoom-slider { flex: 1; padding: 0; border: none; background: transparent; accent-color: var(--aksen); cursor: pointer; }
+.av-zoom-val { min-width: 34px; text-align: right; font-size: 11.5px; color: var(--teks-2); }
+.av-tools-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.av-preview-chip { display: inline-flex; align-items: center; gap: 8px; }
+.av-preview-mini { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--garis); display: block; }
+.av-tool-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 10px;
+  font-size: 12px; background: var(--panel-2); border: 1px solid var(--garis); border-radius: 5px; color: var(--teks-2); }
+.av-tool-btn:hover:not(:disabled) { border-color: var(--aksen); color: var(--teks); background: var(--papan); }
+.av-tool-btn:disabled { opacity: .45; cursor: not-allowed; }
+.av-tool-btn .ikon { width: 14px; height: 14px; }
+
+.av-modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  padding-top: 12px; border-top: 1px solid var(--garis-dalam); }
+.av-modal-foot button.utama.sedang { margin-top: 0; }
 .wz-avatar:hover { filter: brightness(1.08); text-decoration: none; }
 .wz-avatar.aktif { box-shadow: 0 0 0 2px var(--aksen); }
 .wz-top-kanan form { margin: 0; display: inline-flex; }
