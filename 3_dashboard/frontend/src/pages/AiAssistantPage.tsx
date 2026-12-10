@@ -1,17 +1,28 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch, fmtNum } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Layout } from "../components/Layout";
-import { AiModelSelector } from "../components/AiModelSelector";
+import { Icon } from "../components/Icons";
 import { PasswordInput } from "../components/PasswordInput";
 
-const PROMPT_CHIPS = [
-  "Summarize the top security threats in the last 24 hours",
-  "Which IPs are currently blocked and why?",
-  "Explain the active Dual-IF model thresholds and adaptation rules",
-  "Are there any near-threshold IPs we should investigate?",
-  "How is the VPS server health and PCAP traffic capture status?",
+const SUGGESTION_CARDS = [
+  {
+    title: "24-hour threat overview",
+    prompt: "Summarize the top security threats in the last 24 hours",
+  },
+  {
+    title: "Active firewall blocks",
+    prompt: "Which IPs are currently blocked and why?",
+  },
+  {
+    title: "Dual-IF model & rules",
+    prompt: "Explain the active Dual-IF model thresholds and adaptation rules",
+  },
+  {
+    title: "Near-threshold & server health",
+    prompt: "Are there any near-threshold IPs to investigate and how is server health?",
+  },
 ];
 
 const PROVIDER_HINTS: Record<string, { model: string; url: string; key: string; name: string }> = {
@@ -59,6 +70,123 @@ const PROVIDER_HINTS: Record<string, { model: string; url: string; key: string; 
   },
 };
 
+function renderInlineFormatted(text: string): React.ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code key={idx} className="chat-inline-code">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+const FormattedAiText: React.FC<{ content: string }> = ({ content }) => {
+  const lines = (content || "").split("\n");
+  const blocks: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Fenced code block
+    if (trimmed.startsWith("```")) {
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      blocks.push(
+        <pre key={`code-${i}`} className="chat-code-block">
+          <code>{codeLines.join("\n")}</code>
+        </pre>
+      );
+      continue;
+    }
+
+    // Heading ### / ##
+    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      blocks.push(
+        <h4 key={`h-${i}`} className="chat-md-h">
+          {renderInlineFormatted(headingMatch[2])}
+        </h4>
+      );
+      i++;
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*•]\s+/, ""));
+        i++;
+      }
+      blocks.push(
+        <ul key={`ul-${i}`} className="chat-md-list">
+          {items.map((it, idx) => (
+            <li key={idx}>{renderInlineFormatted(it)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ""));
+        i++;
+      }
+      blocks.push(
+        <ol key={`ol-${i}`} className="chat-md-list">
+          {items.map((it, idx) => (
+            <li key={idx}>{renderInlineFormatted(it)}</li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    // Paragraph (collect consecutive non-special lines)
+    const para: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !lines[i].trim().startsWith("```") &&
+      !/^(#{1,3})\s+/.test(lines[i].trim()) &&
+      !/^[-*•]\s+/.test(lines[i].trim()) &&
+      !/^\d+[.)]\s+/.test(lines[i].trim())
+    ) {
+      para.push(lines[i].trim());
+      i++;
+    }
+    blocks.push(
+      <p key={`p-${i}`} className="chat-md-p">
+        {renderInlineFormatted(para.join(" "))}
+      </p>
+    );
+  }
+
+  return <div className="chat-md">{blocks}</div>;
+};
+
 export const AiAssistantPage: React.FC = () => {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -74,7 +202,12 @@ export const AiAssistantPage: React.FC = () => {
   const [chatProfil, setChatProfil] = useState("");
   const [chatModel, setChatModel] = useState("");
   const [question, setQuestion] = useState("");
+  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Usage state
   const [usageData, setUsageData] = useState<any>(null);
@@ -94,6 +227,12 @@ export const AiAssistantPage: React.FC = () => {
     try {
       const res = await apiFetch<any>("/api/ai/chat");
       setChatData(res);
+      const profs = res.ai_list?.profil || [];
+      if (profs.length) {
+        const def = profs.find((p: any) => p.aktif) || profs[0];
+        setChatProfil((cur) => cur || def.id);
+        setChatModel((cur) => cur || def.model || (def.models && def.models[0]) || "");
+      }
     } catch (e: any) {
       setError(e?.message || "Failed to load AI chat.");
     }
@@ -125,11 +264,19 @@ export const AiAssistantPage: React.FC = () => {
     else if (tab === "koneksi") loadConns();
   }, [tab, loadChat, loadUsage, loadConns]);
 
+  useEffect(() => {
+    if (tab === "chat") {
+      threadEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [tab, chatData?.riwayat?.length, pendingPrompt]);
+
   const sendChat = async (e?: React.FormEvent, overrideText?: string) => {
     if (e) e.preventDefault();
     const q = (overrideText ?? question).trim();
-    if (!q) return;
+    if (!q || sending) return;
     setSending(true);
+    setPendingPrompt(q);
+    setQuestion("");
     setError("");
     setOkMsg("");
     try {
@@ -140,14 +287,12 @@ export const AiAssistantPage: React.FC = () => {
       setChatData((prev: any) => ({
         ...prev,
         riwayat: res.riwayat,
-        sesi_token_masuk: res.sesi_token_masuk,
-        sesi_token_keluar: res.sesi_token_keluar,
-        sesi_token_total: res.sesi_token_total,
       }));
-      setQuestion("");
     } catch (err: any) {
       setError(err?.message || "AI request failed.");
+      setQuestion(q);
     } finally {
+      setPendingPrompt(null);
       setSending(false);
     }
   };
@@ -156,11 +301,21 @@ export const AiAssistantPage: React.FC = () => {
     setError("");
     setOkMsg("");
     try {
-      const res = await apiFetch<{ message: string }>("/api/ai/chat/reset", { method: "POST" });
-      setOkMsg(res.message);
+      await apiFetch("/api/ai/chat/reset", { method: "POST" });
       await loadChat();
+      textareaRef.current?.focus();
     } catch (err: any) {
       setError(err?.message || "Failed to reset chat.");
+    }
+  };
+
+  const copyReply = async (id: number, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
+    } catch {
+      /* clipboard unavailable */
     }
   };
 
@@ -212,6 +367,17 @@ export const AiAssistantPage: React.FC = () => {
   const hint = PROVIDER_HINTS[newProvider] || PROVIDER_HINTS.openai_compat;
   const subLabel = tab === "usage" ? "Token Usage" : tab === "koneksi" ? "API Connections" : "AI Chat";
 
+  const profils = chatData?.ai_list?.profil || [];
+  const activeProf = profils.find((p: any) => p.id === chatProfil) || profils.find((p: any) => p.aktif) || profils[0] || null;
+  const profModels: string[] = activeProf?.models?.length
+    ? activeProf.models
+    : activeProf?.model
+      ? [activeProf.model]
+      : [];
+  const hasConns = profils.length > 0;
+  const messages = chatData?.riwayat || [];
+  const isEmpty = messages.length === 0 && !pendingPrompt;
+
   return (
     <Layout title="AI Assistant" subtitle={subLabel}>
       {okMsg && <p className="berhasil">{okMsg}</p>}
@@ -236,92 +402,168 @@ export const AiAssistantPage: React.FC = () => {
       </div>
 
       {tab === "chat" && (
-        <section className="wz-card ai-chat-card">
-          <div className="ai-bar-atas">
-            <h2>
-              ASUNA Security AI Chat
-              {chatData?.sesi_token_total > 0 && (
-                <span className="token-pill">
-                  Session: {fmtNum(chatData.sesi_token_total)} tokens ({fmtNum(chatData.sesi_token_masuk)} in /{" "}
-                  {fmtNum(chatData.sesi_token_keluar)} out)
-                </span>
+        <section className="chat-shell">
+          {/* Clean minimalist model bar (like ChatGPT / Claude / Gemini) */}
+          <div className="chat-topbar">
+            <div className="chat-model-pickers">
+              {hasConns ? (
+                <>
+                  <select
+                    className="chat-select"
+                    aria-label="AI Connection"
+                    value={activeProf?.id || ""}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setChatProfil(nextId);
+                      const found = profils.find((p: any) => p.id === nextId);
+                      if (found) setChatModel(found.model || (found.models && found.models[0]) || "");
+                    }}
+                  >
+                    {profils.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="chat-select mono"
+                    aria-label="AI Model"
+                    value={chatModel || activeProf?.model || ""}
+                    onChange={(e) => setChatModel(e.target.value)}
+                  >
+                    {profModels.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <span className="redup kecil">No AI connection configured</span>
               )}
-            </h2>
-            <div className="aksi-baris">
-              <AiModelSelector
-                aiList={chatData?.ai_list}
-                profilId={chatProfil}
-                model={chatModel}
-                onProfilChange={setChatProfil}
-                onModelChange={setChatModel}
-              />
-              <button type="button" onClick={resetChat}>
-                New Chat
-              </button>
+            </div>
+
+            <button
+              type="button"
+              className="chat-new-btn"
+              onClick={resetChat}
+              disabled={sending || isEmpty}
+            >
+              <Icon name="plus" />
+              <span>New chat</span>
+            </button>
+          </div>
+
+          {/* Open scrollable conversation canvas */}
+          <div className={`chat-scroll${isEmpty ? " kosong" : ""}`}>
+            <div className="chat-column">
+              {isEmpty ? (
+                <div className="chat-welcome">
+                  <span className="asuna-mark-stage login-pixel" aria-hidden="true">
+                    <img className="asuna-mark-sprite" src="/asuna-idle-sprite.png" alt="ASUNA" />
+                  </span>
+                  <h2 className="chat-welcome-title">How can I help secure your server?</h2>
+                  <div className="chat-suggest-grid">
+                    {SUGGESTION_CARDS.map((card) => (
+                      <button
+                        key={card.title}
+                        type="button"
+                        className="chat-suggest-card"
+                        disabled={sending || !hasConns}
+                        onClick={() => sendChat(undefined, card.prompt)}
+                      >
+                        <strong>{card.title}</strong>
+                        <span>{card.prompt}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {messages.map((m: any) =>
+                    m.role === "user" ? (
+                      <div key={m.id} className="chat-row chat-row-user">
+                        <div className="chat-bubble-user">{m.konten}</div>
+                      </div>
+                    ) : (
+                      <div key={m.id} className="chat-row chat-row-ai">
+                        <div className="chat-ai-avatar" aria-hidden="true">
+                          <Icon name="ai" />
+                        </div>
+                        <div className="chat-ai-body">
+                          <FormattedAiText content={m.konten} />
+                          <div className="chat-ai-foot">
+                            <span className="mono">{m.model || "ASUNA AI"}</span>
+                            {m.token_total > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {m.token_perkiraan ? "~" : ""}
+                                  {fmtNum(m.token_total)} tokens
+                                </span>
+                              </>
+                            )}
+                            {m.waktu_lokal && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{m.waktu_lokal}</span>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              className="chat-copy-btn"
+                              title="Copy response"
+                              onClick={() => copyReply(m.id, m.konten)}
+                            >
+                              <Icon name={copiedId === m.id ? "check" : "copy"} />
+                              <span>{copiedId === m.id ? "Copied" : "Copy"}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  )}
+
+                  {pendingPrompt && (
+                    <>
+                      <div className="chat-row chat-row-user">
+                        <div className="chat-bubble-user">{pendingPrompt}</div>
+                      </div>
+                      <div className="chat-row chat-row-ai">
+                        <div className="chat-ai-avatar" aria-hidden="true">
+                          <Icon name="ai" />
+                        </div>
+                        <div className="chat-ai-body">
+                          <div className="chat-thinking" aria-label="ASUNA AI is thinking">
+                            <span />
+                            <span />
+                            <span />
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+              <div ref={threadEndRef} />
             </div>
           </div>
 
-          <p className="catatan atas">
-            All 6 live telemetry contexts (Anomalies &amp; Top IPs, Blocked IPs &amp; Firewall, Models &amp; Adaptation
-            Rules, Near-Threshold IPs, Traffic Logs Summary, and Server Health &amp; Reviews) are automatically attached
-            to every query.
-          </p>
-
-          <div className="ai-chat-riwayat">
-            {chatData?.riwayat?.length ? (
-              chatData.riwayat.map((m: any) => (
-                <div
-                  key={m.id}
-                  className={`ai-pesan ${m.role === "user" ? "ai-pesan-user" : "ai-pesan-assistant"}`}
-                >
-                  <div className="ai-pesan-meta">
-                    <strong>{m.role === "user" ? "You" : m.koneksi_nama || "ASUNA AI"}</strong>
-                    {m.role === "assistant" && m.model && <span className="lencana netral mono">{m.model}</span>}
-                    {m.role === "assistant" && m.token_total > 0 && (
-                      <span className="token-pill kecil">
-                        {m.token_perkiraan ? "~" : ""}
-                        {fmtNum(m.token_total)} tok ({fmtNum(m.token_masuk)} in / {fmtNum(m.token_keluar)} out)
-                      </span>
-                    )}
-                    <span className="redup">{m.waktu_lokal}</span>
-                  </div>
-                  <div className="ai-teks">{m.konten}</div>
-                </div>
-              ))
-            ) : (
-              <p className="redup">
-                Start a conversation below or pick a quick security question. Your chat history is private to your
-                account.
-              </p>
-            )}
-          </div>
-
-          <div className="ai-chip-bar">
-            {PROMPT_CHIPS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                className="ai-chip"
-                disabled={sending || !chatData?.ai_list?.profil?.length}
-                onClick={() => sendChat(undefined, chip)}
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-
-          <form className="ai-composer" onSubmit={(e) => sendChat(e)}>
-            <div className="ai-composer-baris">
+          {/* Floating pill composer (ChatGPT / Gemini / Claude style) */}
+          <div className="chat-composer-wrap">
+            <form className="chat-pill-box" onSubmit={(e) => sendChat(e)}>
               <textarea
-                rows={2}
+                ref={textareaRef}
+                className="chat-pill-input"
+                rows={1}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={
-                  chatData?.ai_list?.profil?.length
-                    ? "Ask ASUNA AI about anomalies, blocked IPs, model thresholds, or server health…"
-                    : "Configure an AI API connection in the API Connections tab first."
+                  hasConns
+                    ? "Message ASUNA AI…"
+                    : "Add an AI API connection in the API Connections tab first."
                 }
-                disabled={sending || !chatData?.ai_list?.profil?.length}
+                disabled={sending || !hasConns}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -331,13 +573,15 @@ export const AiAssistantPage: React.FC = () => {
               />
               <button
                 type="submit"
-                className="utama sedang"
-                disabled={sending || !question.trim() || !chatData?.ai_list?.profil?.length}
+                className="chat-send-btn"
+                aria-label="Send message"
+                title="Send message"
+                disabled={sending || !question.trim() || !hasConns}
               >
-                {sending ? "Thinking…" : "Send"}
+                <Icon name="send" />
               </button>
-            </div>
-          </form>
+            </form>
+          </div>
         </section>
       )}
 

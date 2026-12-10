@@ -24,7 +24,11 @@ export type IconName =
   | "trash"
   | "rotate"
   | "flip"
-  | "reset";
+  | "reset"
+  | "send"
+  | "plus"
+  | "copy"
+  | "check";
 
 export const Icon: React.FC<{ name: IconName; className?: string }> = ({ name, className = "ikon" }) => {
   return (
@@ -143,6 +147,20 @@ export const Icon: React.FC<{ name: IconName; className?: string }> = ({ name, c
           <path d="M4 4v4.5h4.5" />
         </>
       )}
+      {name === "send" && (
+        <>
+          <path d="M12 19V5" />
+          <path d="M6.5 10.5 12 5l5.5 5.5" />
+        </>
+      )}
+      {name === "plus" && <path d="M12 5v14M5 12h14" />}
+      {name === "copy" && (
+        <>
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </>
+      )}
+      {name === "check" && <path d="M5 12.5 9.5 17 19 7.5" />}
     </svg>
   );
 };
