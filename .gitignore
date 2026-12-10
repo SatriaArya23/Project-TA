@@ -43,6 +43,11 @@ PANDUAN_SATRIA.md
 3_dashboard/penerima/static/foto-anemon.jpg
 3_dashboard/penerima/static/foto-karang.jpg
 
+# Frontend (Node / Vite build artifacts)
+node_modules/
+3_dashboard/frontend/dist/
+*.tsbuildinfo
+
 # OS / Editor
 .DS_Store
 Thumbs.db

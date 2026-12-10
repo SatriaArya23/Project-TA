@@ -12,8 +12,28 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from penerima.db import baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan
-from penerima.keamanan import buat_token, hash_token
+_BACKEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backend")
+if os.path.isdir(_BACKEND_DIR) and _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
+
+try:
+    from app.db import baca_pengaturan as _baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan as _simpan_pengaturan
+    from app.security import buat_token, hash_token
+    from app.lib import statistik as _statistik_mod, waktu as _waktu_mod
+    _PAKAI_BACKEND = True
+except ImportError:
+    from penerima.db import baca_pengaturan as _baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan as _simpan_pengaturan
+    from penerima.keamanan import buat_token, hash_token
+    from penerima import statistik as _statistik_mod, waktu as _waktu_mod
+    _PAKAI_BACKEND = False
+
+
+def baca_pengaturan(db=None):
+    return _baca_pengaturan(db) if _PAKAI_BACKEND else _baca_pengaturan(db=db)
+
+
+def simpan_pengaturan(data, db=None):
+    return _simpan_pengaturan(db, data) if _PAKAI_BACKEND else _simpan_pengaturan(data, db=db)
 
 POLA_INSTALASI = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 
@@ -90,7 +110,7 @@ def instalasi_ubah(a):
 
 def statistik_hitung(a):
     """Hitung statistik isi rekaman untuk berkas yang belum punya (atau semua dengan --ulang)."""
-    from penerima import statistik
+    statistik = _statistik_mod
     con = db()
     folder = os.path.join(os.environ.get("PENERIMA_DATA_DIR", "/var/lib/ta-nids-server"), "berkas")
     syarat = "" if a.ulang else " WHERE s.berkas_id IS NULL OR s.galat IS NOT NULL"
@@ -198,7 +218,7 @@ def pengguna_nonaktif(a):
 
 def pengaturan_org(a):
     """Atur identitas organisasi, tagline, dan zona waktu tampilan (white-label)."""
-    from penerima import waktu
+    waktu = _waktu_mod
     con = db()
     data = {}
     if a.nama is not None:
