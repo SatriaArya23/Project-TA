@@ -65,6 +65,53 @@ export async function apiFetch<T = any>(
   return data as T;
 }
 
+export function apiUpload<T = any>(
+  url: string,
+  body: FormData,
+  onProgress?: (pct: number, loaded: number, total: number) => void
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url, true);
+    xhr.withCredentials = true;
+    xhr.timeout = 300_000;
+    if (_csrfToken) {
+      xhr.setRequestHeader("X-CSRF-Token", _csrfToken);
+    }
+    xhr.upload.onprogress = (evt) => {
+      if (!onProgress) return;
+      if (evt.lengthComputable && evt.total > 0) {
+        const pct = Math.min(99, Math.max(0, Math.round((evt.loaded / evt.total) * 100)));
+        onProgress(pct, evt.loaded, evt.total);
+      }
+    };
+    xhr.onload = () => {
+      let parsed: any = null;
+      const txt = xhr.responseText || "";
+      try {
+        parsed = txt ? JSON.parse(txt) : null;
+      } catch {
+        parsed = txt ? { detail: txt } : null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100, 1, 1);
+        resolve(parsed as T);
+        return;
+      }
+      const msg =
+        (parsed && (parsed.detail || parsed.error || parsed.message)) ||
+        `Upload failed (HTTP ${xhr.status || 0})`;
+      reject(new ApiError(xhr.status, typeof msg === "string" ? msg : JSON.stringify(msg)));
+    };
+    xhr.onerror = () =>
+      reject(new ApiError(0, "Network error during upload. Keep VPN active and retry."));
+    xhr.ontimeout = () =>
+      reject(new ApiError(0, "Upload timed out. Check your connection and retry."));
+    xhr.onabort = () => reject(new ApiError(0, "Upload was cancelled."));
+    xhr.send(body);
+  });
+}
+
 export function fmtNum(n: number | null | undefined): string {
   return Number(n || 0).toLocaleString("en-US");
 }

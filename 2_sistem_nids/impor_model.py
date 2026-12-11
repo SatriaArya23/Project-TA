@@ -212,6 +212,13 @@ def _muat_paket_model(path_masuk, ext, tmpdir):
 
     paket = _deserialisasi_raw(path_muat)
     if not isinstance(paket, dict) or "A" not in paket or "C" not in paket:
+        if hasattr(paket, "fit") or hasattr(paket, "score_samples") or hasattr(paket, "n_features_in_"):
+            n_fitur = getattr(paket, "n_features_in_", "?")
+            raise ValueError(
+                "Berkas berisi model tunggal %s (%s fitur), bukan paket ASUNA Dual-IF "
+                "(harus berupa dict dengan submodel 'A' 68 fitur aliran & 'C' 7 fitur agregasi dari latih_model.py)."
+                % (type(paket).__name__, n_fitur)
+            )
         raise ValueError(
             "Struktur model tidak sesuai ASUNA Dual-IF (harus berupa dict dengan submodel 'A' dan 'C' hasil latih_model.py)."
         )

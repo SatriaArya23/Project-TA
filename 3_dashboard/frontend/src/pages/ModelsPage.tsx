@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { apiFetch, fmtDec, fmtNum, fmtPct } from "../api/client";
+import { apiFetch, apiUpload, fmtDec, fmtNum, fmtPct, fmtSize } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Layout } from "../components/Layout";
 
@@ -26,6 +26,9 @@ export const ModelsPage: React.FC = () => {
   const [upAlasan, setUpAlasan] = useState("");
   const [upSha, setUpSha] = useState("");
   const [upAktifkan, setUpAktifkan] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [uploadMsg, setUploadMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const reqSeqRef = useRef(0);
@@ -193,10 +196,28 @@ export const ModelsPage: React.FC = () => {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadFile) {
-      setError("Select a model file first.");
+      const msg = "Select a model file first.";
+      setError(msg);
+      setUploadMsg({ kind: "err", text: msg });
+      return;
+    }
+    if (uploadFile.size <= 0) {
+      const msg = "Selected model file is empty (0 bytes).";
+      setError(msg);
+      setUploadMsg({ kind: "err", text: msg });
+      return;
+    }
+    const maksBytes = (data?.maks_mb || 50) * 1024 * 1024;
+    if (uploadFile.size > maksBytes) {
+      const msg = `Selected file (${fmtSize(uploadFile.size)}) exceeds the ${data?.maks_mb || 50} MB limit.`;
+      setError(msg);
+      setUploadMsg({ kind: "err", text: msg });
       return;
     }
     setBusy(true);
+    setUploading(true);
+    setUploadPct(0);
+    setUploadMsg(null);
     setError("");
     setOkMsg("");
     try {
@@ -207,12 +228,10 @@ export const ModelsPage: React.FC = () => {
       fd.append("alasan", upAlasan);
       fd.append("sha256", upSha);
       fd.append("aktifkan", upAktifkan ? "true" : "false");
-      const res = await apiFetch<{ message: string }>("/api/models/upload", {
-        method: "POST",
-        body: fd,
-        isFormData: true,
-      });
+      const res = await apiUpload<{ message: string }>("/api/models/upload", fd, (pct) => setUploadPct(pct));
+      setUploadPct(100);
       setOkMsg(res.message);
+      setUploadMsg({ kind: "ok", text: res.message });
       setUploadFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setUpNama("");
@@ -222,8 +241,11 @@ export const ModelsPage: React.FC = () => {
       setUpAktifkan(false);
       await load(true);
     } catch (e: any) {
-      setError(e?.message || "Upload failed.");
+      const msg = e?.message || "Upload failed.";
+      setError(msg);
+      setUploadMsg({ kind: "err", text: msg });
     } finally {
+      setUploading(false);
       setBusy(false);
     }
   };
@@ -550,26 +572,22 @@ export const ModelsPage: React.FC = () => {
                     <code>.zip</code>, <code>.tar.gz</code>, <code>.tgz</code>).
                   </p>
                   {data?.status_impor && (
-                    <div className="aksi-baris">
-                      <span
-                        className={`lencana ${
-                          data.status_impor.status === "berhasil"
-                            ? "ok"
-                            : data.status_impor.status === "gagal"
-                            ? "mati"
-                            : "waspada"
-                        }`}
-                      >
-                        {data.status_impor.status === "berhasil"
-                          ? "Imported"
-                          : data.status_impor.status === "gagal"
-                          ? "Import failed"
-                          : "Validating…"}
-                      </span>
-                      <span className="redup kecil">
-                        {data.status_impor.nama}: {data.status_impor.pesan}
-                      </span>
-                    </div>
+                    data.status_impor.status === "gagal" ? (
+                      <p className="galat">
+                        Import failed ({data.status_impor.nama}): {data.status_impor.pesan}
+                      </p>
+                    ) : data.status_impor.status === "berhasil" ? (
+                      <div className="unggah-status-bar">
+                        <span className="lencana ok">Imported</span>
+                        <span className="redup kecil">
+                          {data.status_impor.nama}: {data.status_impor.pesan}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="catatan">
+                        Validating {data.status_impor.nama}… {data.status_impor.pesan}
+                      </p>
+                    )
                   )}
                   <form className="model-form" onSubmit={handleUpload}>
                     <label>
@@ -579,8 +597,16 @@ export const ModelsPage: React.FC = () => {
                         type="file"
                         className="unggah-berkas"
                         accept=".joblib,.pkl,.pickle,.sav,.cpkl,.cloudpickle,.gz,.bz2,.xz,.lzma,.zip,.tgz"
-                        onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          setUploadFile(e.target.files?.[0] || null);
+                          setUploadMsg(null);
+                        }}
                       />
+                      {uploadFile && (
+                        <span className="redup kecil">
+                          Selected: {uploadFile.name} ({fmtSize(uploadFile.size)})
+                        </span>
+                      )}
                     </label>
                     <div className="model-form-grid">
                       <label>
@@ -630,9 +656,20 @@ export const ModelsPage: React.FC = () => {
                       />
                       <span>Activate immediately after validation passes</span>
                     </label>
+                    {uploading && (
+                      <div className="unggah-progres-box">
+                        <progress className="unggah-progres" max={100} value={uploadPct} />
+                        <span className="redup kecil">
+                          Uploading {uploadFile?.name || "model"} ({uploadPct}%)… Keep this tab open until upload completes.
+                        </span>
+                      </div>
+                    )}
+                    {uploadMsg && (
+                      <p className={uploadMsg.kind === "err" ? "galat" : "berhasil"}>{uploadMsg.text}</p>
+                    )}
                     <div className="aksi-form akhir">
                       <button type="submit" className="utama sedang" disabled={busy}>
-                        Upload &amp; Validate Model
+                        {uploading ? `Uploading ${uploadPct}%…` : "Upload & Validate Model"}
                       </button>
                     </div>
                   </form>

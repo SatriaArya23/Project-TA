@@ -154,13 +154,21 @@ def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
 
     enqueue_and_import("m_tar.tar.gz", write_tar, ext_expected="tar.gz")
 
-    # 4) Tolak dict non Dual-IF (tanpa A & C)
+    # 4) Tolak dict non Dual-IF (tanpa A & C) dan model tunggal sklearn tanpa wrapper A/C
     p_non = os.path.join(masuk, "not_dual.pkl")
     with open(p_non, "wb") as f:
         pickle.dump({"state_dict": [1, 2, 3]}, f)
     katalog_model.antre_impor(kat, "not_dual.pkl", _sha(p_non), oleh="satria")
     st_non = impor_model.validasi_dan_impor(kat)
     assert st_non["status"] == "gagal" and "ASUNA Dual-IF" in st_non["pesan"]
+
+    from sklearn.ensemble import IsolationForest
+    p_bare = os.path.join(masuk, "bare_if.pkl")
+    with open(p_bare, "wb") as f:
+        pickle.dump(IsolationForest(random_state=1).fit(np.ones((20, 16))), f)
+    katalog_model.antre_impor(kat, "bare_if.pkl", _sha(p_bare), oleh="satria")
+    st_bare = impor_model.validasi_dan_impor(kat)
+    assert st_bare["status"] == "gagal" and "IsolationForest (16 fitur)" in st_bare["pesan"] and "ASUNA Dual-IF" in st_bare["pesan"]
 
     # 5) Tolak ZIP path traversal & symlink & >1 model
     p_trav = os.path.join(masuk, "trav.zip")
