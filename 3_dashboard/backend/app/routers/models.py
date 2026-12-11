@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Router /api/models: katalog Dual-IF, Castle Evolution, mode deteksi, threshold, aturan adaptasi, unggah .joblib."""
+"""Router /api/models: katalog Dual-IF, Castle Evolution, mode deteksi, threshold, aturan adaptasi, unggah model."""
 import hashlib
 import json
 import os
@@ -164,6 +164,7 @@ def get_models(
         "batas_min": katalog_model.BATAS_CONTAMINATION_MIN,
         "batas_maks": katalog_model.BATAS_CONTAMINATION_MAKS,
         "maks_mb": katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024),
+        "format_didukung": list(katalog_model.EKSTENSI_MODEL_VALID),
     }
 
 
@@ -349,14 +350,18 @@ async def upload_model(
         raise HTTPException(status_code=503, detail="Model catalog directory is not available on this server.")
     fname = (berkas.filename or "").strip()
     if not fname:
-        raise HTTPException(status_code=400, detail="Select a .joblib model file first.")
-    if not fname.lower().endswith(".joblib"):
-        raise HTTPException(status_code=400, detail="Model file must have a .joblib extension.")
+        raise HTTPException(status_code=400, detail="Select a model file first.")
+    ext = katalog_model.ekstensi_model_sah(fname)
+    if not ext:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported model format. Allowed: %s." % katalog_model.LABEL_FORMAT_MODEL,
+        )
 
     folder = cfg["MODEL_DIR"]
     masuk_dir = katalog_model.dir_masuk(folder)
     os.makedirs(masuk_dir, exist_ok=True)
-    nama_sementara = "unggah_%s.joblib" % uuid.uuid4().hex[:12]
+    nama_sementara = "unggah_%s%s" % (uuid.uuid4().hex[:12], ext)
     tujuan = os.path.join(masuk_dir, nama_sementara)
     h = hashlib.sha256()
     total = 0
@@ -372,7 +377,7 @@ async def upload_model(
                 h.update(pot)
                 out.write(pot)
         if total == 0:
-            raise ValueError("Uploaded .joblib file is empty.")
+            raise ValueError("Uploaded model file is empty.")
         try:
             os.chmod(tujuan, 0o660)
         except OSError:

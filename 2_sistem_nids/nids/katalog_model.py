@@ -4,12 +4,14 @@ Katalog & pengendali model deteksi bersama (Model Registry + Hot-Reload).
 
 * Disimpan di folder bersama (/var/lib/nids-bersama/model/):
     katalog.json         daftar versi model, label profil, ambang/contamination, dan mode aktif
-    <berkas>.joblib      berkas hutan Isolation Forest + scaler (dibagi bersama versi turunan ambang)
-* Dashboard web (user `tanids`, hanya Flask tanpa scikit-learn/joblib) dapat:
+    <berkas>.joblib      berkas hutan Isolation Forest + scaler terstandarisasi (dibagi versi turunan ambang)
+* Dashboard web (user `tanids`) dapat:
     - mengubah mode deteksi aktif: Dual-IF ('A+C'), IF-Flow saja ('A'), atau IF-Agg saja ('C');
     - membuat versi turunan dengan ambang/contamination baru (dihitung dari `kuantil` dalam katalog.json);
     - mengaktifkan / rollback ke versi model mana pun di katalog;
-    - memberi label profil (mis. "Baseline Normal", "Profil Hari Ramai") dan menghapus versi non-aktif.
+    - memberi label profil (mis. "Baseline Normal", "Profil Hari Ramai") dan menghapus versi non-aktif;
+    - mengunggah paket model scikit-learn Dual-IF dalam format `.joblib`, `.pkl`, `.pickle`, `.sav`, `.cpkl`,
+      `.cloudpickle`, `.gz`/`.bz2`/`.xz`/`.lzma`, atau arsip `.zip`/`.tar.gz`/`.tgz`.
 * Modul deteksi (`nids-deteksi`, user `nids`) memantau `mtime` katalog.json setiap beberapa detik dan
   menerapkan perubahan secara *hot-reload* tanpa perlu restart dan tanpa kehilangan paket.
 
@@ -37,7 +39,14 @@ KATALOG_NAMA = "katalog.json"
 ANTREAN_IMPOR_NAMA = "impor_antrean.json"
 STATUS_IMPOR_NAMA = "impor_status.json"
 MASUK_DIR_NAMA = "masuk"
-MAKS_UKURAN_MODEL = 50 * 1024 * 1024     # 50 MB
+MAKS_UKURAN_MODEL = 50 * 1024 * 1024     # 50 MB unggahan mentah
+MAKS_UKURAN_DEKOMPRESI = 200 * 1024 * 1024   # 200 MB batas ekstraksi arsip/kompresi (anti zip-bomb)
+EKSTENSI_MODEL_RAW = (".joblib", ".pkl", ".pickle", ".sav", ".cpkl", ".cloudpickle")
+EKSTENSI_MODEL_KOMPRESI = (".joblib.gz", ".pkl.gz", ".pickle.gz", ".sav.gz", ".gz", ".bz2", ".xz", ".lzma")
+EKSTENSI_MODEL_ARSIP = (".zip", ".tar.gz", ".tgz")
+EKSTENSI_MODEL_VALID = EKSTENSI_MODEL_RAW + EKSTENSI_MODEL_KOMPRESI + EKSTENSI_MODEL_ARSIP
+_EKSTENSI_URUT = tuple(sorted(EKSTENSI_MODEL_VALID, key=len, reverse=True))
+LABEL_FORMAT_MODEL = ", ".join(EKSTENSI_MODEL_VALID)
 
 MODE_OPSI = [
     ("A+C", "Dual-IF (IF-Flow + IF-Agg)", "68 fitur aliran + 7 fitur agregasi"),
@@ -58,6 +67,17 @@ _ID_MENTAH_RE = re.compile(r"^m\d{8}-\d{6}(?:-\d+)?$")
 
 def sekarang_utc():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def ekstensi_model_sah(nama):
+    """Kembalikan ekstensi model yang didukung (huruf kecil, pencocokan terpanjang dulu) atau None."""
+    rendah = os.path.basename((nama or "").strip()).lower()
+    if not rendah:
+        return None
+    for ext in _EKSTENSI_URUT:
+        if rendah.endswith(ext) and len(rendah) > len(ext):
+            return ext
+    return None
 
 
 def versi_baru():
@@ -237,7 +257,7 @@ def hapus_antrean_impor(folder=DIR_BAWAAN):
 
 def antre_impor(folder, nama_berkas_masuk, sha256, nama="", alasan="", oleh="",
                 sha_diharapkan="", aktifkan=False, versi_label=""):
-    """Daftarkan tugas validasi & impor berkas .joblib yang baru diunggah oleh admin."""
+    """Daftarkan tugas validasi & impor berkas model yang baru diunggah oleh admin."""
     nama_berkas_masuk = nama_berkas_aman(nama_berkas_masuk)
     sha_harap = (sha_diharapkan or "").strip().lower()
     if sha_harap and not re.match(r"^[0-9a-f]{64}$", sha_harap):

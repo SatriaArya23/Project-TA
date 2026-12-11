@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { apiFetch, fmtDec, fmtNum, fmtPct } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -27,31 +27,53 @@ export const ModelsPage: React.FC = () => {
   const [upSha, setUpSha] = useState("");
   const [upAktifkan, setUpAktifkan] = useState(false);
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const reqSeqRef = useRef(0);
   const [renameState, setRenameState] = useState<Record<string, { nama: string; versi: string }>>({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (silent = false) => {
+    const seq = ++reqSeqRef.current;
+    if (!silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const res = await apiFetch<any>("/api/models");
+      if (seq !== reqSeqRef.current) return;
       setData(res);
-      setModePick(res.mode_aktif || "A+C");
-      if (res.info?.A?.contamination != null) {
-        setContA((res.info.A.contamination * 100).toFixed(2));
-      }
-      if (res.info?.C?.contamination != null) {
-        setContC((res.info.C.contamination * 100).toFixed(2));
+      if (!silent) {
+        setModePick(res.mode_aktif || "A+C");
+        if (res.info?.A?.contamination != null) {
+          setContA((res.info.A.contamination * 100).toFixed(2));
+        }
+        if (res.info?.C?.contamination != null) {
+          setContC((res.info.C.contamination * 100).toFixed(2));
+        }
       }
     } catch (e: any) {
-      setError(e?.message || "Failed to load model catalog.");
+      if (seq !== reqSeqRef.current) return;
+      if (!silent) {
+        setError(e?.message || "Failed to load model catalog.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent && seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    load();
+    load(false);
   }, [load]);
+
+  const impStatus = data?.status_impor?.status;
+  useEffect(() => {
+    if (impStatus !== "menunggu" && impStatus !== "memproses") return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) load(true);
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [impStatus, load]);
 
   const canManage = Boolean(user?.hak.kelola_model);
 
@@ -171,7 +193,7 @@ export const ModelsPage: React.FC = () => {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadFile) {
-      setError("Select a .joblib model file first.");
+      setError("Select a model file first.");
       return;
     }
     setBusy(true);
@@ -192,12 +214,13 @@ export const ModelsPage: React.FC = () => {
       });
       setOkMsg(res.message);
       setUploadFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setUpNama("");
       setUpVersi("");
       setUpAlasan("");
       setUpSha("");
       setUpAktifkan(false);
-      await load();
+      await load(true);
     } catch (e: any) {
       setError(e?.message || "Upload failed.");
     } finally {
@@ -517,16 +540,45 @@ export const ModelsPage: React.FC = () => {
               {canManage && data?.siap && (
                 <section className="wz-card">
                   <div className="wz-card-head">
-                    <h2>Upload New Model (.joblib)</h2>
+                    <h2>Upload New Model</h2>
                     <span className="redup kecil">Max {data.maks_mb} MB</span>
                   </div>
+                  <p className="redup kecil">
+                    Supports ASUNA Dual-IF scikit-learn packages: <code>.joblib</code>, <code>.pkl</code>,{" "}
+                    <code>.pickle</code>, <code>.sav</code>, <code>.cpkl</code>, <code>.cloudpickle</code>, compressed (
+                    <code>.gz</code>, <code>.bz2</code>, <code>.xz</code>, <code>.lzma</code>), or archives (
+                    <code>.zip</code>, <code>.tar.gz</code>, <code>.tgz</code>).
+                  </p>
+                  {data?.status_impor && (
+                    <div className="aksi-baris">
+                      <span
+                        className={`lencana ${
+                          data.status_impor.status === "berhasil"
+                            ? "ok"
+                            : data.status_impor.status === "gagal"
+                            ? "mati"
+                            : "waspada"
+                        }`}
+                      >
+                        {data.status_impor.status === "berhasil"
+                          ? "Imported"
+                          : data.status_impor.status === "gagal"
+                          ? "Import failed"
+                          : "Validating…"}
+                      </span>
+                      <span className="redup kecil">
+                        {data.status_impor.nama}: {data.status_impor.pesan}
+                      </span>
+                    </div>
+                  )}
                   <form className="model-form" onSubmit={handleUpload}>
                     <label>
-                      <span className="lbl-judul">Model Package (.joblib)</span>
+                      <span className="lbl-judul">Model Package</span>
                       <input
+                        ref={fileInputRef}
                         type="file"
                         className="unggah-berkas"
-                        accept=".joblib"
+                        accept=".joblib,.pkl,.pickle,.sav,.cpkl,.cloudpickle,.gz,.bz2,.xz,.lzma,.zip,.tgz"
                         onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
                       />
                     </label>

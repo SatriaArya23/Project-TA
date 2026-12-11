@@ -1,8 +1,16 @@
 # -*- coding: utf-8 -*-
 """Uji Paket A (impor & validasi .joblib), Paket B (kendali rekam), dan Paket C (Multi-AI + Telegram)."""
+import bz2
+import gzip
 import hashlib
+import io
+import lzma
 import os
+import pickle
+import stat
 import sys
+import tarfile
+import zipfile
 from types import SimpleNamespace
 
 import joblib
@@ -75,6 +83,110 @@ def test_impor_model_valid_dan_tolak_tidak_sah(tmp_path):
     st_rusak = impor_model.validasi_dan_impor(kat)
     assert st_rusak["status"] == "gagal" and "Gagal memuat" in st_rusak["pesan"]
     assert katalog_model.baca(kat)["aktif"] == "v-awal"                 # model aktif tetap aman
+
+
+def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
+    kat = str(tmp_path / "model_mf")
+    masuk = katalog_model.dir_masuk(kat)
+    os.makedirs(masuk, exist_ok=True)
+
+    p0 = str(tmp_path / "awal.joblib")
+    paket0 = latih(_df_latih(seed=1), info={"versi": "v-awal"})
+    joblib.dump(paket0, p0)
+    katalog_model.pastikan_awal(kat, p0, ModelDeteksi(paket0).ringkas())
+
+    def enqueue_and_import(filename, writer, nama="", ext_expected=""):
+        p = os.path.join(masuk, filename)
+        writer(p)
+        katalog_model.antre_impor(kat, filename, _sha(p), nama=nama or filename, oleh="satria")
+        st = impor_model.validasi_dan_impor(kat)
+        assert st["status"] == "berhasil", (filename, st)
+        assert not os.path.exists(p)
+        ent = katalog_model.cari(katalog_model.baca(kat), st["versi"])
+        assert ent["berkas"].endswith(".joblib")
+        assert os.path.exists(os.path.join(kat, ent["berkas"]))
+        assert ent.get("format_unggah") == ext_expected
+        # File terkanonisasi tetap bisa dimuat oleh deteksi.py (ModelDeteksi.muat)
+        assert ModelDeteksi.muat(os.path.join(kat, ent["berkas"])).versi == ent["versi"]
+
+    # 1) Pickle / Sav / Compressed (.pkl, .sav, .joblib.gz, .bz2, .xz)
+    def write_pkl(p, seed, versi):
+        with open(p, "wb") as f:
+            pickle.dump(latih(_df_latih(seed=seed), info={"versi": versi}), f)
+
+    def write_jgz(p):
+        with gzip.open(p, "wb") as gf:
+            joblib.dump(latih(_df_latih(seed=5), info={"versi": "v-jgz"}), gf)
+
+    def write_bz2(p):
+        with bz2.open(p, "wb") as bf:
+            bf.write(pickle.dumps(latih(_df_latih(seed=6), info={"versi": "v-bz2"})))
+
+    def write_xz(p):
+        with lzma.open(p, "wb") as xf:
+            xf.write(pickle.dumps(latih(_df_latih(seed=7), info={"versi": "v-xz"})))
+
+    enqueue_and_import("m_pkl.pkl", lambda p: write_pkl(p, 3, "v-pkl"), ext_expected="pkl")
+    enqueue_and_import("m_sav.sav", lambda p: write_pkl(p, 4, "v-sav"), ext_expected="sav")
+    enqueue_and_import("m_jgz.joblib.gz", write_jgz, ext_expected="joblib.gz")
+    enqueue_and_import("m_bz2.bz2", write_bz2, ext_expected="bz2")
+    enqueue_and_import("m_xz.xz", write_xz, ext_expected="xz")
+
+    # 2) ZIP archive (1 model + metadata README + sampah __MACOSX diabaikan)
+    def write_zip(p):
+        raw_pkl = pickle.dumps(latih(_df_latih(seed=8), info={"versi": "v-zip"}))
+        with zipfile.ZipFile(p, "w") as zf:
+            zf.writestr("README.txt", b"model documentation")
+            zf.writestr("__MACOSX/._model.pkl", b"appledouble")
+            zf.writestr("bundle/asuna_dual_if.pkl", raw_pkl)
+
+    enqueue_and_import("m_bundle.zip", write_zip, ext_expected="zip")
+
+    # 3) TAR.GZ archive
+    def write_tar(p):
+        buf = io.BytesIO()
+        joblib.dump(latih(_df_latih(seed=9), info={"versi": "v-tar"}), buf)
+        raw = buf.getvalue()
+        with tarfile.open(p, "w:gz") as tf:
+            ti = tarfile.TarInfo("package/model.joblib")
+            ti.size = len(raw)
+            tf.addfile(ti, io.BytesIO(raw))
+
+    enqueue_and_import("m_tar.tar.gz", write_tar, ext_expected="tar.gz")
+
+    # 4) Tolak dict non Dual-IF (tanpa A & C)
+    p_non = os.path.join(masuk, "not_dual.pkl")
+    with open(p_non, "wb") as f:
+        pickle.dump({"state_dict": [1, 2, 3]}, f)
+    katalog_model.antre_impor(kat, "not_dual.pkl", _sha(p_non), oleh="satria")
+    st_non = impor_model.validasi_dan_impor(kat)
+    assert st_non["status"] == "gagal" and "ASUNA Dual-IF" in st_non["pesan"]
+
+    # 5) Tolak ZIP path traversal & symlink & >1 model
+    p_trav = os.path.join(masuk, "trav.zip")
+    with zipfile.ZipFile(p_trav, "w") as zf:
+        zf.writestr("../../evil.pkl", b"x")
+    katalog_model.antre_impor(kat, "trav.zip", _sha(p_trav), oleh="satria")
+    st_trav = impor_model.validasi_dan_impor(kat)
+    assert st_trav["status"] == "gagal" and "tidak aman" in st_trav["pesan"].lower()
+
+    p_sym = os.path.join(masuk, "sym.zip")
+    with zipfile.ZipFile(p_sym, "w") as zf:
+        zi = zipfile.ZipInfo("link.pkl")
+        zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(zi, "/etc/passwd")
+    katalog_model.antre_impor(kat, "sym.zip", _sha(p_sym), oleh="satria")
+    st_sym = impor_model.validasi_dan_impor(kat)
+    assert st_sym["status"] == "gagal" and "symlink" in st_sym["pesan"].lower()
+
+    # 6) Anti zip-bomb / gzip-bomb limit
+    monkeypatch.setattr(katalog_model, "MAKS_UKURAN_DEKOMPRESI", 2048)
+    p_bomb = os.path.join(masuk, "bomb.gz")
+    with gzip.open(p_bomb, "wb") as gf:
+        gf.write(b"A" * 8192)
+    katalog_model.antre_impor(kat, "bomb.gz", _sha(p_bomb), oleh="satria")
+    st_bomb = impor_model.validasi_dan_impor(kat)
+    assert st_bomb["status"] == "gagal" and "melebihi batas" in st_bomb["pesan"].lower()
 
 
 # ------------------------------------------------------------------ Paket B: kendali rekam

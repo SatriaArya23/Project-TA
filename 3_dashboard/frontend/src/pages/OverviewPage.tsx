@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch, fmtNum, fmtPct, fmtDec } from "../api/client";
 import type { AiResult } from "../api/types";
@@ -27,24 +27,64 @@ export const OverviewPage: React.FC = () => {
   const [aiError, setAiError] = useState("");
   const [aiResult, setAiResult] = useState<AiResult | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await apiFetch<any>(`/api/overview?rentang=${rentang}`);
-      setData(res);
-      setLiveUpdated(null);
-      setLiveHeartbeat(null);
-      setLiveTelegram(null);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load overview.");
-    } finally {
-      setLoading(false);
-    }
-  }, [rentang]);
+  const reqSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
+
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (silent && inFlightRef.current) return;
+      const seq = ++reqSeqRef.current;
+      inFlightRef.current = true;
+      if (!silent) {
+        setLoading(true);
+        setError("");
+      }
+      try {
+        const res = await apiFetch<any>(`/api/overview?rentang=${rentang}`);
+        if (seq !== reqSeqRef.current) return;
+        setData(res);
+        setError("");
+        if (!silent) {
+          setLiveUpdated(null);
+          setLiveHeartbeat(null);
+          setLiveTelegram(null);
+        }
+      } catch (e: any) {
+        if (seq !== reqSeqRef.current) return;
+        if (!silent) {
+          setError(e?.message || "Failed to load overview.");
+        }
+      } finally {
+        if (seq === reqSeqRef.current) {
+          inFlightRef.current = false;
+          if (!silent) {
+            setLoading(false);
+          }
+        }
+      }
+    },
+    [rentang]
+  );
 
   useEffect(() => {
-    loadData();
+    loadData(false);
+    const id = window.setInterval(() => {
+      if (!document.hidden) {
+        loadData(true);
+      }
+    }, 5000);
+    const onVis = () => {
+      if (!document.hidden) {
+        loadData(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      reqSeqRef.current++;
+      inFlightRef.current = false;
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [loadData]);
 
   const handleLiveTick = useCallback(

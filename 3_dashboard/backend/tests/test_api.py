@@ -301,3 +301,66 @@ def test_users_profile_reviews_and_traffic_capture(env):
     rid = rr.json()["id"]
     assert ca.get(f"/api/reviews/{rid}").status_code == 200
     assert ca.post(f"/api/reviews/{rid}/close", headers=hdr, json={"catatan": "reviewed"}).status_code == 200
+
+
+def test_upload_model_multiformat(env):
+    import pickle
+    import zipfile
+
+    ca = TestClient(env["app"])
+    hdr, _ = _login(ca, "admin", "AdminPass12345!")
+
+    rm = ca.get("/api/models")
+    assert rm.status_code == 200
+    assert ".pkl" in rm.json()["format_didukung"]
+    assert ".zip" in rm.json()["format_didukung"]
+    assert ".tar.gz" in rm.json()["format_didukung"]
+
+    model_dir = env["app"].state.cfg["MODEL_DIR"]
+    payload_pkl = pickle.dumps({"dummy": 1})
+
+    # Accepted formats preserve extension cleanly in import queue
+    for fname, body in (
+        ("model_v2.pkl", payload_pkl),
+        ("archive.zip", b"PK\x03\x04dummy-zip-payload"),
+        ("bundle.tar.gz", b"\x1f\x8b\x08\x00dummy-tgz"),
+        ("model.joblib.gz", gzip.compress(payload_pkl)),
+    ):
+        r_ok = ca.post(
+            "/api/models/upload",
+            headers=hdr,
+            data={"nama": f"Test {fname}", "versi_label": "v2.0", "aktifkan": "false"},
+            files={"berkas": (fname, io.BytesIO(body), "application/octet-stream")},
+        )
+        assert r_ok.status_code == 200, (fname, r_ok.text)
+        tugas = katalog_model.baca_antrean_impor(model_dir)
+        assert tugas is not None
+        ext = katalog_model.ekstensi_model_sah(fname)
+        assert tugas["berkas_masuk"].endswith(ext)
+        assert os.path.exists(os.path.join(katalog_model.dir_masuk(model_dir), tugas["berkas_masuk"]))
+
+    # Unsupported formats (.pt, .onnx, .keras) rejected with clear 400
+    for bad_name in ("weights.pt", "net.onnx", "deep.keras", ".pkl"):
+        r_bad = ca.post(
+            "/api/models/upload",
+            headers=hdr,
+            data={"nama": "Bad"},
+            files={"berkas": (bad_name, io.BytesIO(b"123"), "application/octet-stream")},
+        )
+        assert r_bad.status_code == 400, (bad_name, r_bad.text)
+        assert "Unsupported model format" in r_bad.json()["detail"]
+
+    # Also test real ZIP packaging passes SHA check at API layer
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("dual_if.pkl", payload_pkl)
+    zip_bytes = buf.getvalue()
+    sha_zip = hashlib.sha256(zip_bytes).hexdigest()
+    r_sha = ca.post(
+        "/api/models/upload",
+        headers=hdr,
+        data={"nama": "Signed Zip", "sha256": sha_zip},
+        files={"berkas": ("signed.zip", io.BytesIO(zip_bytes), "application/zip")},
+    )
+    assert r_sha.status_code == 200
+    assert sha_zip[:12] in r_sha.json()["message"]
