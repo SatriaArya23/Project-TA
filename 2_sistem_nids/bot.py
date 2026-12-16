@@ -139,7 +139,7 @@ def tangani_callback(cb, token, chat, path_log, path_blokir, path_audit=None, pa
     oleh = label_pengirim(cb)
     teks, markup, ringkas = aksi_blokir_telegram(aksi, arg, oleh, path_blokir, path_log=path_log)
     if path_audit:
-        gagal = teks.startswith("×")
+        gagal = teks.startswith("×") or teks.startswith("Format:")
         j = ("TELEGRAM_BLOKIR_GAGAL" if aksi == "blokir" else "TELEGRAM_BUKA") if gagal else (
             "TELEGRAM_BLOKIR" if aksi == "blokir" else "TELEGRAM_BUKA")
         audit_bersama.tulis(path_audit, j, aktor=oleh, kode=(400 if gagal else 200), ket=ringkas)
@@ -256,7 +256,7 @@ def main():
                 oleh_tg = label_pengirim(m)
                 if p[0] in ("blokir", "buka"):
                     teks, markup, ringkas = aksi_blokir_telegram(p[0], p[1], oleh_tg, a.diblokir, path_log=a.log)
-                    gagal = teks.startswith("×")
+                    gagal = teks.startswith("×") or teks.startswith("Format:")
                     j = ("TELEGRAM_BLOKIR_GAGAL" if gagal else "TELEGRAM_BLOKIR") if p[0] == "blokir" else "TELEGRAM_BUKA"
                     audit_bersama.tulis(a.audit_eksternal, j, aktor=oleh_tg, kode=(400 if gagal else 200), ket=ringkas)
                 elif p[0] in ("ai", "modelai", "models", "analisis", "ringkasai", "tanya"):

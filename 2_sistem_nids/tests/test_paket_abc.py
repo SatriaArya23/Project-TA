@@ -73,7 +73,7 @@ def test_impor_model_valid_dan_tolak_tidak_sah(tmp_path):
     joblib.dump(paket1, p_sha)
     katalog_model.antre_impor(kat, "upload_sha.joblib", _sha(p_sha), oleh="satria", sha_diharapkan="0" * 64)
     st_sha = impor_model.validasi_dan_impor(kat)
-    assert st_sha["status"] == "gagal" and "SHA-256 tidak cocok" in st_sha["pesan"]
+    assert st_sha["status"] == "gagal" and "SHA-256 checksum mismatch" in st_sha["pesan"]
     assert not os.path.exists(p_sha)
 
     # 3) Tolak berkas rusak / bukan joblib
@@ -81,7 +81,7 @@ def test_impor_model_valid_dan_tolak_tidak_sah(tmp_path):
     open(p_rusak, "wb").write(b"bukan berkas joblib")
     katalog_model.antre_impor(kat, "rusak.joblib", _sha(p_rusak), oleh="satria")
     st_rusak = impor_model.validasi_dan_impor(kat)
-    assert st_rusak["status"] == "gagal" and "Gagal memuat" in st_rusak["pesan"]
+    assert st_rusak["status"] == "gagal" and "Failed to load" in st_rusak["pesan"]
     assert katalog_model.baca(kat)["aktif"] == "v-awal"                 # model aktif tetap aman
 
 
@@ -168,7 +168,7 @@ def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
         pickle.dump(IsolationForest(random_state=1).fit(np.ones((20, 16))), f)
     katalog_model.antre_impor(kat, "bare_if.pkl", _sha(p_bare), oleh="satria")
     st_bare = impor_model.validasi_dan_impor(kat)
-    assert st_bare["status"] == "gagal" and "IsolationForest (16 fitur)" in st_bare["pesan"] and "ASUNA Dual-IF" in st_bare["pesan"]
+    assert st_bare["status"] == "gagal" and "IsolationForest (16 features)" in st_bare["pesan"] and "ASUNA" in st_bare["pesan"]
 
     # 5) Tolak ZIP path traversal & symlink & >1 model
     p_trav = os.path.join(masuk, "trav.zip")
@@ -176,7 +176,7 @@ def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
         zf.writestr("../../evil.pkl", b"x")
     katalog_model.antre_impor(kat, "trav.zip", _sha(p_trav), oleh="satria")
     st_trav = impor_model.validasi_dan_impor(kat)
-    assert st_trav["status"] == "gagal" and "tidak aman" in st_trav["pesan"].lower()
+    assert st_trav["status"] == "gagal" and "unsafe path" in st_trav["pesan"].lower()
 
     p_sym = os.path.join(masuk, "sym.zip")
     with zipfile.ZipFile(p_sym, "w") as zf:
@@ -194,7 +194,7 @@ def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
         gf.write(b"A" * 8192)
     katalog_model.antre_impor(kat, "bomb.gz", _sha(p_bomb), oleh="satria")
     st_bomb = impor_model.validasi_dan_impor(kat)
-    assert st_bomb["status"] == "gagal" and "melebihi batas" in st_bomb["pesan"].lower()
+    assert st_bomb["status"] == "gagal" and "exceed" in st_bomb["pesan"].lower()
 
 
 # ------------------------------------------------------------------ Paket B: kendali rekam

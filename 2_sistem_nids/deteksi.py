@@ -117,8 +117,9 @@ def langsung(a):
         except queue.Empty:
             p = False
         if p is None:
-            cetak("tcpdump berhenti (kode %s)" % proc.poll())
-            kode = 1
+            if not berhenti.is_set():
+                cetak("tcpdump berhenti (kode %s)" % proc.poll())
+                kode = 1
             break
         kini = sekarang_us()
         if p:

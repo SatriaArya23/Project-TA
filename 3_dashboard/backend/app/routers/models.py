@@ -283,6 +283,17 @@ def adjust_thresholds(
     }
 
 
+@router.delete("/import-status")
+def dismiss_import_status(
+    auth=Depends(require_perm_csrf("kelola_model", "Only administrators can manage model import status.")),
+    cfg=Depends(get_cfg),
+):
+    if not katalog_siap(cfg):
+        raise HTTPException(status_code=503, detail="Model catalog directory is not available on this server.")
+    katalog_model.hapus_status_impor(cfg["MODEL_DIR"])
+    return {"ok": True}
+
+
 @router.delete("/{versi}")
 def delete_model(
     versi: str,

@@ -1,126 +1,104 @@
-# 3_dashboard — Server Penerima Rekaman + Dashboard Web ASUNA (ta-nids-server)
+# 3_dashboard — Backend REST API (FastAPI) + Frontend SPA (React/TypeScript) ASUNA (`ta-nids-server`)
 
-Bagian server dari Tugas Akhir *NIDS Berbasis Machine Learning (studi kasus PT Hotdog Water Sport)* dengan antarmuka pemantauan **ASUNA**.
-Server ini menerima berkas rekaman header paket dari perekam
-[`vps-traffic-recorder`](https://github.com/Desa012/vps-traffic-recorder), mencatat setiap pengiriman, menyajikan *dashboard* NIDS (`Dual-IF`: `IF-Flow` dan `IF-Agg`), evaluasi **Periksa Ulang** & adaptasi model, serta halaman kelola **Blokir IP** (`nftables`).
-
-Alamat contoh pemasangan: **https://penerima.example.com**
+Bagian server dan antarmuka web *decoupled* dari sistem **ASUNA — Anomaly Surveillance & Network Alerts**.
+Komponen ini memisahkan secara tegas **Backend REST API (FastAPI + Uvicorn)** dan **Frontend SPA (React 18 + TypeScript + Vite)** yang disajikan oleh Nginx HTTPS (mendukung isolasi jaringan privat **Tailscale VPN** via `--vpn-only`).
 
 | Fitur | Keterangan |
 |---|---|
-| Unggah | `PUT /api/v1/upload/<nama>`, HTTPS + token per instalasi, verifikasi SHA-256, tolak duplikat (409) |
-| **Rekaman Traffic** | Rekap per hari/jam, unduh gabungan, dan kendali `traffic-recorder` langsung dari dashboard (mulai/berhenti, durasi berbatas waktu & auto-stop) |
-| Token | Disimpan sebagai hash SHA-256; bisa dicabut kapan saja; token unggah tidak bisa membaca dan sebaliknya |
-| **Log Aktivitas** | Log audit terpusat lintas layanan (`dashboard`, bot Telegram, worker `nids-model`), pencatatan penolakan/kegagalan, isolasi `viewer`, filter kategori/tanggal/cari, dan ekspor CSV |
-| Akses & Pengaturan | Login RBAC (**Admin / Analis / Pemantau**), token `read` API, serta menu ikon **Pengaturan** & **Profil Akun** (avatar/profil, tambah pengguna, ubah sandi Super Admin) |
-| Statistik rekaman | Setiap berkas dihitung isinya saat diterima memakai pembaca pcap dari `2_sistem_nids` |
-| **Deteksi Anomali** | Status modul, aliran diperiksa & anomali per jam, IP teratas, saring model (`IF-Flow`, `IF-Agg`, `Dual-IF`), rincian IP, **Hampir anomali** (tombol keputusan 1-klik Anomali/Bukan anomali), notifikasi Telegram ASUNA & latensinya |
-| **Model Deteksi** | Manajemen katalog model *hot-reload* (ubah mode, aktifkan/rollback, beri nama), unggah `.joblib` tervalidasi otomatis oleh `nids-model`, serta daftar & hapus aturan adaptasi aktif |
-| **Asisten AI** | Dukungan multi-provider (OpenAI, Google Gemini, Anthropic Claude, OpenAI-Compatible), auto-fetch `/models`, pemilih koneksi & model bebas + kustom di web chat (`ai_chat` multi-turn), ringkasan & rincian IP |
-| **Blokir IP** (`nftables`) | Tambah atau buka blokir IP/CIDR (maksimal `/24` IPv4 dan `/64` IPv6) lewat antrean `ip_diblokir.json` yang dieksekusi layanan `nids-blokir` dengan proteksi *anti-lockout* |
-| **Periksa Ulang** | Laporan **serangan lolos** / **alarm palsu** → pemeriksaan kuantil skor & adaptasi prototipe fitur → terapkan langsung tanpa *restart* atau tandai antrean pelatihan ulang |
-| Keamanan | `gunicorn` sebagai user `tanids` tanpa *root* (`127.0.0.1`), Nginx + HTTPS Let's Encrypt, CSP ketat (`default-src 'self'`), CSRF, batas percobaan login |
+| **Backend REST API** | FastAPI + Uvicorn (`127.0.0.1:8090`), dokumentasi interaktif **Scalar `/docs`** & `/openapi.json` (khusus Administrator), kontrak unggah `PUT /api/v1/upload/<nama>` dengan verifikasi SHA-256 & tolak duplikat (`409`) |
+| **Frontend SPA** | React 18 + TypeScript + Vite (`frontend/dist`), *Strict CSP* (`default-src 'self'`, tanpa *inline style/script*), mode terang/gelap, maskot piksel animasi, grafik *Live Traffic* SVG (`5m`, `1h`, `24h`) |
+| **RBAC 2 Peran** | **Administrator** (akses penuh: pengaturan, pengguna, blokir IP, manajemen model, koneksi AI, `/docs`) dan **Analyst** (monitoring, analisis AI, audit, review) |
+| **Deteksi & Adaptasi** | Overview, Anomalies, Near-Threshold (keputusan 1-klik Anomali/Normal), IP Detail, Review & adaptasi prototipe vektor secara *in-place* (`v1.0 → v1.1 → ...`) |
+| **Katalog Model** | Ganti mode (`Dual-IF`, `IF-Flow`, `IF-Agg`), sesuaikan ambang, unggah paket model `Dual-IF` dalam 17 format (`.joblib`, `.pkl`, `.gz`, `.zip`, `.tar.gz`, dll.) tervalidasi otomatis oleh `nids-model`, dan hapus status impor |
+| **Asisten Multi-AI** | Multi-provider (OpenAI, Google Gemini, Anthropic Claude, OpenRouter, OpenAI-Compatible), auto-fetch `/models`, obrolan *multi-turn* dengan 6 konteks telemetri otomatis (tanpa payload), serta pelacakan token per pesan & agregat |
+| **Blokir IP (`nftables`)** | Tambah/buka blokir IP atau CIDR (maks `/24` IPv4, `/64` IPv6) lewat antrean `ip_diblokir.json` (`nids-blokir`) dengan proteksi *anti-lockout* |
+| **Settings & Telegram** | Pengaturan nama server/organisasi, zona waktu (`WIB/WITA/WIT/UTC`), konfigurasi Bot Telegram *self-service* (auto-detect Chat ID & test alert), manajemen pengguna, serta profil & avatar |
+| **Log Aktivitas** | Audit lintas layanan (`Web Dashboard`, `Telegram Bot`, `Model Service`, `Recorder / API`), filter kategori/tanggal/cari, dan ekspor CSV |
+| **Keamanan** | Uvicorn berjalan sebagai user `tanids` tanpa *root*, Nginx HTTPS + opsional Tailscale VPN (`asuna-vpn-only.conf`), CSRF token, lockout login (5x gagal → `429`), invalidasi sesi saat ganti sandi |
 
 ## Struktur
 
-```
-penerima/        aplikasi Flask (api.py = API, web.py = rekaman, log aktivitas & pengaturan,
-                 deteksi.py = Deteksi Anomali, Model & Periksa Ulang, db.py = SQLite, keamanan.py)
-kelola.py        alat kelola instalasi, token, pengguna  (di server: sudo tanids-kelola ...)
-wsgi.py          titik masuk gunicorn
-deploy/          pasang.sh, unit systemd, templat nginx, pembungkus tanids-kelola
-tests/           uji otomatis (python -m pytest -q tests)
+```text
+3_dashboard/
+├── backend/
+│   ├── asgi.py              # Titik masuk Uvicorn (`uvicorn asgi:app`)
+│   ├── requirements.txt     # Dependensi Python backend (FastAPI, Uvicorn, Pydantic, dll.)
+│   ├── app/
+│   │   ├── __init__.py      # App factory, CORS/security headers, & Scalar /docs guard
+│   │   ├── config.py        # Konfigurasi & integrasi path 2_sistem_nids
+│   │   ├── db.py            # SQLite WAL, migrasi skema, audit, & pelacakan token AI
+│   │   ├── security.py      # Hashing sandi, sesi cookie bertanda tangan, CSRF, RBAC 2 peran
+│   │   ├── deps.py          # Dependency injection FastAPI (auth, RBAC, CSRF, DB)
+│   │   ├── schemas.py       # Pydantic v2 schemas untuk validasi & OpenAPI
+│   │   └── routers/         # auth, detection, models, blocks, ai, traffic, reviews, audit, settings, uploader
+│   └── tests/               # Test suite FastAPI (test_api.py + test_api_extended.py — 16 uji)
+├── frontend/
+│   ├── package.json         # React 18, React Router, TypeScript, Vite
+│   └── src/                 # Halaman SPA, komponen grafik SVG, API client, tema terang/gelap
+├── kelola.py                # CLI manajemen instalasi, token API, & akun (di server: sudo tanids-kelola ...)
+├── requirements.txt         # Merujuk ke backend/requirements.txt
+└── deploy/
+    ├── pasang.sh            # Installer / updater server (FastAPI + Uvicorn + React SPA + Nginx + --vpn-only)
+    ├── ta-nids-server.service
+    ├── nginx-penerima.conf
+    ├── asuna-vpn-only.conf  # Pembatasan akses Nginx ke Tailscale CGNAT (100.64.0.0/10) + loopback
+    └── tanids-kelola
 ```
 
-Lokasi di server: kode `/opt/ta-nids-server`, konfigurasi `/etc/ta-nids-server/config.env`,
-data `/var/lib/ta-nids-server/` (`penerima.db` + `berkas/<instalasi>/<nama>`).
+Lokasi di server: kode `/opt/ta-nids-server` (`backend/` + `frontend/dist/`), konfigurasi `/etc/ta-nids-server/config.env`, data `/var/lib/ta-nids-server/` (`penerima.db` + `berkas/<instalasi>/<nama>`).
 
-## Pemasangan / pembaruan
+## Pemasangan / Pembaruan
 
 ```bash
-# dari laptop: salin folder 3_dashboard DAN 2_sistem_nids (berdampingan) ke server, lalu di server (root):
-sudo bash deploy/pasang.sh --domain penerima.example.com
+# Salin folder 3_dashboard dan 2_sistem_nids berdampingan di server (pastikan frontend sudah di-build atau Node.js tersedia):
+sudo bash 3_dashboard/deploy/pasang.sh --domain penerima.example.com --vpn-only
 ```
 
-Skrip aman dijalankan ulang (kunci rahasia, basis data, dan berkas dipertahankan). Skrip memasang
-`python3-venv`, membuat user `tanids`, venv + Flask/gunicorn, layanan `ta-nids-server`, situs nginx
-tersendiri, dan sertifikat Let's Encrypt (`certbot certonly --nginx`, diperpanjang otomatis). Konfigurasi
-nginx diuji (`nginx -t`) sebelum dimuat dan dikembalikan bila gagal; situs lain di server tidak diubah.
+Skrip aman dijalankan ulang (kunci rahasia, basis data, dan berkas tetap dipertahankan). Konfigurasi Nginx diuji (`nginx -t`) sebelum dimuat ulang.
 
-## Mengelola
+## Mengelola lewat CLI (`tanids-kelola`)
 
 ```bash
-sudo tanids-kelola instalasi-tambah bali-hai --keterangan "PT Bali Cruises Nusantara"
+sudo tanids-kelola instalasi-tambah vps-utama --keterangan "Server VPS Produksi"
 sudo tanids-kelola instalasi-daftar
-sudo tanids-kelola instalasi-nonaktif bali-hai
-sudo tanids-kelola instalasi-ubah vps-satria --nama-baru hotdog-watersport --keterangan "Server VPS PT Hotdog Water Sport"
-sudo tanids-kelola statistik-hitung            # hitung statistik berkas lama (sekali setelah pembaruan)
+sudo tanids-kelola statistik-hitung
 
-# token (tampil SEKALI; '--keluar -' = hanya token ke stdout, cocok untuk diarahkan ke berkas)
-sudo tanids-kelola token-buat --peran upload --instalasi bali-hai --label bali-hai-server --keluar - > token.txt
-sudo tanids-kelola token-buat --peran read   --instalasi bali-hai --label bali-hai-api-baca
+# Token API untuk perekam (upload) atau integrasi baca (read):
+sudo tanids-kelola token-buat --peran upload --instalasi vps-utama --label recorder --keluar - > token.txt
+sudo tanids-kelola token-buat --peran read   --instalasi vps-utama --label api-read
 sudo tanids-kelola token-daftar
 sudo tanids-kelola token-cabut 6
 
-# akun dashboard
-sudo tanids-kelola pengguna-tambah paktut --peran viewer --instalasi bali-hai --sandi-acak
-sudo tanids-kelola pengguna-tambah satria --peran admin            
-sudo tanids-kelola pengguna-nonaktif paktut
+# Akun dashboard (peran: admin / analis):
+sudo tanids-kelola pengguna-tambah satria --peran admin
+sudo tanids-kelola pengguna-tambah budi   --peran analis --sandi-acak
+sudo tanids-kelola pengguna-nonaktif budi
 ```
 
-## API
+## API Perekam (`/api/v1/*`)
 
-Semua respons JSON. Waktu dalam UTC (`YYYY-MM-DDTHH:MM:SSZ`).
+Semua respons berformat JSON dengan stempel waktu UTC (`YYYY-MM-DDTHH:MM:SSZ`). Endpoint `/api/v1/*` tetap terbuka untuk agen perekam (`Authorization: Bearer <token>`) meski antarmuka web dikunci dengan `--vpn-only`.
 
-### Unggah (token `upload`)
+| Endpoint | Token | Keterangan |
+|---|---|---|
+| `PUT /api/v1/upload/<nama>` | `upload` | Unggah arsip `.hdr.pcap.gz` + header `X-Content-SHA256` (`201`, `409` duplikat, `415` bukan gzip, `422` checksum salah) |
+| `GET /api/v1/summary` | `read` | Rekap jumlah berkas, ukuran total, dan aktivitas 24 jam per instalasi |
+| `GET /api/v1/files` | `read` | Daftar berkas diterima (`since`, `until`, `installation`, `limit`, `offset`) |
+| `GET /api/v1/files/<id>/download` | `read` | Unduh berkas rekaman (tercatat di audit) |
+| `GET /api/v1/audit` | `read` | Catatan audit API |
+| `GET /api/v1/health` | — | Health check ringan tanpa token |
 
-```
-PUT /api/v1/upload/cap_YYYYMMDD_HHMMSS.hdr.pcap.gz
-Authorization: Bearer <token>
-Content-Type: application/gzip
-X-Content-SHA256: <sha256 heksadesimal isi berkas>
-```
+Dokumentasi interaktif seluruh endpoint REST API dashboard tersedia pada **`/docs`** (Scalar UI) dan **`/openapi.json`** setelah login sebagai **Administrator**.
 
-| Kode | Arti |
-|---|---|
-| 201 | Diterima: `{"file","size","sha256","received_at"}` |
-| 409 | Nama sudah ada untuk instalasi ini: data yang tersimpan dikembalikan (pengirim membandingkan sha256) |
-| 400 / 411 / 413 / 415 | Nama tidak valid, header kurang, terlalu besar (> 512 MB), bukan gzip |
-| 401 | Token salah, dicabut, atau instalasi nonaktif |
-| 422 | Checksum tidak cocok (berkas tidak disimpan) |
-| 507 | Disk penerima hampir penuh (pengirim mencoba lagi nanti) |
-
-### Baca (token `read`)
-
-| Endpoint | Isi |
-|---|---|
-| `GET /api/v1/summary` | per instalasi: jumlah berkas, total byte, pertama/terakhir diterima, jumlah 24 jam |
-| `GET /api/v1/files?since=&until=&installation=&limit=&offset=` | daftar berkas diterima (terbaru dulu, maks 1000 per halaman) |
-| `GET /api/v1/files/<id>/download` | unduh berkas (tercatat di audit) |
-| `GET /api/v1/audit?since=&until=&limit=&offset=` | catatan audit |
-| `GET /api/v1/health` | tanpa token, untuk pemantauan |
-
-Token `read` yang terikat ke satu instalasi hanya melihat data instalasi itu (parameter `installation`
-diabaikan). Contoh:
+## Pengembangan & Pengujian Lokal
 
 ```bash
-curl -H "Authorization: Bearer $(cat token-api-baca.txt)" "https://penerima.example.com/api/v1/files?since=2026-10-24"
+# Backend tests (16 uji FastAPI: Auth, Lockout, CSRF, RBAC, Models, Blocks, Multi-AI, Audit, Settings, Profile, Uploader v1)
+pip install -r 3_dashboard/backend/requirements.txt pytest httpx
+python -m pytest -v 3_dashboard/backend/tests
+
+# Build frontend React + TypeScript
+cd 3_dashboard/frontend
+npm install
+npm run build
 ```
-
-## Uji
-
-```bash
-pip install flask pytest
-python -m pytest -q tests        # 56 uji: kontrak unggah, token, lingkup baca, dashboard ASUNA, CSRF,
-                                 # batas login, statistik rekaman, tampilan per hari, unduh gabungan,
-                                 # halaman Deteksi Dual-IF, Blokir IP (nftables) & anti-lockout,
-                                 # adaptasi model, Multi-AI dinamis, audit lintas layanan, & RBAC
-```
-
-## Rencana lanjutan
-
-- B2: halaman pencocokan audit pengirim vs penerima, grafik volume per jam.
-- Halaman Deteksi aktif setelah `2_sistem_nids/deploy/pasang-deteksi.sh` dijalankan di server yang sama
-  (skrip itu menambahkan user `tanids` ke grup `nids` agar log deteksi bisa dibaca).
-
-Data disimpan selama masa Tugas Akhir, lalu dihapus sesuai kesepakatan dengan perusahaan.

@@ -32,10 +32,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ORG_NAME=""
-TAGLINE="Anomaly Detection"
+TAGLINE="Anomaly Surveillance & Network Alerts"
 SERVER_NAME=""
 DOMAIN=""
 NO_DOMAIN=0
+VPN_ONLY=0
 PORT=8090
 IFACE=""
 TIMEZONE="WITA"
@@ -51,15 +52,15 @@ usage() {
 ASUNA NIDS — Self-Hosted VPS Installer
 
 Opsi:
-  --org "<Nama>"            Nama perusahaan/organisasi (tampil di branding dashboard)
-  --tagline "<Teks>"        Tagline halaman login (default: "Anomaly Detection")
+  --org "<Nama>"            Nama perusahaan/organisasi (tampil di status bar & metadata)
   --server-name "<Nama>"    Label server VPS di status bar & notifikasi (default: hostname)
   --domain <host>           Domain HTTPS dashboard (otomatis Let's Encrypt via Nginx)
-  --no-domain               Tanpa domain publik; dashboard hanya di 127.0.0.1:PORT (SSH tunnel)
-  --port <angka>            Port lokal Gunicorn dashboard (default: 8090)
+  --vpn-only                Kunci dashboard, REST API, & /docs hanya lewat VPN Tailscale (100.64.0.0/10)
+  --no-domain               Tanpa domain publik; API hanya di 127.0.0.1:PORT (SSH tunnel)
+  --port <angka>            Port lokal backend FastAPI/Uvicorn (default: 8090)
   --iface <eth0>            Antarmuka jaringan utama untuk sensor (default: deteksi otomatis)
   --timezone <ZONA>         Zona waktu tampilan: WIB | WITA | WIT | UTC (default: WITA)
-  --model <file.joblib>     Pakai berkas model Dual-IF .joblib yang sudah ada
+  --model <file>            Pakai berkas model Dual-IF (.joblib) yang sudah ada
   --baseline-minutes <N>    Rekam baseline awal header-only N menit lalu latih model otomatis
   --telegram-token <tok>    Token Bot Telegram (opsional)
   --telegram-chat-id <id>   Chat ID penerima notifikasi Telegram (opsional)
@@ -75,6 +76,7 @@ while [[ $# -gt 0 ]]; do
         --tagline)          TAGLINE="$2"; shift 2 ;;
         --server-name)      SERVER_NAME="$2"; shift 2 ;;
         --domain)           DOMAIN="$2"; shift 2 ;;
+        --vpn-only)         VPN_ONLY=1; shift ;;
         --no-domain)        NO_DOMAIN=1; shift ;;
         --port)             PORT="$2"; shift 2 ;;
         --iface)            IFACE="$2"; shift 2 ;;
@@ -133,12 +135,14 @@ SERVER_NAME="${SERVER_NAME:-$(hostname -s 2>/dev/null || echo 'ASUNA-VPS')}"
 IFACE="${IFACE:-$(ip route show default | awk '{print $5; exit}')}"
 [[ -n "$DOMAIN" ]] || NO_DOMAIN=1
 
-# 1. Pasang Dashboard ASUNA (ta-nids-server)
-step "1/4 · Memasang Dashboard Web ASUNA (ta-nids-server)"
+# 1. Pasang Dashboard ASUNA (FastAPI + Uvicorn + React SPA)
+step "1/4 · Memasang Dashboard Web ASUNA (FastAPI + React SPA)"
 if [[ $NO_DOMAIN -eq 1 ]]; then
     bash "$ROOT_DIR/3_dashboard/deploy/pasang.sh" --tanpa-domain --port "$PORT"
 else
-    bash "$ROOT_DIR/3_dashboard/deploy/pasang.sh" --domain "$DOMAIN" --port "$PORT"
+    DASH_ARGS=(--domain "$DOMAIN" --port "$PORT")
+    [[ $VPN_ONLY -eq 1 ]] && DASH_ARGS+=(--vpn-only)
+    bash "$ROOT_DIR/3_dashboard/deploy/pasang.sh" "${DASH_ARGS[@]}"
 fi
 
 # 2. Konfigurasi Branding Organisasi & Zona Waktu
@@ -207,4 +211,4 @@ else
     echo "  Dashboard : https://$DOMAIN"
 fi
 echo "  Branding  : ${ORG_NAME:-ASUNA (Default)} · Zona waktu: $TIMEZONE"
-echo "  Tips      : Anda dapat mengubah logo, nama organisasi, & API AI kapan saja di menu Settings / AI Assistant."
+echo "  Tips      : Anda dapat mengubah nama organisasi, zona waktu, Telegram, & koneksi API AI di menu Settings / AI Assistant."

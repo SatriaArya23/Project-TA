@@ -1,5 +1,5 @@
 [Unit]
-Description=TA NIDS - server penerima rekaman lalu lintas
+Description=ASUNA NIDS - Backend REST API (FastAPI + Uvicorn)
 After=network.target
 
 [Service]
@@ -7,19 +7,16 @@ Type=simple
 User=tanids
 Group=tanids
 EnvironmentFile=/etc/ta-nids-server/config.env
-WorkingDirectory=/opt/ta-nids-server
-# gthread: koneksi kosong (pre-connect browser, mis. lewat terowongan SSH tanpa nginx) tidak menahan worker;
-# dengan worker sync, dua koneksi kosong saja sudah membuat dashboard loading terus sampai batas waktu.
-ExecStart=/opt/ta-nids-server/venv/bin/gunicorn --bind 127.0.0.1:__PORT__ --workers 2 --worker-class gthread --threads 8 --keep-alive 5 --timeout 300 --forwarded-allow-ips 127.0.0.1 wsgi:app
+WorkingDirectory=/opt/ta-nids-server/backend
+ExecStart=/opt/ta-nids-server/venv/bin/uvicorn asgi:app --host 127.0.0.1 --port __PORT__ --workers 2 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-keep-alive 5
 Restart=on-failure
 RestartSec=5
 UMask=0027
 
-# Sandbox: tanpa hak root, hanya boleh menulis ke folder data
+# Sandbox: tanpa hak root, hanya boleh menulis ke folder data & folder bersama NIDS
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
-# + folder bersama NIDS: IP diblokir, katalog model, kendali rekam, profil AI (diabaikan bila belum ada)
 ReadWritePaths=/var/lib/ta-nids-server -/var/lib/nids-bersama
 ProtectHome=yes
 PrivateTmp=yes

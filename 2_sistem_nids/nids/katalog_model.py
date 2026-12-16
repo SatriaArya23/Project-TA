@@ -238,6 +238,16 @@ def tulis_status_impor(folder, status):
         _simpan_json(folder, path_status_impor(folder), status, prefix=".impstat-")
 
 
+def hapus_status_impor(folder=DIR_BAWAAN):
+    with _kunci(folder):
+        p = path_status_impor(folder)
+        try:
+            os.unlink(p)
+            return True
+        except FileNotFoundError:
+            return False
+
+
 def baca_antrean_impor(folder=DIR_BAWAAN):
     try:
         with open(path_antrean_impor(folder), encoding="utf-8") as f:
@@ -282,7 +292,7 @@ def antre_impor(folder, nama_berkas_masuk, sha256, nama="", alasan="", oleh="",
         "sha256": tugas["sha256"],
         "oleh": oleh,
         "waktu_utc": tugas["diminta_utc"],
-        "pesan": "Menunggu validasi otomatis oleh layanan nids-model...",
+        "pesan": "Queued for automatic validation by nids-model…",
     }
     with _kunci(folder):
         _simpan_json(folder, path_status_impor(folder), status, prefix=".impstat-")

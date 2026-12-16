@@ -250,6 +250,15 @@ export const ModelsPage: React.FC = () => {
     }
   };
 
+  const dismissImportStatus = async () => {
+    try {
+      await apiFetch("/api/models/import-status", { method: "DELETE" });
+      await load(true);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const info = data?.info;
   const subLabel = tab === "katalog" ? "Catalog & Upload" : tab === "ambang" ? "Thresholds & Rules" : "Overview & Mode";
 
@@ -573,15 +582,23 @@ export const ModelsPage: React.FC = () => {
                   </p>
                   {data?.status_impor && (
                     data.status_impor.status === "gagal" ? (
-                      <p className="galat">
-                        Import failed ({data.status_impor.nama}): {data.status_impor.pesan}
-                      </p>
+                      <div className="galat unggah-status-bar">
+                        <span>
+                          Import failed ({data.status_impor.nama}): {data.status_impor.pesan}
+                        </span>
+                        <button type="button" className="kecil" onClick={dismissImportStatus}>
+                          Dismiss
+                        </button>
+                      </div>
                     ) : data.status_impor.status === "berhasil" ? (
                       <div className="unggah-status-bar">
                         <span className="lencana ok">Imported</span>
                         <span className="redup kecil">
                           {data.status_impor.nama}: {data.status_impor.pesan}
                         </span>
+                        <button type="button" className="kecil" onClick={dismissImportStatus}>
+                          Dismiss
+                        </button>
                       </div>
                     ) : (
                       <p className="catatan">

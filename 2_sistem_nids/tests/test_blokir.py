@@ -107,9 +107,26 @@ def test_telegram_tombol_dan_perintah_blokir(log_db, tmp_path, monkeypatch):
     assert panggilan == [] and len(bk.baca(pb)) == 1
 
     # callback dari chat admin sah membuka blokir dan memperbarui tombol
+    audit_p = str(tmp_path / "audit.jsonl")
     bot.tangani_callback({"id": "2", "data": "unblk:" + PENYERANG, "from": {"username": "satria"},
                           "message": {"chat": {"id": 12345}, "message_id": 77}},
-                         "tok", "12345", log_db, pb)
+                         "tok", "12345", log_db, pb, path_audit=audit_p)
     assert bk.baca(pb) == []
     assert any(c[1] == "answerCallbackQuery" for c in panggilan)
     assert any(c[1] == "editMessageReplyMarkup" for c in panggilan)
+
+    # callback blokir sukses -> audit mencatat TELEGRAM_BLOKIR (200), BUKAN TELEGRAM_BLOKIR_GAGAL!
+    bot.tangani_callback({"id": "3", "data": "blk:1j:" + PENYERANG, "from": {"username": "satria"},
+                          "message": {"chat": {"id": 12345}, "message_id": 78}},
+                         "tok", "12345", log_db, pb, path_audit=audit_p)
+    # callback blokir IP duplikat -> audit mencatat TELEGRAM_BLOKIR_GAGAL (400)
+    bot.tangani_callback({"id": "4", "data": "blk:1j:" + PENYERANG, "from": {"username": "satria"},
+                          "message": {"chat": {"id": 12345}, "message_id": 79}},
+                         "tok", "12345", log_db, pb, path_audit=audit_p)
+    import json
+    baris_aud = [json.loads(ln) for ln in open(audit_p, encoding="utf-8") if ln.strip()]
+    assert [(r["jenis"], r["kode_http"]) for r in baris_aud] == [
+        ("TELEGRAM_BUKA", 200),
+        ("TELEGRAM_BLOKIR", 200),
+        ("TELEGRAM_BLOKIR_GAGAL", 400),
+    ]

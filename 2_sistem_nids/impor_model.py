@@ -56,7 +56,7 @@ _ARSIP_KANDIDAT_OK = set(katalog_model.EKSTENSI_MODEL_RAW + katalog_model.EKSTEN
 def _cek_batas_byte(total, batas):
     if total > batas:
         raise ValueError(
-            "Ukuran isi berkas setelah dekompresi melebihi batas %d MB." % (batas // (1024 * 1024))
+            "Decompressed file contents exceed the %d MB safety limit." % (batas // (1024 * 1024))
         )
 
 
@@ -76,10 +76,10 @@ def _salin_terbatas(sumber_f, path_tujuan, batas_total, sudah_terpakai=0):
 def _nama_entri_arsip_aman(nama):
     norm = (nama or "").replace("\\", "/").strip()
     if not norm or "\x00" in norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm):
-        raise ValueError("Arsip berisi path tidak aman (%s)." % (nama or "")[:80])
+        raise ValueError("Archive contains an unsafe path (%s)." % (nama or "")[:80])
     parts = [p for p in posixpath.normpath(norm).split("/") if p not in ("", ".")]
     if ".." in parts:
-        raise ValueError("Arsip berisi path traversal tidak aman (%s)." % (nama or "")[:80])
+        raise ValueError("Archive contains unsafe path traversal (%s)." % (nama or "")[:80])
     return parts
 
 
@@ -119,7 +119,7 @@ def _ekstrak_satu_model_dari_zip(path_zip, tmpdir, batas_total):
                 continue
             mode = (info.external_attr >> 16) & 0o170000
             if stat.S_ISLNK(mode):
-                raise ValueError("Arsip ZIP mengandung symlink yang ditolak demi keamanan.")
+                raise ValueError("ZIP archive contains a symlink, which is rejected for security.")
             total_klaim += max(0, info.file_size)
             _cek_batas_byte(total_klaim, batas_total)
             ext_kand = katalog_model.ekstensi_model_sah(parts[-1])
@@ -127,10 +127,10 @@ def _ekstrak_satu_model_dari_zip(path_zip, tmpdir, batas_total):
                 kandidat.append((info, parts[-1], ext_kand))
 
         if not kandidat:
-            raise ValueError("Arsip ZIP tidak berisi berkas model (.joblib, .pkl, .pickle, .sav, .cpkl).")
+            raise ValueError("ZIP archive does not contain a supported model file (.joblib, .pkl, .pickle, .sav, .cpkl).")
         if len(kandidat) > 1:
             nama_list = ", ".join(b for _, b, _ in kandidat[:4])
-            raise ValueError("Arsip ZIP berisi lebih dari satu berkas model (%s). Sertakan tepat 1 berkas model utama." % nama_list)
+            raise ValueError("ZIP archive contains multiple model files (%s). Include exactly one primary model file." % nama_list)
 
         info, _, ext_kand = kandidat[0]
         dst = os.path.join(tmpdir, "from_zip%s" % ext_kand)
@@ -146,11 +146,11 @@ def _ekstrak_satu_model_dari_tar(path_tar, tmpdir, batas_total):
         for member in tf.getmembers():
             parts = _nama_entri_arsip_aman(member.name)
             if member.issym() or member.islnk():
-                raise ValueError("Arsip TAR mengandung symlink/hardlink yang ditolak demi keamanan.")
+                raise ValueError("TAR archive contains a symlink/hardlink, which is rejected for security.")
             if member.isdir() or _abaikan_entri_arsip(parts):
                 continue
             if not member.isreg():
-                raise ValueError("Arsip TAR mengandung tipe entri tidak sah (%s)." % parts[-1])
+                raise ValueError("TAR archive contains an unsupported entry type (%s)." % parts[-1])
             total_klaim += max(0, member.size)
             _cek_batas_byte(total_klaim, batas_total)
             ext_kand = katalog_model.ekstensi_model_sah(parts[-1])
@@ -158,16 +158,16 @@ def _ekstrak_satu_model_dari_tar(path_tar, tmpdir, batas_total):
                 kandidat.append((member, parts[-1], ext_kand))
 
         if not kandidat:
-            raise ValueError("Arsip TAR.GZ tidak berisi berkas model (.joblib, .pkl, .pickle, .sav, .cpkl).")
+            raise ValueError("TAR.GZ archive does not contain a supported model file (.joblib, .pkl, .pickle, .sav, .cpkl).")
         if len(kandidat) > 1:
             nama_list = ", ".join(b for _, b, _ in kandidat[:4])
-            raise ValueError("Arsip TAR.GZ berisi lebih dari satu berkas model (%s). Sertakan tepat 1 berkas model utama." % nama_list)
+            raise ValueError("TAR.GZ archive contains multiple model files (%s). Include exactly one primary model file." % nama_list)
 
         member, _, ext_kand = kandidat[0]
         dst = os.path.join(tmpdir, "from_tar%s" % ext_kand)
         src_f = tf.extractfile(member)
         if src_f is None:
-            raise ValueError("Gagal membaca entri model dari arsip TAR.GZ.")
+            raise ValueError("Failed to read model entry from TAR.GZ archive.")
         with src_f:
             _salin_terbatas(src_f, dst, batas_total)
         return dst, ext_kand
@@ -215,15 +215,16 @@ def _muat_paket_model(path_masuk, ext, tmpdir):
         if hasattr(paket, "fit") or hasattr(paket, "score_samples") or hasattr(paket, "n_features_in_"):
             n_fitur = getattr(paket, "n_features_in_", "?")
             raise ValueError(
-                "Berkas berisi model tunggal %s (%s fitur), bukan paket ASUNA Dual-IF "
-                "(harus berupa dict dengan submodel 'A' 68 fitur aliran & 'C' 7 fitur agregasi dari latih_model.py)."
+                "Incompatible model schema: uploaded standalone %s (%s features); "
+                "ASUNA requires a Dual-IF network model package (68 flow features + 7 aggregation features)."
                 % (type(paket).__name__, n_fitur)
             )
         raise ValueError(
-            "Struktur model tidak sesuai ASUNA Dual-IF (harus berupa dict dengan submodel 'A' dan 'C' hasil latih_model.py)."
+            "Incompatible model schema: file is not an ASUNA Dual-IF package "
+            "(expected submodels 'A' with 68 flow features and 'C' with 7 aggregation features)."
         )
     if not isinstance(paket.get("A"), dict) or not isinstance(paket.get("C"), dict):
-        raise ValueError("Submodel 'A' dan 'C' harus berupa dict {model, scaler, fitur, threshold}.")
+        raise ValueError("Incompatible model schema: submodels 'A' and 'C' must contain model, scaler, features, and threshold.")
 
     versi = paket.get("versi_sklearn")
     if versi and versi != sklearn.__version__:
@@ -307,22 +308,22 @@ def validasi_dan_impor(folder=katalog_model.DIR_BAWAAN, path_audit=audit_bersama
         "nama": tugas.get("nama") or nama_aman,
         "oleh": tugas.get("oleh") or "",
         "waktu_utc": katalog_model.sekarang_utc(),
-        "pesan": "Memvalidasi struktur model & menjalankan smoke-test inferensi...",
+        "pesan": "Validating model schema and running inference smoke-test…",
     })
 
     if not os.path.isfile(path_masuk):
-        return gagal("Berkas unggahan tidak ditemukan di antrean masuk.")
+        return gagal("Uploaded model file was not found in the import queue.")
     ext = katalog_model.ekstensi_model_sah(nama_aman)
     if not ext:
-        return gagal("Format berkas harus salah satu dari: %s." % katalog_model.LABEL_FORMAT_MODEL)
+        return gagal("Unsupported model format. Allowed: %s." % katalog_model.LABEL_FORMAT_MODEL)
     ukuran = os.path.getsize(path_masuk)
     if ukuran <= 0 or ukuran > katalog_model.MAKS_UKURAN_MODEL:
-        return gagal("Ukuran berkas tidak valid (maksimal %d MB)." % (katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024)))
+        return gagal("Invalid file size (maximum %d MB)." % (katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024)))
 
     sha_aktual = _sha256_berkas(path_masuk)
     sha_harap = (tugas.get("sha_diharapkan") or "").strip().lower()
     if sha_harap and not hmac.compare_digest(sha_aktual, sha_harap):
-        return gagal("Checksum SHA-256 tidak cocok (diharapkan %s…, berkas %s…)." % (sha_harap[:12], sha_aktual[:12]))
+        return gagal("SHA-256 checksum mismatch (expected %s…, got %s…)." % (sha_harap[:12], sha_aktual[:12]))
 
     peringatan = []
     with tempfile.TemporaryDirectory(prefix="asuna-impor-") as tmpdir:
@@ -332,27 +333,29 @@ def validasi_dan_impor(folder=katalog_model.DIR_BAWAAN, path_audit=audit_bersama
                 paket, model = _muat_paket_model(path_masuk, ext, tmpdir)
                 for w in wlog:
                     peringatan.append(str(w.message))
+        except ValueError as e:
+            return gagal(str(e))
         except Exception as e:
-            return gagal("Gagal memuat berkas model (%s): %s: %s" % (ext, type(e).__name__, e))
+            return gagal("Failed to load model file (%s): %s" % (ext, e))
 
         # Validasi struktur fitur & ambang
         if list(model.A.fitur) != list(FITUR):
-            return gagal("Daftar fitur IF-Flow tidak cocok (%d fitur, harus 68 fitur standar)." % len(model.A.fitur))
+            return gagal("IF-Flow feature list mismatch (%d features; expected 68 standard flow features)." % len(model.A.fitur))
         if list(model.C.fitur) != list(FITUR_AGREGASI):
-            return gagal("Daftar fitur IF-Agg tidak cocok (%d fitur, harus 7 fitur agregasi)." % len(model.C.fitur))
+            return gagal("IF-Agg feature list mismatch (%d features; expected 7 aggregation features)." % len(model.C.fitur))
         if not (math.isfinite(model.A.ambang) and math.isfinite(model.C.ambang)):
-            return gagal("Nilai ambang skor model tidak valid (NaN/Inf).")
+            return gagal("Model threshold score is invalid (NaN/Inf).")
 
         # Smoke-test inferensi nyata
         try:
             hasil = model.nilai([_aliran_smoke(1.0), _aliran_smoke(500.0)])
             if len(hasil) != 2:
-                return gagal("Smoke-test inferensi mengembalikan jumlah hasil tidak sesuai.")
+                return gagal("Inference smoke-test returned an unexpected result count.")
             for sa, sc, oleh in hasil:
                 if not (math.isfinite(sa) and math.isfinite(sc)) or oleh not in ("", "A", "C", "A+C"):
-                    return gagal("Smoke-test inferensi menghasilkan skor/penanda tidak valid.")
+                    return gagal("Inference smoke-test produced invalid scores or flags.")
         except Exception as e:
-            return gagal("Smoke-test inferensi gagal pada versi scikit-learn server: %s: %s" % (type(e).__name__, e))
+            return gagal("Inference smoke-test failed on server scikit-learn: %s" % e)
 
         # Pastikan versi unik di katalog bila sama dengan versi lama
         ringkas = model.ringkas()
@@ -384,8 +387,8 @@ def validasi_dan_impor(folder=katalog_model.DIR_BAWAAN, path_audit=audit_bersama
         pass
     katalog_model.hapus_antrean_impor(folder)
 
-    pesan_ok = "Model %s (%s) lolos validasi dan ditambahkan ke katalog%s." % (
-        entri["nama"], entri["versi"], " serta langsung diaktifkan" if tugas.get("aktifkan") else ""
+    pesan_ok = "Model %s (%s) passed validation and was added to the catalog%s." % (
+        entri["nama"], entri["versi"], " and activated immediately" if tugas.get("aktifkan") else ""
     )
     st = {
         "id": t_id,

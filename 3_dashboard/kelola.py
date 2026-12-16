@@ -16,24 +16,17 @@ _BACKEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backend
 if os.path.isdir(_BACKEND_DIR) and _BACKEND_DIR not in sys.path:
     sys.path.insert(0, _BACKEND_DIR)
 
-try:
-    from app.db import baca_pengaturan as _baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan as _simpan_pengaturan
-    from app.security import buat_token, hash_token
-    from app.lib import statistik as _statistik_mod, waktu as _waktu_mod
-    _PAKAI_BACKEND = True
-except ImportError:
-    from penerima.db import baca_pengaturan as _baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan as _simpan_pengaturan
-    from penerima.keamanan import buat_token, hash_token
-    from penerima import statistik as _statistik_mod, waktu as _waktu_mod
-    _PAKAI_BACKEND = False
+from app.db import baca_pengaturan as _baca_pengaturan, buka, inisialisasi, sekarang, simpan_pengaturan as _simpan_pengaturan  # noqa: E402
+from app.lib import statistik as _statistik_mod, waktu as _waktu_mod  # noqa: E402
+from app.security import buat_token, hash_token  # noqa: E402
 
 
 def baca_pengaturan(db=None):
-    return _baca_pengaturan(db) if _PAKAI_BACKEND else _baca_pengaturan(db=db)
+    return _baca_pengaturan(db)
 
 
 def simpan_pengaturan(data, db=None):
-    return _simpan_pengaturan(db, data) if _PAKAI_BACKEND else _simpan_pengaturan(data, db=db)
+    return _simpan_pengaturan(db, data)
 
 POLA_INSTALASI = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 

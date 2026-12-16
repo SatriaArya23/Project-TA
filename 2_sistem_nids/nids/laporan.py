@@ -323,7 +323,7 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
         except ValueError as ex:
             return "× Gagal memblokir: %s" % e(str(ex)), None, str(ex)[:150]
         batas = wita_iso(entri.get("kedaluwarsa_utc"))
-        teks = ("× <b>IP Diblokir:</b> <code>%s</code>\n"
+        teks = ("⊘ <b>IP Diblokir:</b> <code>%s</code>\n"
                 "Berlaku: %s\nOleh: %s\nAlasan: %s\n\n"
                 "<i>Aturan firewall diterapkan dalam beberapa detik.</i>"
                 % (e(entri["cidr"]), e(batas), e(oleh), e(entri["keterangan"])))
