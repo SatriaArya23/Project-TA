@@ -55,7 +55,7 @@ export const LoginPage: React.FC = () => {
       <main className="wz-login-center">
         <form className="login" onSubmit={handleSubmit}>
           <div className="login-merek">
-            <BrandMark size="md" />
+            <BrandMark size="md" mode="idle" />
             <span className="asuna-wordmark besar">
               <span className="asuna-mark-teks">ASUNA</span>
             </span>

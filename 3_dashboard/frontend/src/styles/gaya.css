@@ -71,9 +71,9 @@
   --sans: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace;
   --display: "Chakra Petch", var(--sans);
-  --logo-font: var(--display);
+  --logo-font: "Silkscreen", var(--display);
   --logo-weight: 700;
-  --logo-track: .04em;
+  --logo-track: .03em;
   color-scheme: light;
 }
 
@@ -174,22 +174,24 @@ small { font-size: .84em; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .logo-gambar { display: block; height: 26px; width: auto; max-width: 150px; object-fit: contain; }
 
-/* ASUNA Wolf Emblem Brand Mark (auto-switches Light/Dark PNG, zero inline styles) */
-.asuna-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
-  transition: transform .18s ease; }
-.asuna-mark-sm { width: 34px; height: 34px; }
-.asuna-mark-md { width: 64px; height: 64px; }
-.asuna-mark-lg { width: 92px; height: 92px; }
-.asuna-mark-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
-.asuna-mark-dark { display: none; }
-:root[data-theme="dark"] .asuna-mark-light { display: none; }
-:root[data-theme="dark"] .asuna-mark-dark { display: block; }
-.asuna-mark-anim { animation: asuna-float 2.4s ease-in-out infinite; }
-.wz-brand:hover .asuna-mark, .login-merek:hover .asuna-mark { transform: translateY(-1px) scale(1.03); }
-.asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: .12em;
-  font-family: var(--logo-font); font-weight: var(--logo-weight); font-size: 18px; line-height: 1.05; text-transform: uppercase; }
+/* ASUNA Transparent B&W Pixel-Art Mascot (zero background, crisp pixelated sprites) */
+.asuna-mark { position: relative; display: inline-block; flex: none; background-color: transparent;
+  background-repeat: no-repeat; image-rendering: pixelated; image-rendering: crisp-edges;
+  transition: transform .16s ease; }
+.asuna-mark-sm { width: 38px; height: 38px; }
+.asuna-mark-md { width: 76px; height: 76px; }
+.asuna-mark-lg { width: 108px; height: 108px; }
+.asuna-mark-static { background-image: url("/asuna-logo.png"); background-size: 100% 100%; background-position: 0% 0%; }
+.asuna-mark-idle { background-image: url("/asuna-idle-sprite.png"); background-size: 400% 100%; background-position: 0% 0%;
+  animation: asuna-idle-cycle 12s steps(1, end) infinite; }
+.asuna-mark-loader { background-image: url("/asuna-loader-sprite.png"); background-size: 400% 100%; background-position: 0% 0%;
+  animation: asuna-loader-look 1.3s steps(1, end) infinite; }
+.wz-brand:hover .asuna-mark-idle, .login-merek:hover .asuna-mark-idle {
+  animation: none; background-position: 66.6667% 0%; transform: translateY(-2px); }
+.asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: var(--logo-track);
+  font-family: var(--logo-font); font-weight: var(--logo-weight); font-size: 16.5px; line-height: 1.05; text-transform: uppercase; }
 .asuna-mark-teks { display: inline-block; }
-.asuna-wordmark.besar { font-size: 28px; letter-spacing: .14em; }
+.asuna-wordmark.besar { font-size: 26px; letter-spacing: .06em; }
 .sb-close-btn { display: none; align-items: center; justify-content: center; padding: 5px; border: none;
   background: none; color: var(--teks-2); border-radius: 4px; cursor: pointer; flex: none; }
 .sb-close-btn:hover { background: var(--panel-2); color: var(--teks); }
@@ -1177,32 +1179,41 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
   .eval-ops-strip { grid-template-columns: 1fr; }
 }
 
-/* ------------------------------------------------------------------ post-login ASUNA loading screen */
+/* ------------------------------------------------------------------ post-login ASUNA pixelated loading screen */
 .asuna-splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
   padding: 24px; background: var(--latar); color: var(--teks); opacity: 1;
   transition: opacity .24s ease, visibility .24s ease; cursor: pointer; }
 .asuna-splash.selesai { opacity: 0; visibility: hidden; pointer-events: none; }
 .asuna-splash-box { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 320px; user-select: none; }
-.asuna-splash-emblem { margin-bottom: 14px; }
-.asuna-splash-title { font-family: var(--logo-font); font-weight: 700; font-size: 28px; letter-spacing: .16em;
+.asuna-splash-emblem { margin-bottom: 12px; }
+.asuna-splash-title { font-family: var(--logo-font); font-weight: 700; font-size: 26px; letter-spacing: .08em;
   line-height: 1.05; color: var(--teks); }
-.asuna-splash-sub { font-size: 11px; color: var(--redup); letter-spacing: .03em; margin-top: 4px; margin-bottom: 20px; }
-.asuna-bar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; width: 264px; max-width: 100%; height: 18px;
-  padding: 3px; border-radius: 5px; border: 1px solid var(--garis-kuat); background: var(--papan);
-  box-shadow: var(--bayangan); }
-.asuna-bar-seg { display: block; width: 100%; height: 100%; border-radius: 2px; background: var(--garis-dalam);
-  transition: background-color .14s ease; }
-.asuna-bar-seg.nyala { background: #2eb5f0; }
-:root[data-theme="dark"] .asuna-bar-seg.nyala { background: #56ccf8; }
+.asuna-splash-sub { font-size: 11px; color: var(--redup); letter-spacing: .02em; margin-top: 5px; margin-bottom: 18px; }
+.asuna-bar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; width: 264px; max-width: 100%; height: 20px;
+  padding: 3px; border-radius: 0; border: 2px solid var(--teks); background: var(--papan);
+  box-shadow: 3px 3px 0 var(--garis-kuat); }
+.asuna-bar-seg { display: block; width: 100%; height: 100%; border-radius: 0; background: var(--garis-dalam); }
+.asuna-bar-seg.nyala { background: var(--teks); }
 .asuna-splash-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 264px; max-width: 100%; margin-top: 10px; font-family: var(--mono); font-weight: 500;
-  font-size: 11px; letter-spacing: .04em; color: var(--redup); }
+  width: 264px; max-width: 100%; margin-top: 10px; font-family: var(--logo-font); font-weight: 400;
+  font-size: 10px; letter-spacing: .04em; color: var(--redup); }
 .asuna-splash-pct { color: var(--teks); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-@keyframes asuna-float {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-4px); }
+@keyframes asuna-idle-cycle {
+  0%, 43%   { background-position: 0% 0%; }       /* Idle */
+  44%, 52%  { background-position: 33.3333% 0%; } /* Wink + Star */
+  53%, 77%  { background-position: 0% 0%; }       /* Idle */
+  78%, 86%  { background-position: 66.6667% 0%; } /* Happy ^ ^ + Star */
+  87%, 93%  { background-position: 100% 0%; }     /* Sword Gleam */
+  94%, 100% { background-position: 0% 0%; }       /* Idle */
+}
+@keyframes asuna-loader-look {
+  0%, 24%   { background-position: 0% 0%; }       /* Look Right */
+  25%, 49%  { background-position: 33.3333% 0%; } /* Right + Sword Gleam */
+  50%, 74%  { background-position: 66.6667% 0%; } /* Look Left */
+  75%, 100% { background-position: 100% 0%; }     /* Left + Sword Gleam */
 }
 @media (prefers-reduced-motion: reduce) {
-  .asuna-mark-anim { animation: none; }
+  .asuna-mark-idle,
+  .asuna-mark-loader { animation: none; background-position: 0% 0%; }
 }

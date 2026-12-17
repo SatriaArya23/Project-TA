@@ -275,7 +275,7 @@ export const SettingsPage: React.FC = () => {
 
             <div className="branding-baris">
               <div className="branding-pratinjau">
-                <BrandMark size="sm" />
+                <BrandMark size="sm" mode="idle" />
                 <span className="wz-brand-teks">
                   <span className="asuna-wordmark">
                     <span className="asuna-mark-teks">ASUNA</span>

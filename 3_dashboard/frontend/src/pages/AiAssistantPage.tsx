@@ -460,7 +460,7 @@ export const AiAssistantPage: React.FC = () => {
             <div className="chat-column">
               {isEmpty ? (
                 <div className="chat-welcome">
-                  <BrandMark size="md" animated />
+                  <BrandMark size="md" mode="idle" />
                   <h2 className="chat-welcome-title">How can I help secure your server?</h2>
                   <div className="chat-suggest-grid">
                     {SUGGESTION_CARDS.map((card) => (

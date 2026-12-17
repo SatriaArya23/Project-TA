@@ -29,7 +29,7 @@ _SCALAR_HTML = """<!doctype html>
       background: var(--asuna-bar-bg); border-bottom: 1px solid var(--asuna-bar-bd); color: var(--asuna-bar-fg);
     }
     .asuna-docs-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: .04em; }
-    .asuna-docs-brand img { width: 24px; height: 24px; border-radius: 5px; }
+    .asuna-docs-brand img { width: 26px; height: 26px; image-rendering: pixelated; }
     .asuna-docs-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(0,107,180,.12); color: var(--asuna-accent); }
     .asuna-docs-actions { display: inline-flex; align-items: center; gap: 8px; }
     .asuna-docs-link {
@@ -45,7 +45,7 @@ _SCALAR_HTML = """<!doctype html>
 <body>
   <header class="asuna-docs-bar">
     <div class="asuna-docs-brand">
-      <img src="/favicon.png" alt="ASUNA" />
+      <img src="/asuna-logo.png" alt="ASUNA" />
       <span>ASUNA API Reference</span>
       <span class="asuna-docs-badge">OpenAPI 3.1</span>
     </div>

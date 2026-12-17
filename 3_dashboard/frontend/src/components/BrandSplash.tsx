@@ -67,7 +67,7 @@ export const BrandSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     >
       <div className="asuna-splash-box">
         <div className="asuna-splash-emblem">
-          <BrandMark size="lg" animated />
+          <BrandMark size="lg" mode="loader" />
         </div>
         <div className="asuna-splash-title">ASUNA</div>
         <div className="asuna-splash-sub">Anomaly Surveillance &amp; Network Alerts</div>

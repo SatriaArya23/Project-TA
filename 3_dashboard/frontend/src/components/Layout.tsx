@@ -105,7 +105,7 @@ export const Layout: React.FC<{
         <div className="wz-sidebar-head">
           <Link className="wz-brand" to="/">
             <span className="wz-brand-lockup">
-              <BrandMark size="sm" />
+              <BrandMark size="sm" mode="idle" />
               <span className="wz-brand-teks">
                 <span className="asuna-wordmark">
                   <span className="asuna-mark-teks">ASUNA</span>
