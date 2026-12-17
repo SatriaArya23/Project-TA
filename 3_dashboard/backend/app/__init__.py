@@ -18,7 +18,7 @@ _SCALAR_HTML = """<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>API Docs · ASUNA</title>
-  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="icon" type="image/png" href="/favicon.png?v=knight" />
   <style>
     :root { --asuna-bar-bg: #ffffff; --asuna-bar-bd: #d3dae6; --asuna-bar-fg: #1a1c21; --asuna-bar-muted: #5f6368; --asuna-btn-bg: #f1f3f4; --asuna-btn-bd: #dadce0; --asuna-accent: #006bb4; }
     html.dark-mode { --asuna-bar-bg: #28292c; --asuna-bar-bd: #3c4043; --asuna-bar-fg: #e8eaed; --asuna-bar-muted: #9aa0a6; --asuna-btn-bg: #303134; --asuna-btn-bd: #54585e; --asuna-accent: #8ab4f8; }
@@ -45,7 +45,7 @@ _SCALAR_HTML = """<!doctype html>
 <body>
   <header class="asuna-docs-bar">
     <div class="asuna-docs-brand">
-      <img src="/asuna-logo.png" alt="ASUNA" />
+      <img src="/asuna-knight-logo.png" alt="ASUNA" />
       <span>ASUNA API Reference</span>
       <span class="asuna-docs-badge">OpenAPI 3.1</span>
     </div>
