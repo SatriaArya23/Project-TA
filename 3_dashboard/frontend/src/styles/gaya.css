@@ -184,8 +184,8 @@ small { font-size: .84em; }
 .asuna-mark-static { background-image: url("/asuna-knight-logo.png"); background-size: 100% 100%; background-position: 0% 0%; }
 .asuna-mark-idle { background-image: url("/asuna-knight-idle.png"); background-size: 400% 100%; background-position: 0% 0%;
   animation: asuna-idle-cycle 12s steps(1, end) infinite; }
-.asuna-mark-loader { background-image: url("/asuna-knight-loader.png"); background-size: 400% 100%; background-position: 0% 0%;
-  animation: asuna-loader-look 1.3s steps(1, end) infinite; }
+.asuna-mark-loader { background-image: url("/asuna-knight-raise.png"); background-size: 400% 100%; background-position: 0% 0%;
+  animation: asuna-loader-raise 1.2s steps(1, end) infinite; }
 .wz-brand:hover .asuna-mark-idle, .login-merek:hover .asuna-mark-idle {
   animation: none; background-position: 66.6667% 0%; transform: translateY(-2px); }
 .asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: var(--logo-track);
@@ -1207,11 +1207,13 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
   87%, 93%  { background-position: 100% 0%; }     /* Sword Gleam */
   94%, 100% { background-position: 0% 0%; }       /* Idle */
 }
-@keyframes asuna-loader-look {
-  0%, 24%   { background-position: 0% 0%; }       /* Look Right */
-  25%, 49%  { background-position: 33.3333% 0%; } /* Right + Sword Gleam */
-  50%, 74%  { background-position: 66.6667% 0%; } /* Look Left */
-  75%, 100% { background-position: 100% 0%; }     /* Left + Sword Gleam */
+@keyframes asuna-loader-raise {
+  0%, 17%   { background-position: 0% 0%; }       /* Ready stance */
+  18%, 33%  { background-position: 33.3333% 0%; } /* Lift sword mid-way */
+  34%, 56%  { background-position: 66.6667% 0%; } /* Peak sword raise + gleaming stars */
+  57%, 77%  { background-position: 100% 0%; }     /* Hold high + shimmer */
+  78%, 90%  { background-position: 33.3333% 0%; } /* Lower back mid-way */
+  91%, 100% { background-position: 0% 0%; }       /* Ready stance */
 }
 @media (prefers-reduced-motion: reduce) {
   .asuna-mark-idle,
