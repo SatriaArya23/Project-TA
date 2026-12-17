@@ -1,6 +1,6 @@
 <div align="center">
 
-# FlowGuard — Network Flow Anomaly Detection (`Dual-IF`)
+# ASUNA — Anomaly Surveillance & Network Alerts (`Dual-IF`)
 
 **Rancang Bangun Network Intrusion Detection System (NIDS) Berbasis Machine Learning (*Unsupervised Anomaly Detection*) untuk Deteksi Anomali, Monitoring, Notifikasi Real-Time, dan Pemblokiran IP pada Server VPS**
 
@@ -22,7 +22,7 @@
 
 Server VPS ber-IP publik terus-menerus menjadi sasaran pemindaian port (*port scan*), *brute force* SSH, hingga banjir permintaan (*flood*). IDS berbasis *signature* hanya mengenali pola yang sudah terdaftar pada basis aturan, sedangkan layanan keamanan awan komersial bergantung pada biaya langganan dan ekosistem tertutup.
 
-Proyek Tugas Akhir ini membangun **sistem NIDS *end-to-end* berbasis Isolation Forest** yang mempelajari perilaku lalu lintas normal server target secara *unsupervised*, menjalankan deteksi *real-time* yang dapat **beradaptasi secara *online*** atas keputusan verifikasi admin, mencatat log terstruktur & audit lintas layanan, menyajikan dashboard web terpisah (*decoupled*) **FastAPI + React/TypeScript** dan bot Telegram **FlowGuard** beserta **Asisten Multi-AI dinamis**, serta mendukung pemblokiran alamat IP penyerang secara manual lewat firewall kernel (`nftables`).
+Proyek Tugas Akhir ini membangun **sistem NIDS *end-to-end* berbasis Isolation Forest** yang mempelajari perilaku lalu lintas normal server target secara *unsupervised*, menjalankan deteksi *real-time* yang dapat **beradaptasi secara *online*** atas keputusan verifikasi admin, mencatat log terstruktur & audit lintas layanan, menyajikan dashboard web terpisah (*decoupled*) **FastAPI + React/TypeScript** dan bot Telegram **ASUNA** beserta **Asisten Multi-AI dinamis**, serta mendukung pemblokiran alamat IP penyerang secara manual lewat firewall kernel (`nftables`).
 
 ### Arsitektur `Dual-IF` (`IF-Flow` + `IF-Agg`) + Adaptasi Online
 
@@ -50,7 +50,7 @@ flowchart TB
         INF --> DEC{"Skor melewati ambang?"}
         DEC -- "Tidak" --> LOGN["Catat Ringkasan, Skor & Vektor Batas (deteksi.db + aliran_fitur)"]
         DEC -- "Ya" --> LOGA["4. Catat Log Anomali + Vektor SQLite WAL (deteksi.db)"]
-        LOGA --> TG["5. Bot Telegram FlowGuard (>=3 anomali/5 mnt atau kesepakatan Dual-IF)"]
+        LOGA --> TG["5. Bot Telegram ASUNA (>=3 anomali/5 mnt atau kesepakatan Dual-IF)"]
         LOGA --> API["6a. Backend REST API (FastAPI + Uvicorn + Scalar /docs + RBAC)"]
         API --> SPA["6b. Frontend SPA (React 18 + TypeScript + Vite, via Nginx HTTPS + Tailscale VPN)"]
     end
@@ -120,22 +120,22 @@ flowchart TB
 ## Fitur Utama
 
 - **Mesin Deteksi Real-Time & Adaptasi Online (`nids-deteksi`):** penangkapan header paket `tcpdump` tanpa hak *root* (`CAP_NET_RAW`), *micro-batching* (≤ 1 detik), filter lalu lintas keluar server, penyimpanan vektor fitur ternormalisasi (`aliran_fitur`), serta **lapisan adaptasi jarak vektor RMS (`adaptasi.py`)** dengan pemuatan ulang otomatis ≤ 5 detik tanpa *restart*.
-- **Dashboard Web FlowGuard Terpisah (`FastAPI` + `React 18 / TypeScript / Vite`):** arsitektur *decoupled* antara REST API (`ta-nids-server` di Uvicorn + dokumentasi interaktif **Scalar `/docs`** khusus Admin) dan Frontend SPA yang disajikan melalui Nginx HTTPS + pembatasan akses **Tailscale VPN (`100.64.0.0/10`)**. Mencakup **Overview** (grafik *Live Traffic* 5m/1h/24h, tren *overhead* CPU/RAM + ekspor CSV), **Anomalies** (*All Anomalies*, *Near-Threshold*, *Observed IPs* termasuk IP normal), **Models** (grafik koordinat batas skor `0–100` Normal/Medium/High, metrik evaluasi Precision/Recall/F1/Accuracy/ROC-AUC/FPR), **Review**, **AI Assistant** (*Chat*, *Token Usage*, *API Connections*), **Blocked IPs**, **Traffic Logs**, **Audit Log**, **Settings** (*Organization & Server*, *Notifications*, *Users & Roles*, *Profile & Security*), mode terang/gelap, serta RBAC 2 peran tegas (**Administrator / Analyst**).
+- **Dashboard Web ASUNA Terpisah (`FastAPI` + `React 18 / TypeScript / Vite`):** arsitektur *decoupled* antara REST API (`ta-nids-server` di Uvicorn + dokumentasi interaktif **Scalar `/docs`** khusus Admin) dan Frontend SPA yang disajikan melalui Nginx HTTPS + pembatasan akses **Tailscale VPN (`100.64.0.0/10`)**. Mencakup **Overview** (grafik *Live Traffic* 5m/1h/24h, tren *overhead* CPU/RAM + ekspor CSV), **Anomalies**, **Near-Threshold**, **Models**, **Review**, **AI Assistant** (*Chat*, *Token Usage*, *API Connections*), **Blocked IPs**, **Traffic Logs**, **Audit Log**, **Settings** (*Organization & Server*, *Telegram Notifications*, *Users & Roles*), **Profile**, mode terang/gelap, serta RBAC 2 peran tegas (**Administrator / Analyst**).
 - **Manajemen Katalog Model & Impor Multi-Format:** admin dapat beralih mode deteksi (`Dual-IF`, `IF-Flow Only`, `IF-Agg Only`), menyesuaikan ambang & aturan adaptasi secara *in-place* (evolusi versi `v1.0 -> v1.1 -> ...`), mengunggah paket model scikit-learn `Dual-IF` dalam 17 ekstensi (`.joblib`, `.pkl`, `.pickle`, `.sav`, `.cpkl`, `.cloudpickle`, versi terkompresi `.gz/.bz2/.xz/.lzma`, serta arsip `.zip/.tar.gz/.tgz`) yang divalidasi otomatis oleh layanan terisolasi `nids-model`, serta mengendalikan perekaman *traffic* (`nids-rekam-kendali`) dari **Traffic Logs**.
 - **Asisten Multi-AI Dinamis, Obrolan Multi-Turn, & Pelacakan Token:** mendukung banyak koneksi AI sekaligus (**OpenAI**, **Google Gemini**, **Anthropic Claude**, **OpenRouter**, dan **OpenAI-Compatible** seperti Groq/DeepSeek/Ollama), penemuan daftar model otomatis via `/models`, pengiriman otomatis seluruh 6 konteks telemetri ringkas tanpa *payload* paket, serta **pelacakan pemakaian token AI** (per pesan chat, total sesi, dan ringkasan harian/30 hari/kumulatif per model).
 - **Pemblokiran IP Manual Terproteksi (`nids-blokir`):** administrator dapat memblokir maupun membuka blokir IP atau rentang jaringan (maksimal `/24` IPv4 dan `/64` IPv6) lewat dashboard maupun bot Telegram (`/blokir`, `/buka`, `/diblokir`) melalui firewall kernel `nftables` (`inet nids_blokir`), lengkap dengan validasi **anti-lockout**.
 - **Audit Lintas Layanan & Ekspor CSV:** pencatatan peristiwa terpusat di `/audit` yang mengagregasikan aksi web, bot Telegram, serta worker `nids-model` melalui antrean atomik `audit_eksternal.jsonl`, mencatat penolakan akses (`403`) & kegagalan operasi, filter kategori/tanggal/pencarian, serta ekspor CSV.
-- **Notifikasi & Bot Telegram FlowGuard (`nids-bot` + `nids-pantau`):** peringatan anomali anti-spam bergaya simbol operasional bersih, konfigurasi *self-service* langsung dari dashboard (**Settings → Telegram Notifications**), perintah `/status`, `/ringkasan`, `/ip`, `/hampir`, `/blokir`, `/buka`, `/diblokir`, `/ai`, `/models`, `/modelai`, `/analisis`, `/ringkasai`, `/tanya`, serta pemantau kesehatan layanan tiap 2 menit.
+- **Notifikasi & Bot Telegram ASUNA (`nids-bot` + `nids-pantau`):** peringatan anomali anti-spam bergaya simbol operasional bersih, konfigurasi *self-service* langsung dari dashboard (**Settings → Telegram Notifications**), perintah `/status`, `/ringkasan`, `/ip`, `/hampir`, `/blokir`, `/buka`, `/diblokir`, `/ai`, `/models`, `/modelai`, `/analisis`, `/ringkasai`, `/tanya`, serta pemantau kesehatan layanan tiap 2 menit.
 
 ---
 
-## Instalasi Cepat di VPS Anda (Produk Self-Hosted FlowGuard)
+## Instalasi Cepat di VPS Anda (Produk Self-Hosted ASUNA)
 
-FlowGuard dirancang generik sehingga dapat dipasang secara mandiri di server VPS Ubuntu 22.04/24.04 milik organisasi maupun individu mana pun — tanpa mengirim *payload* lalu lintas keluar server:
+ASUNA dirancang generik sehingga dapat dipasang secara mandiri di server VPS Ubuntu 22.04/24.04 milik organisasi maupun individu mana pun — tanpa mengirim *payload* lalu lintas keluar server:
 
 ```bash
-git clone https://github.com/SatriaArya23/Project-TA.git flowguard-nids
-cd flowguard-nids
+git clone https://github.com/SatriaArya23/Project-TA.git asuna-nids
+cd asuna-nids
 
 # Mode interaktif (dipandu: nama server/organisasi, zona waktu, HTTPS/VPN, baseline awal, admin, & Telegram):
 sudo bash install-asuna.sh
@@ -159,7 +159,7 @@ Setelah terpasang, admin dapat menyesuaikan nama server/organisasi, zona waktu (
 
 ```text
 Project-TA/
-├── install-asuna.sh            # Installer mandiri 1-perintah untuk memasang FlowGuard di VPS Ubuntu
+├── install-asuna.sh            # Installer mandiri 1-perintah untuk memasang ASUNA di VPS Ubuntu
 ├── 1_perekam_traffic/          # Perekam header paket per jam (payload dinolkan, gzip, unggah HTTPS + SHA-256)
 ├── 2_sistem_nids/              # Mesin deteksi Dual-IF + adaptasi, bot Telegram, pemantau, blokir nftables (46 uji)
 │   ├── nids/                   # pcap, aliran (68), agregasi (7), model, adaptasi, katalog_model, asisten_ai,
@@ -172,8 +172,8 @@ Project-TA/
 │   ├── blokir.py               # Layanan sinkronisasi antrean IP ke firewall nftables
 │   ├── bot.py & pantau.py      # Bot Telegram ASUNA & pemantau kesehatan systemd
 │   └── tests/                  # Unit test deteksi, adaptasi, katalog, AI dinamis, Telegram, bot, & blokir IP
-├── 3_dashboard/                # Dashboard Web Decoupled FlowGuard (FastAPI + React/TypeScript/Vite)
-│   ├── backend/                # REST API FastAPI + Uvicorn + Scalar /docs + SQLite WAL (17 uji)
+├── 3_dashboard/                # Dashboard Web Decoupled ASUNA (FastAPI + React/TypeScript/Vite)
+│   ├── backend/                # REST API FastAPI + Uvicorn + Scalar /docs + SQLite WAL (16 uji)
 │   ├── frontend/               # SPA React 18 + TypeScript + Vite (Strict CSP, zero inline styles)
 │   ├── kelola.py               # CLI admin (tanids-kelola) untuk instalasi, token API, & akun
 │   └── deploy/                 # pasang.sh, unit systemd Uvicorn, templat Nginx SPA + asuna-vpn-only.conf
@@ -189,13 +189,13 @@ Project-TA/
 
 ## Pengujian Otomatis
 
-Seluruh **67 pengujian otomatis** berjalan secara lokal tanpa koneksi ke server maupun panggilan API AI nyata (*mock transport*):
+Seluruh **66 pengujian otomatis** berjalan secara lokal tanpa koneksi ke server maupun panggilan API AI nyata (*mock transport*):
 
 ```bash
 # 1. Modul deteksi NIDS, adaptasi fitur, katalog model, AI dinamis, Telegram, bot, & blokir IP (46 uji)
 python -m pytest -q 2_sistem_nids/tests
 
-# 2. Backend REST API FastAPI FlowGuard (Auth, Lockout, CSRF, RBAC 2 peran, Models, Score Map, Observed IPs, Blocks, Multi-AI, Audit, Settings, Uploader v1 — 17 uji)
+# 2. Backend REST API FastAPI ASUNA (Auth, Lockout, CSRF, RBAC 2 peran, Models, Blocks, Multi-AI, Audit, Settings, Uploader v1 — 16 uji)
 python -m pytest -q 3_dashboard/backend/tests
 
 # 3. Simulator serangan lokal & perhitungan metrik evaluasi (4 uji)

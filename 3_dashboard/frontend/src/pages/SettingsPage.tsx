@@ -275,16 +275,16 @@ export const SettingsPage: React.FC = () => {
 
             <div className="branding-baris">
               <div className="branding-pratinjau">
-                <BrandMark size="sm" animated />
+                <BrandMark size="sm" />
                 <span className="wz-brand-teks">
-                  <span className="fg-wordmark">
-                    <span className="fg-mark-teks">FlowGuard</span>
+                  <span className="asuna-wordmark">
+                    <span className="asuna-mark-teks">ASUNA</span>
                   </span>
-                  <span className="wz-brand-sub">Network Flow Anomaly Detection</span>
+                  <span className="wz-brand-sub">Anomaly Surveillance &amp; Network Alerts</span>
                 </span>
               </div>
               <p className="catatan branding-ket">
-                The FlowGuard product logo and brand stay fixed across deployments. Set your company or monitored VPS label
+                The ASUNA product logo and brand stay fixed across deployments. Set your company or monitored VPS label
                 below to personalize the active status badge, overview header, login subtitle, and footer.
               </p>
             </div>

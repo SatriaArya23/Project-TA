@@ -185,20 +185,20 @@ def test_versi_semantik_dan_ubah_nama_versi(tmp_path):
     joblib.dump(paket2, p2)
 
     e1 = katalog_model.daftar_dari_file(kat, p1, ModelDeteksi(paket1).ringkas(), oleh="sistem")
-    assert e1["nama"] == "FlowGuard Dual-IF" and e1["versi_label"] == "v1.0"
+    assert e1["nama"] == "ASUNA Dual-IF" and e1["versi_label"] == "v1.0"
 
     # Evolusi ambang otomatis naik minor -> v1.1 di model yang sama dan mempertahankan nama bersih
     e1_1 = katalog_model.buat_turunan_ambang(kat, contamination_a=0.005, oleh="admin")
-    assert e1_1["versi_label"] == "v1.1" and e1_1["nama"] == "FlowGuard Dual-IF"
+    assert e1_1["versi_label"] == "v1.1" and e1_1["nama"] == "ASUNA Dual-IF"
     assert len(katalog_model.baca(kat)["model"]) == 1
 
     # Model dasar baru (.joblib baru) otomatis naik major -> v2.0
-    e2 = katalog_model.daftar_dari_file(kat, p2, ModelDeteksi(paket2).ringkas(), nama="FlowGuard Pro", oleh="admin")
-    assert e2["versi_label"] == "v2.0" and e2["nama"] == "FlowGuard Pro"
+    e2 = katalog_model.daftar_dari_file(kat, p2, ModelDeteksi(paket2).ringkas(), nama="ASUNA Pro", oleh="admin")
+    assert e2["versi_label"] == "v2.0" and e2["nama"] == "ASUNA Pro"
 
     # Ubah nama & versi label secara kustom (angka '2.1' dinormalisasi -> 'v2.1')
-    upd = katalog_model.ubah_nama(kat, e2["versi"], "FlowGuard Enterprise", versi_label="2.1", oleh="admin")
-    assert upd["nama"] == "FlowGuard Enterprise" and upd["versi_label"] == "v2.1"
+    upd = katalog_model.ubah_nama(kat, e2["versi"], "ASUNA Enterprise", versi_label="2.1", oleh="admin")
+    assert upd["nama"] == "ASUNA Enterprise" and upd["versi_label"] == "v2.1"
     with pytest.raises(ValueError):
         katalog_model.ubah_nama(kat, e2["versi"], "Bad", versi_label="v 2/0", oleh="admin")
 
@@ -231,7 +231,7 @@ def test_konsolidasi_turunan_lama(tmp_path):
              "induk": "m20261111-121254-521", "nama": "Umpan balik #7", "versi_label": "v1.1",
              "alasan": "umpan balik #7 (anomali · 2a01::1)", "A": sub_a, "C": sub_c1, "adaptasi": [at7]},
             {"versi": "m20261111-121254-521", "berkas": "m20261111-121254-521.joblib", "hutan": "m20261111-121254-521",
-             "nama": "FlowGuard Dual-IF", "versi_label": "v1.0", "alasan": "initial training", "A": sub_a, "C": sub_c0},
+             "nama": "ASUNA Dual-IF", "versi_label": "v1.0", "alasan": "initial training", "A": sub_a, "C": sub_c0},
         ],
     }
     with open(katalog_model.path_katalog(kat), "w", encoding="utf-8") as f:
@@ -243,7 +243,7 @@ def test_konsolidasi_turunan_lama(tmp_path):
     assert len(d["model"]) == 1
     m = d["model"][0]
     assert d["aktif"] == m["versi"] == "m20261111-121254-521"
-    assert m["nama"] == "FlowGuard Dual-IF" and m["versi_label"] == "v1.2"
+    assert m["nama"] == "ASUNA Dual-IF" and m["versi_label"] == "v1.2"
     assert [a["id"] for a in m["adaptasi"]] == ["ad8", "ad7"]
     assert len(m["riwayat_evolusi"]) == 2
     assert set(m["versi_tergabung"]) == {"m20261207-100000-001", "m20261208-133959-680"}

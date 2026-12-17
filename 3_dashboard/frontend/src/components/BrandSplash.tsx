@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { BrandMark } from "./BrandMark";
 
 const STAGES = [
-  "INITIALIZING FLOWGUARD...",
+  "INITIALIZING ASUNA...",
   "LOADING DUAL-IF ENGINE...",
   "SYNCING TELEMETRY...",
   "READY",
@@ -58,27 +58,27 @@ export const BrandSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 
   return (
     <div
-      className={`fg-splash${closing ? " selesai" : ""}`}
-      id="fg-splash"
+      className={`asuna-splash${closing ? " selesai" : ""}`}
+      id="asuna-splash"
       role="status"
       aria-live="polite"
-      aria-label="Loading FlowGuard Dashboard"
+      aria-label="Loading ASUNA Dashboard"
       onClick={triggerClose}
     >
-      <div className="fg-splash-box">
-        <div className="fg-splash-emblem">
+      <div className="asuna-splash-box">
+        <div className="asuna-splash-emblem">
           <BrandMark size="lg" animated />
         </div>
-        <div className="fg-splash-title">FLOWGUARD</div>
-        <div className="fg-splash-sub">Network Flow Anomaly Detection</div>
-        <div className="fg-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className="asuna-splash-title">ASUNA</div>
+        <div className="asuna-splash-sub">Anomaly Surveillance &amp; Network Alerts</div>
+        <div className="asuna-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           {Array.from({ length: 12 }).map((_, idx) => (
-            <span key={idx} className={`fg-bar-seg${idx < lit ? " nyala" : ""}`} />
+            <span key={idx} className={`asuna-bar-seg${idx < lit ? " nyala" : ""}`} />
           ))}
         </div>
-        <div className="fg-splash-meta">
-          <span className="fg-splash-msg">{STAGES[msgIdx]}</span>
-          <span className="fg-splash-pct">{pct}%</span>
+        <div className="asuna-splash-meta">
+          <span className="asuna-splash-msg">{STAGES[msgIdx]}</span>
+          <span className="asuna-splash-pct">{pct}%</span>
         </div>
       </div>
     </div>

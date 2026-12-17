@@ -234,5 +234,5 @@ def export_audit_csv(
     return Response(
         content="\ufeff" + buf.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="flowguard-audit-%s.csv"' % kat},
+        headers={"Content-Disposition": 'attachment; filename="asuna-audit-%s.csv"' % kat},
     )

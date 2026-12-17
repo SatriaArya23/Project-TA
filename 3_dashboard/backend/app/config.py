@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Konfigurasi backend FastAPI FlowGuard (membaca variabel lingkungan PENERIMA_* yang sama)."""
+"""Konfigurasi backend FastAPI ASUNA (membaca variabel lingkungan PENERIMA_* yang sama)."""
 import os
 import sys
 
@@ -30,7 +30,7 @@ def muat_konfigurasi(uji=None):
         "MAX_UPLOAD_MB": int(os.environ.get("PENERIMA_MAX_UPLOAD_MB", "512")),
         "MIN_FREE_MB": int(os.environ.get("PENERIMA_MIN_FREE_MB", "2048")),
         "SESSION_COOKIE_SECURE": os.environ.get("PENERIMA_COOKIE_SECURE", "1") == "1",
-        "SESSION_COOKIE_NAME": "flowguard_sesi",
+        "SESSION_COOKIE_NAME": "asuna_sesi",
         "BEHIND_PROXY": os.environ.get("PENERIMA_BEHIND_PROXY", "1") == "1",
         "DETEKSI_DB": os.environ.get("PENERIMA_DETEKSI_DB", "/var/lib/nids-deteksi/deteksi.db"),
         "BLOKIR_PATH": os.environ.get("PENERIMA_BLOKIR", "/var/lib/nids-bersama/ip_diblokir.json"),

@@ -346,7 +346,7 @@ def aksi_blokir_telegram(aksi, argumen, oleh, path_blokir, ip_server=None, path_
 
 
 BANTUAN = "\n".join([
-    "▸ <b>Perintah Bot FlowGuard</b>",
+    "▸ <b>Perintah Bot ASUNA</b>",
     "",
     "<b>Pemantauan</b>",
     "/status — status deteksi &amp; kondisi server",
@@ -400,7 +400,7 @@ def panel_ai_telegram(path_ai=asisten_ai.PATH_BAWAAN, tampilan="menu", hal=0, ca
     profil = d["profil"]
     if not profil:
         return ("✦ <b>Asisten AI belum dikonfigurasi.</b>\n"
-                "Tambahkan API Key OpenAI / Gemini / Claude di tab <i>AI Assistant</i> pada dashboard FlowGuard."), None
+                "Tambahkan API Key OpenAI / Gemini / Claude di tab <i>AI Assistant</i> pada dashboard ASUNA."), None
 
     aktif = next((p for p in profil if p["aktif"]), profil[0])
     if segarkan and not aktif.get("dari_env"):
@@ -640,7 +640,7 @@ def aksi_ai_telegram(perintah, argumen, path_log, path_ai=asisten_ai.PATH_BAWAAN
         d = asisten_ai.daftar_aman(path_ai)
         if not d["profil"]:
             return ("✦ <b>Asisten AI belum dikonfigurasi.</b>\n"
-                    "Tambahkan API Key OpenAI / Gemini / Claude di menu <i>AI Assistant</i> pada dashboard FlowGuard.")
+                    "Tambahkan API Key OpenAI / Gemini / Claude di menu <i>AI Assistant</i> pada dashboard ASUNA.")
         baris = ["✦ <b>Koneksi Asisten AI Terpasang</b>", ""]
         for p in d["profil"]:
             tanda = "✓ <b>aktif</b>" if p["aktif"] else "tersimpan"

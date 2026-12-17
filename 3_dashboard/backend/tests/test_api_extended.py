@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Test suite lanjutan untuk seluruh router & lapisan keamanan Backend FastAPI FlowGuard."""
+"""Test suite lanjutan untuk seluruh router & lapisan keamanan Backend FastAPI ASUNA."""
 import gzip
 import hashlib
 import io
@@ -23,8 +23,8 @@ def test_auth_lockout_and_public_meta(env):
     c = TestClient(env["app"])
     meta = c.get("/api/meta")
     assert meta.status_code == 200
-    assert meta.json()["brand"] == "FlowGuard"
-    assert meta.json()["tagline"] == "Network Flow Anomaly Detection"
+    assert meta.json()["brand"] == "ASUNA"
+    assert meta.json()["tagline"] == "Anomaly Surveillance & Network Alerts"
 
     # 5 percobaan gagal berturut-turut memicu lockout (429 pada percobaan ke-6)
     for _ in range(5):

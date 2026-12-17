@@ -1,4 +1,4 @@
-/* FlowGuard NIDS Dashboard:
+/* ASUNA NIDS Dashboard:
    Fixed left sidebar with collapsible child sub-menus + sticky topbar,
    self-hosted typography (.woff2, zero external CDN), light & dark modes via [data-theme],
    zero inline styles (strict CSP default-src 'self'). */
@@ -174,35 +174,22 @@ small { font-size: .84em; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .logo-gambar { display: block; height: 26px; width: auto; max-width: 150px; object-fit: contain; }
 
-/* FlowGuard Animated Geometric Cybersecurity Brand Mark */
-.fg-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.fg-mark-sm { width: 32px; height: 32px; }
-.fg-mark-md { width: 58px; height: 58px; }
-.fg-mark-lg { width: 82px; height: 82px; }
-.fg-mark-svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.fg-shield-fill { fill: #0d2b4e; transition: fill .2s ease; }
-.fg-shield-inner { fill: #123b6b; }
-.fg-shield-stroke { stroke: #0ea5e9; stroke-width: 2.2; stroke-linejoin: round; }
-.fg-wave-track { stroke: rgba(56, 189, 248, .28); stroke-width: 2.4; }
-.fg-wave-signal { stroke: #38bdf8; stroke-width: 2.4; stroke-dasharray: 28 36; stroke-dashoffset: 0; }
-.fg-node-start { fill: #38bdf8; }
-.fg-node-peak { fill: #e0f2fe; }
-.fg-node-end { fill: #34d399; }
-.fg-pulse-ring { fill: none; stroke: #0ea5e9; stroke-width: 1.4; opacity: 0; transform-origin: 24px 24px; }
-:root[data-theme="dark"] .fg-shield-fill { fill: #182b44; }
-:root[data-theme="dark"] .fg-shield-inner { fill: #1d3a5f; }
-:root[data-theme="dark"] .fg-shield-stroke { stroke: #60a5fa; }
-:root[data-theme="dark"] .fg-wave-signal { stroke: #7dd3fc; }
-:root[data-theme="dark"] .fg-pulse-ring { stroke: #7dd3fc; }
-.fg-mark-anim .fg-wave-signal { animation: fg-wave-flow 2.8s linear infinite; }
-.fg-mark-anim .fg-pulse-ring { animation: fg-radar-pulse 3.4s ease-out infinite; }
-.fg-mark-anim .fg-node-end { animation: fg-node-blink 2.4s ease-in-out infinite; }
-.wz-brand:hover .fg-mark, .login-merek:hover .fg-mark { transform: translateY(-1px); transition: transform .18s ease; }
-.wz-brand:hover .fg-wave-signal { animation-duration: 1.2s; }
-.fg-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: var(--logo-track);
-  font-family: var(--logo-font); font-weight: var(--logo-weight); font-size: 17px; line-height: 1.05; text-transform: uppercase; }
-.fg-mark-teks { display: inline-block; }
-.fg-wordmark.besar { font-size: 27px; letter-spacing: .07em; }
+/* ASUNA Wolf Emblem Brand Mark (auto-switches Light/Dark PNG, zero inline styles) */
+.asuna-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  transition: transform .18s ease; }
+.asuna-mark-sm { width: 34px; height: 34px; }
+.asuna-mark-md { width: 64px; height: 64px; }
+.asuna-mark-lg { width: 92px; height: 92px; }
+.asuna-mark-img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
+.asuna-mark-dark { display: none; }
+:root[data-theme="dark"] .asuna-mark-light { display: none; }
+:root[data-theme="dark"] .asuna-mark-dark { display: block; }
+.asuna-mark-anim { animation: asuna-float 2.4s ease-in-out infinite; }
+.wz-brand:hover .asuna-mark, .login-merek:hover .asuna-mark { transform: translateY(-1px) scale(1.03); }
+.asuna-wordmark { display: inline-flex; align-items: center; color: var(--teks); letter-spacing: .12em;
+  font-family: var(--logo-font); font-weight: var(--logo-weight); font-size: 18px; line-height: 1.05; text-transform: uppercase; }
+.asuna-mark-teks { display: inline-block; }
+.asuna-wordmark.besar { font-size: 28px; letter-spacing: .14em; }
 .sb-close-btn { display: none; align-items: center; justify-content: center; padding: 5px; border: none;
   background: none; color: var(--teks-2); border-radius: 4px; cursor: pointer; flex: none; }
 .sb-close-btn:hover { background: var(--panel-2); color: var(--teks); }
@@ -302,7 +289,7 @@ small { font-size: .84em; }
   color: #fff; font: 700 24px/1 var(--sans); text-transform: uppercase; overflow: hidden; flex: none; }
 .profil-identitas { display: flex; flex-direction: column; gap: 3px; min-width: 0; align-items: flex-start; }
 
-/* Interactive Avatar Picker + FlowGuard Circular Cropper Modal */
+/* Interactive Avatar Picker + ASUNA Circular Cropper Modal */
 .av-picker-wrap { position: relative; flex: none; }
 .av-trigger { position: relative; display: inline-flex; padding: 0; border: 2px solid var(--garis); border-radius: 50%;
   background: transparent; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
@@ -1190,42 +1177,32 @@ button.tombol-normal { background: var(--ok-lembut); color: var(--ok); border-co
   .eval-ops-strip { grid-template-columns: 1fr; }
 }
 
-/* ------------------------------------------------------------------ post-login FlowGuard loading screen */
-.fg-splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+/* ------------------------------------------------------------------ post-login ASUNA loading screen */
+.asuna-splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
   padding: 24px; background: var(--latar); color: var(--teks); opacity: 1;
   transition: opacity .24s ease, visibility .24s ease; cursor: pointer; }
-.fg-splash.selesai { opacity: 0; visibility: hidden; pointer-events: none; }
-.fg-splash-box { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 320px; user-select: none; }
-.fg-splash-emblem { margin-bottom: 14px; }
-.fg-splash-title { font-family: var(--logo-font); font-weight: 700; font-size: 26px; letter-spacing: .12em;
+.asuna-splash.selesai { opacity: 0; visibility: hidden; pointer-events: none; }
+.asuna-splash-box { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 320px; user-select: none; }
+.asuna-splash-emblem { margin-bottom: 14px; }
+.asuna-splash-title { font-family: var(--logo-font); font-weight: 700; font-size: 28px; letter-spacing: .16em;
   line-height: 1.05; color: var(--teks); }
-.fg-splash-sub { font-size: 11.5px; color: var(--redup); letter-spacing: .04em; margin-top: 4px; margin-bottom: 20px; }
-.fg-bar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; width: 264px; max-width: 100%; height: 18px;
+.asuna-splash-sub { font-size: 11px; color: var(--redup); letter-spacing: .03em; margin-top: 4px; margin-bottom: 20px; }
+.asuna-bar { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; width: 264px; max-width: 100%; height: 18px;
   padding: 3px; border-radius: 5px; border: 1px solid var(--garis-kuat); background: var(--papan);
   box-shadow: var(--bayangan); }
-.fg-bar-seg { display: block; width: 100%; height: 100%; border-radius: 2px; background: var(--garis-dalam);
+.asuna-bar-seg { display: block; width: 100%; height: 100%; border-radius: 2px; background: var(--garis-dalam);
   transition: background-color .14s ease; }
-.fg-bar-seg.nyala { background: var(--aksen); }
-.fg-splash-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+.asuna-bar-seg.nyala { background: #2eb5f0; }
+:root[data-theme="dark"] .asuna-bar-seg.nyala { background: #56ccf8; }
+.asuna-splash-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px;
   width: 264px; max-width: 100%; margin-top: 10px; font-family: var(--mono); font-weight: 500;
   font-size: 11px; letter-spacing: .04em; color: var(--redup); }
-.fg-splash-pct { color: var(--teks); font-weight: 700; font-variant-numeric: tabular-nums; }
+.asuna-splash-pct { color: var(--teks); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-@keyframes fg-wave-flow {
-  from { stroke-dashoffset: 64; }
-  to   { stroke-dashoffset: 0; }
-}
-@keyframes fg-radar-pulse {
-  0%   { transform: scale(.74); opacity: .55; }
-  75%  { transform: scale(1.16); opacity: 0; }
-  100% { transform: scale(1.16); opacity: 0; }
-}
-@keyframes fg-node-blink {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: .45; }
+@keyframes asuna-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fg-mark-anim .fg-wave-signal,
-  .fg-mark-anim .fg-pulse-ring,
-  .fg-mark-anim .fg-node-end { animation: none; }
+  .asuna-mark-anim { animation: none; }
 }

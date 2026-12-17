@@ -492,7 +492,7 @@ export const AiAssistantPage: React.FC = () => {
                         <div className="chat-ai-body">
                           <FormattedAiText content={m.konten} />
                           <div className="chat-ai-foot">
-                            <span className="mono">{m.model || "FlowGuard AI"}</span>
+                            <span className="mono">{m.model || "ASUNA AI"}</span>
                             {m.token_total > 0 && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -533,7 +533,7 @@ export const AiAssistantPage: React.FC = () => {
                           <Icon name="ai" />
                         </div>
                         <div className="chat-ai-body">
-                          <div className="chat-thinking" aria-label="FlowGuard AI is thinking">
+                          <div className="chat-thinking" aria-label="ASUNA AI is thinking">
                             <span />
                             <span />
                             <span />
@@ -574,7 +574,7 @@ export const AiAssistantPage: React.FC = () => {
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder={
                   hasConns
-                    ? "Message FlowGuard AI…"
+                    ? "Message ASUNA AI…"
                     : "Add an AI API connection in the API Connections tab first."
                 }
                 disabled={sending || !hasConns}

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Test suite terpadu untuk Backend FastAPI FlowGuard (REST API, RBAC, CSRF, Swagger /docs, Uploader v1)."""
+"""Test suite terpadu untuk Backend FastAPI ASUNA (REST API, RBAC, CSRF, Swagger /docs, Uploader v1)."""
 import gzip
 import hashlib
 import io
@@ -42,7 +42,7 @@ def env(tmp_path):
         **{k: rng.normal(10.0, 2.0, size=220) for k in FITUR},
         **{k: rng.normal(2.0, 0.5, size=220) for k in FITUR_AGREGASI},
     })
-    paket = latih(df, info={"versi": "m20261210-100000", "nama": "FlowGuard Dual-IF"})
+    paket = latih(df, info={"versi": "m20261210-100000", "nama": "ASUNA Dual-IF"})
     base = {k: float(df.iloc[0][k]) for k in list(FITUR) + list(FITUR_AGREGASI)}
     now_us = sekarang_us()
     f_atk = dict(base, **{
@@ -180,7 +180,7 @@ def test_uploader_v1_and_swagger_docs_guard(env):
     _login(ca, "admin", "AdminPass12345!")
     assert ca.get("/docs").status_code == 200 and "@scalar/api-reference" in ca.get("/docs").text
     spec = ca.get("/openapi.json").json()
-    assert spec["info"]["title"] == "FlowGuard NIDS REST API" and "/api/overview" in spec["paths"]
+    assert spec["info"]["title"] == "ASUNA NIDS REST API" and "/api/overview" in spec["paths"]
 
 
 def test_rbac_csrf_and_full_admin_workflow(env):
@@ -193,7 +193,7 @@ def test_rbac_csrf_and_full_admin_workflow(env):
 
     # Overview + Live Traffic + Anomalies + IP Detail
     ov = ca.get("/api/overview").json()
-    assert ov["ready"] is True and ov["model"]["nama"] == "FlowGuard Dual-IF"
+    assert ov["ready"] is True and ov["model"]["nama"] == "ASUNA Dual-IF"
     lt = ca.get("/api/live-traffic?jendela=5m").json()
     assert lt["jendela"] == "5m" and "g_aliran" in lt
     an = ca.get("/api/anomalies").json()
@@ -207,7 +207,7 @@ def test_rbac_csrf_and_full_admin_workflow(env):
 
     # Models: Castle Evolution rename + threshold update + Near-Threshold adaptation
     assert ca.post("/api/models/rename", headers=hdr, json={
-        "versi": "m20261210-100000", "nama": "FlowGuard Core", "versi_label": "1.0"
+        "versi": "m20261210-100000", "nama": "ASUNA Castle", "versi_label": "1.0"
     }).status_code == 200
     assert ca.post("/api/models/thresholds", headers=hdr, json={
         "cont_a": "0.20", "cont_c": "1.50", "alasan": "tune test"

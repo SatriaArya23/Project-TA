@@ -14,7 +14,7 @@ export const LoginPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = "Sign In · FlowGuard";
+    document.title = "Sign In · ASUNA";
   }, []);
 
   useEffect(() => {
@@ -55,9 +55,9 @@ export const LoginPage: React.FC = () => {
       <main className="wz-login-center">
         <form className="login" onSubmit={handleSubmit}>
           <div className="login-merek">
-            <BrandMark size="md" animated />
-            <span className="fg-wordmark besar">
-              <span className="fg-mark-teks">FlowGuard</span>
+            <BrandMark size="md" />
+            <span className="asuna-wordmark besar">
+              <span className="asuna-mark-teks">ASUNA</span>
             </span>
             {org.nama_organisasi && <span className="login-org">{org.nama_organisasi}</span>}
           </div>

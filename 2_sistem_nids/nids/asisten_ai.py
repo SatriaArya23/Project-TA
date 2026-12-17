@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Asisten Analisis Multi-AI Dinamis (on-demand) untuk Dashboard FlowGuard dan Bot Telegram.
+Asisten Analisis Multi-AI Dinamis (on-demand) untuk Dashboard ASUNA dan Bot Telegram.
 
 * Admin cukup memasukkan kredensial / API Key per provider (OpenAI, Gemini, Anthropic Claude, atau
   OpenAI-Compatible seperti Groq/OpenRouter/DeepSeek/Ollama); daftar model diambil otomatis
@@ -76,7 +76,7 @@ _OPENAI_ABAIKAN = ("-audio", "-realtime", "-tts", "-transcribe", "whisper", "dal
                    "embedding", "moderation", "-image", "sora", "babbage", "davinci", "instruct")
 
 PROMPT_SISTEM = (
-    "Anda adalah asisten analis keamanan jaringan (SOC Analyst) untuk sistem FlowGuard NIDS yang menggunakan "
+    "Anda adalah asisten analis keamanan jaringan (SOC Analyst) untuk sistem ASUNA NIDS yang menggunakan "
     "model unsupervised Isolation Forest Dual-IF (IF-Flow 68 fitur aliran + IF-Agg 7 fitur agregasi jendela 300 detik) "
     "beserta lapisan adaptasi online dan pemblokiran IP manual via nftables. "
     "Deteksi anomali sepenuhnya dilakukan oleh Isolation Forest lokal; tugas Anda adalah membantu administrator "
@@ -297,7 +297,7 @@ def cari_profil(data, kunci_atau_nama=None):
 def _http_req(url, payload=None, headers=None, method=None, batas_waktu=BATAS_WAKTU_HTTP):
     met = method or ("POST" if payload is not None else "GET")
     hdrs = dict(headers or {})
-    hdrs.setdefault("User-Agent", "FlowGuard-NIDS/1.0")
+    hdrs.setdefault("User-Agent", "ASUNA-NIDS/1.0")
     data = None
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -352,7 +352,7 @@ def _header_openai_compat(provider, url, kunci):
     hdr = {"Authorization": "Bearer %s" % kunci} if kunci else {}
     if provider == "openrouter" or "openrouter.ai" in (url or "").lower():
         hdr["HTTP-Referer"] = "https://github.com/SatriaArya23/Project-TA"
-        hdr["X-Title"] = "FlowGuard"
+        hdr["X-Title"] = "ASUNA"
     return hdr
 
 
@@ -704,7 +704,7 @@ def uji_profil(path, pid, model_override=None, transport=_http_req):
         raise ValueError("Profil AI tidak ditemukan.")
     t0 = time.monotonic()
     balas, model_dipakai, usage = panggil_ai_detail(
-        p, "Balas singkat dalam 1 kalimat: koneksi API FlowGuard NIDS berhasil.",
+        p, "Balas singkat dalam 1 kalimat: koneksi API ASUNA NIDS berhasil.",
         maks_token=40, model_override=model_override, transport=transport,
     )
     dt = time.monotonic() - t0
@@ -1176,7 +1176,7 @@ def chat_keamanan(path_konfig, db, pesan_baru, riwayat_chat=None, profil_id=None
         ringkasan_rekaman=ringkasan_rekaman, status_rekam=status_rekam,
         info_server=info_server, jumlah_review_terbuka=jumlah_review_terbuka,
     )
-    sistem = PROMPT_SISTEM + "\n\nRingkasan kondisi sistem FlowGuard NIDS saat ini:\n" + json.dumps(konteks, ensure_ascii=False)
+    sistem = PROMPT_SISTEM + "\n\nRingkasan kondisi sistem ASUNA NIDS saat ini:\n" + json.dumps(konteks, ensure_ascii=False)
     data = baca(path_konfig)
     profil = cari_profil(data, profil_id)
     if profil is None:

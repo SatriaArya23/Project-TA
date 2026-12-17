@@ -305,7 +305,7 @@ export const ModelsPage: React.FC = () => {
                   <div className="model-hero-atas">
                     <div className="model-hero-identitas">
                       <div className="model-hero-judul">
-                        <h2>{info.nama || "FlowGuard Dual-IF"}</h2>
+                        <h2>{info.nama || "ASUNA Dual-IF"}</h2>
                         <span className="lencana model">{info.versi_label || "v1.0"}</span>
                         <span className={`lencana ${data.sinkron ? "ok" : "waspada"}`}>
                           {data.sinkron ? "Synchronized" : "Reloading engine…"}
@@ -667,7 +667,7 @@ export const ModelsPage: React.FC = () => {
                     <span className="redup kecil">Max {data.maks_mb} MB</span>
                   </div>
                   <p className="redup kecil">
-                    Supports FlowGuard Dual-IF scikit-learn packages: <code>.joblib</code>, <code>.pkl</code>,{" "}
+                    Supports ASUNA Dual-IF scikit-learn packages: <code>.joblib</code>, <code>.pkl</code>,{" "}
                     <code>.pickle</code>, <code>.sav</code>, <code>.cpkl</code>, <code>.cloudpickle</code>, compressed (
                     <code>.gz</code>, <code>.bz2</code>, <code>.xz</code>, <code>.lzma</code>), or archives (
                     <code>.zip</code>, <code>.tar.gz</code>, <code>.tgz</code>).
@@ -724,7 +724,7 @@ export const ModelsPage: React.FC = () => {
                           type="text"
                           value={upNama}
                           onChange={(e) => setUpNama(e.target.value)}
-                          placeholder="e.g. FlowGuard Dual-IF"
+                          placeholder="e.g. ASUNA Dual-IF"
                         />
                       </label>
                       <label>

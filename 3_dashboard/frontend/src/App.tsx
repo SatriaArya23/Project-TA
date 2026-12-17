@@ -27,7 +27,7 @@ const Protected: React.FC<{
   if (loading) {
     return (
       <div className="wz-login-center">
-        <p className="redup">Loading FlowGuard…</p>
+        <p className="redup">Loading ASUNA…</p>
       </div>
     );
   }

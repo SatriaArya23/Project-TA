@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Konfigurasi notifikasi Telegram bersama (dashboard FlowGuard, nids-deteksi, dan nids-bot).
+Konfigurasi notifikasi Telegram bersama (dashboard ASUNA, nids-deteksi, dan nids-bot).
 
 * Disimpan di `/var/lib/nids-bersama/telegram_konfig.json` (izin 0660, tulis atomik + flock)
   sehingga administrator perusahaan baru cukup memasukkan Bot Token & Chat ID lewat dashboard
@@ -354,10 +354,10 @@ def uji_kirim(token, chat_id, nama_server="", kirim=None):
     e = html.escape
     nama = (nama_server or "").strip()
     baris = [
-        "✓ <b>FlowGuard · Uji Koneksi Telegram</b>",
+        "✓ <b>ASUNA · Uji Koneksi Telegram</b>",
         "%s%s" % (("<b>%s</b> · " % e(nama)) if nama else "", teks_wita(sekarang_us())),
         "",
-        "Notifikasi Telegram berhasil terhubung melalui dashboard FlowGuard.",
+        "Notifikasi Telegram berhasil terhubung melalui dashboard ASUNA.",
         "Peringatan anomali jaringan dan perintah bot akan dikirim ke chat ini.",
     ]
     t0 = time.monotonic()

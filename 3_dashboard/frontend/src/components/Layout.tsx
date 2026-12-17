@@ -42,7 +42,7 @@ export const Layout: React.FC<{
   });
 
   useEffect(() => {
-    document.title = `${title} · FlowGuard`;
+    document.title = `${title} · ASUNA`;
   }, [title]);
 
   useEffect(() => {
@@ -105,12 +105,12 @@ export const Layout: React.FC<{
         <div className="wz-sidebar-head">
           <Link className="wz-brand" to="/">
             <span className="wz-brand-lockup">
-              <BrandMark size="sm" animated />
+              <BrandMark size="sm" />
               <span className="wz-brand-teks">
-                <span className="fg-wordmark">
-                  <span className="fg-mark-teks">FlowGuard</span>
+                <span className="asuna-wordmark">
+                  <span className="asuna-mark-teks">ASUNA</span>
                 </span>
-                <span className="wz-brand-sub">Network Flow Anomaly Detection</span>
+                <span className="wz-brand-sub">Anomaly Surveillance &amp; Network Alerts</span>
               </span>
             </span>
           </Link>
@@ -327,7 +327,7 @@ export const Layout: React.FC<{
               <Icon name="menu" />
             </button>
             <div className="wz-crumb">
-              <span className="wz-pill-root">FlowGuard</span>
+              <span className="wz-pill-root">ASUNA</span>
               <span className="wz-sep" aria-hidden="true">
                 ›
               </span>
@@ -394,7 +394,7 @@ export const Layout: React.FC<{
         <main className="wz-main">{children}</main>
 
         <footer className="kaki">
-          FlowGuard{org.nama_organisasi ? ` · ${org.nama_organisasi}` : ""} · Timezone: {org.zona_teks || org.zona_label}
+          ASUNA{org.nama_organisasi ? ` · ${org.nama_organisasi}` : ""} · Timezone: {org.zona_teks || org.zona_label}
         </footer>
       </div>
     </div>

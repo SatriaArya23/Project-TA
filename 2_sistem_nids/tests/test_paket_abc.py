@@ -160,7 +160,7 @@ def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
         pickle.dump({"state_dict": [1, 2, 3]}, f)
     katalog_model.antre_impor(kat, "not_dual.pkl", _sha(p_non), oleh="satria")
     st_non = impor_model.validasi_dan_impor(kat)
-    assert st_non["status"] == "gagal" and "FlowGuard Dual-IF" in st_non["pesan"]
+    assert st_non["status"] == "gagal" and "ASUNA Dual-IF" in st_non["pesan"]
 
     from sklearn.ensemble import IsolationForest
     p_bare = os.path.join(masuk, "bare_if.pkl")
@@ -168,7 +168,7 @@ def test_impor_model_multiformat_dan_keamanan(tmp_path, monkeypatch):
         pickle.dump(IsolationForest(random_state=1).fit(np.ones((20, 16))), f)
     katalog_model.antre_impor(kat, "bare_if.pkl", _sha(p_bare), oleh="satria")
     st_bare = impor_model.validasi_dan_impor(kat)
-    assert st_bare["status"] == "gagal" and "IsolationForest (16 features)" in st_bare["pesan"] and "FlowGuard" in st_bare["pesan"]
+    assert st_bare["status"] == "gagal" and "IsolationForest (16 features)" in st_bare["pesan"] and "ASUNA" in st_bare["pesan"]
 
     # 5) Tolak ZIP path traversal & symlink & >1 model
     p_trav = os.path.join(masuk, "trav.zip")
@@ -619,12 +619,12 @@ def test_openrouter_preset_dan_normalisasi_url(tmp_path):
     assert p_or["models"][:3] == ["openrouter/auto", "openrouter/free", "openai/gpt-4o-mini"]
     assert "~recursive/flint-latest:free" in p_or["models"]
     assert calls[0][1] == "https://openrouter.ai/api/v1/models"
-    assert calls[0][2].get("X-Title") == "FlowGuard"
+    assert calls[0][2].get("X-Title") == "ASUNA"
 
     res = asisten_ai.uji_profil(p_ai, p_or["id"], transport=fake_tr)
     assert res["balasan"] == "OpenRouter OK" and res["usage"]["total"] == 17
     assert calls[-1][1] == "https://openrouter.ai/api/v1/chat/completions"
-    assert calls[-1][2].get("X-Title") == "FlowGuard"
+    assert calls[-1][2].get("X-Title") == "ASUNA"
 
     # 2) Auto-deteksi OpenRouter dari prefiks sk-or- bila pengguna masih memilih openai_compat tanpa base_url
     p_auto = asisten_ai.tambah_profil(

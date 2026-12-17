@@ -58,7 +58,7 @@ MODE_LABEL = {"A+C": "Dual-IF", "A": "IF-Flow saja", "C": "IF-Agg saja"}
 
 BATAS_CONTAMINATION_MIN = {"A": 0.0001, "C": 0.0005}
 BATAS_CONTAMINATION_MAKS = dict(BATAS_CONTAMINATION)     # A <= 0.01 (1%), C <= 0.05 (5%)
-NAMA_MODEL_BAWAAN = "FlowGuard Dual-IF"
+NAMA_MODEL_BAWAAN = "ASUNA Dual-IF"
 _NAMA_AMAN = re.compile(r"^[A-Za-z0-9._-]+$")
 _VERSI_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,23}$")
 _SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)$", re.IGNORECASE)
@@ -103,7 +103,7 @@ def _parse_semver(label):
 
 def _nama_bersih(nama, versi=""):
     n = (nama or "").strip()[:80]
-    if not n or n == versi or _ID_MENTAH_RE.match(n) or n.lower() == "asuna dual-if":
+    if not n or n == versi or _ID_MENTAH_RE.match(n) or n.lower() == "flowguard dual-if":
         return NAMA_MODEL_BAWAAN
     return n
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Factory aplikasi FastAPI untuk Backend REST API FlowGuard NIDS (+ Scalar API Docs terproteksi Admin)."""
+"""Factory aplikasi FastAPI untuk Backend REST API ASUNA NIDS (+ Scalar API Docs terproteksi Admin)."""
 import hmac
 
 from fastapi import FastAPI, Request
@@ -17,41 +17,41 @@ _SCALAR_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>API Docs · FlowGuard</title>
+  <title>API Docs · ASUNA</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <style>
-    :root { --fg-bar-bg: #ffffff; --fg-bar-bd: #d3dae6; --fg-bar-fg: #1a1c21; --fg-bar-muted: #5f6368; --fg-btn-bg: #f1f3f4; --fg-btn-bd: #dadce0; --fg-accent: #006bb4; }
-    html.dark-mode { --fg-bar-bg: #28292c; --fg-bar-bd: #3c4043; --fg-bar-fg: #e8eaed; --fg-bar-muted: #9aa0a6; --fg-btn-bg: #303134; --fg-btn-bd: #54585e; --fg-accent: #8ab4f8; }
+    :root { --asuna-bar-bg: #ffffff; --asuna-bar-bd: #d3dae6; --asuna-bar-fg: #1a1c21; --asuna-bar-muted: #5f6368; --asuna-btn-bg: #f1f3f4; --asuna-btn-bd: #dadce0; --asuna-accent: #006bb4; }
+    html.dark-mode { --asuna-bar-bg: #28292c; --asuna-bar-bd: #3c4043; --asuna-bar-fg: #e8eaed; --asuna-bar-muted: #9aa0a6; --asuna-btn-bg: #303134; --asuna-btn-bd: #54585e; --asuna-accent: #8ab4f8; }
     body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif; }
-    .fg-docs-bar {
+    .asuna-docs-bar {
       position: sticky; top: 0; z-index: 1000; height: 48px; padding: 0 18px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      background: var(--fg-bar-bg); border-bottom: 1px solid var(--fg-bar-bd); color: var(--fg-bar-fg);
+      background: var(--asuna-bar-bg); border-bottom: 1px solid var(--asuna-bar-bd); color: var(--asuna-bar-fg);
     }
-    .fg-docs-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: .04em; }
-    .fg-docs-brand img { width: 24px; height: 24px; }
-    .fg-docs-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(0,107,180,.12); color: var(--fg-accent); }
-    .fg-docs-actions { display: inline-flex; align-items: center; gap: 8px; }
-    .fg-docs-link {
+    .asuna-docs-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: .04em; }
+    .asuna-docs-brand img { width: 24px; height: 24px; border-radius: 5px; }
+    .asuna-docs-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(0,107,180,.12); color: var(--asuna-accent); }
+    .asuna-docs-actions { display: inline-flex; align-items: center; gap: 8px; }
+    .asuna-docs-link {
       display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 5px;
-      border: 1px solid var(--fg-btn-bd); background: var(--fg-btn-bg); color: var(--fg-bar-fg);
+      border: 1px solid var(--asuna-btn-bd); background: var(--asuna-btn-bg); color: var(--asuna-bar-fg);
       font-size: 12.5px; font-weight: 500; text-decoration: none;
     }
-    .fg-docs-link:hover { border-color: var(--fg-accent); color: var(--fg-accent); }
+    .asuna-docs-link:hover { border-color: var(--asuna-accent); color: var(--asuna-accent); }
     .light-mode { --scalar-background-1: #ffffff; --scalar-background-2: #f5f7fa; --scalar-background-3: #eef1f6; --scalar-color-accent: #006bb4; }
     .dark-mode { --scalar-background-1: #202124; --scalar-background-2: #292a2d; --scalar-background-3: #303134; --scalar-border-color: #3c4043; --scalar-color-accent: #8ab4f8; }
   </style>
 </head>
 <body>
-  <header class="fg-docs-bar">
-    <div class="fg-docs-brand">
-      <img src="/flowguard-logo.png" alt="FlowGuard" />
-      <span>FlowGuard API Reference</span>
-      <span class="fg-docs-badge">OpenAPI 3.1</span>
+  <header class="asuna-docs-bar">
+    <div class="asuna-docs-brand">
+      <img src="/favicon.png" alt="ASUNA" />
+      <span>ASUNA API Reference</span>
+      <span class="asuna-docs-badge">OpenAPI 3.1</span>
     </div>
-    <div class="fg-docs-actions">
-      <a class="fg-docs-link" href="/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI JSON</a>
-      <a class="fg-docs-link" href="/">← Back to Dashboard</a>
+    <div class="asuna-docs-actions">
+      <a class="asuna-docs-link" href="/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI JSON</a>
+      <a class="asuna-docs-link" href="/">← Back to Dashboard</a>
     </div>
   </header>
   <script id="api-reference" data-url="/openapi.json"></script>
@@ -87,9 +87,9 @@ def create_app(uji=None) -> FastAPI:
     inisialisasi(cfg["DB_PATH"])
 
     app = FastAPI(
-        title="FlowGuard NIDS REST API",
+        title="ASUNA NIDS REST API",
         description=(
-            "Backend REST API (Python FastAPI) untuk sistem deteksi anomali jaringan FlowGuard "
+            "Backend REST API (Python FastAPI) untuk sistem deteksi anomali jaringan ASUNA "
             "(Dual-Isolation Forest, adaptasi online, pemblokiran IP nftables, Multi-AI Assistant, "
             "dan notifikasi Telegram). Terpisah sepenuhnya dari Frontend SPA (React + TypeScript)."
         ),

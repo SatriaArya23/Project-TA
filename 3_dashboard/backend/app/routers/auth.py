@@ -51,8 +51,8 @@ def _sensor_status(db_det):
 def public_meta(org=Depends(get_org_settings)):
     """Metadata publik aman untuk halaman Login (nama perusahaan/VPS dan zona waktu)."""
     return {
-        "brand": "FlowGuard",
-        "tagline": "Network Flow Anomaly Detection",
+        "brand": "ASUNA",
+        "tagline": "Anomaly Surveillance & Network Alerts",
         "nama_organisasi": org["nama_organisasi"],
         "zona_waktu": org["zona_waktu"],
         "zona_label": org["zona_label"],
