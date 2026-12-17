@@ -226,10 +226,10 @@ def pengaturan_org(a):
     if data:
         simpan_pengaturan(data, db=con)
     cur = baca_pengaturan(db=con)
-    print("Organisasi : %s" % (cur["nama_organisasi"] or "(default ASUNA)"))
+    print("Organisasi : %s" % (cur["nama_organisasi"] or "(default FlowGuard)"))
     print("Tagline    : %s" % cur["tagline_organisasi"])
     print("Zona waktu : %s" % cur["zona_waktu"])
-    print("Logo kustom: %s" % (cur["logo_berkas"] or "(teks ASUNA default)"))
+    print("Logo kustom: %s" % (cur["logo_berkas"] or "(logo FlowGuard default)"))
 
 
 def main():
@@ -271,7 +271,7 @@ def main():
     s = sub.add_parser("pengguna-nonaktif"); s.add_argument("username"); s.set_defaults(f=pengguna_nonaktif)
 
     s = sub.add_parser("pengaturan-org", help="atur nama organisasi, tagline, dan zona waktu dashboard")
-    s.add_argument("--nama", help="nama perusahaan / organisasi (kosongkan untuk default ASUNA)")
+    s.add_argument("--nama", help="nama perusahaan / organisasi (kosongkan untuk default FlowGuard)")
     s.add_argument("--tagline", help="tagline pada halaman login")
     s.add_argument("--zona", help="zona waktu tampilan (WIB / WITA / WIT / UTC)")
     s.set_defaults(f=pengaturan_org)

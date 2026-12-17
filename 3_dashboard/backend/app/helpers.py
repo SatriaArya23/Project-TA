@@ -491,3 +491,263 @@ def grafik_jam_ip(db, akhir_us, src_ip, org, jam=48):
         gr["label"] = [x for x in gr["label"] if x["teks"]]
         out.append(gr)
     return out
+
+
+# ------------------------------------------------------------------ 0-100 Anomaly Index & Model Evaluation
+BATAS_INDEKS_SEDANG = 60.0
+BATAS_INDEKS_TINGGI = 80.0
+
+
+def kalibrasi_skala_model(info):
+    """Hitung batas kalibrasi 0-100 berbasis distribusi kuantil & ambang aktif IF-Flow (A) dan IF-Agg (C).
+
+    Pemetaan piecewise linear yang transparan:
+      - 0..60  : Normal Traffic (skor <= ambang aktif tau)
+      - 60..80 : Medium Anomaly (ambang < skor <= batas tinggi)
+      - 80..100: High Anomaly   (skor > batas tinggi / kesepakatan Dual-IF)
+    """
+    out = {"cutoff_medium": BATAS_INDEKS_SEDANG, "cutoff_high": BATAS_INDEKS_TINGGI}
+    for kode, key_sfx, def_amb in (("A", "a", 0.65), ("C", "c", 0.65)):
+        sub = (info.get(kode) if isinstance(info, dict) else None) or {}
+        amb = sub.get("ambang")
+        if amb is None:
+            amb = sub.get("threshold")
+        amb = float(amb) if amb is not None else def_amb
+        kuantil = sub.get("kuantil") or []
+        if isinstance(kuantil, list) and len(kuantil) >= 2:
+            q_vals = [float(pair[1]) for pair in kuantil if isinstance(pair, (list, tuple)) and len(pair) >= 2]
+        else:
+            q_vals = []
+        s_min = min(q_vals[0], amb - 0.08) if q_vals else max(0.25, amb - 0.35)
+        if s_min >= amb - 0.02:
+            s_min = max(0.0, amb - 0.25)
+        q_max = q_vals[-1] if q_vals else amb + 0.08
+        s_top = max(amb + 0.06, q_max + 0.03)
+        s_high = amb + (s_top - amb) * 0.5
+        out["min_" + key_sfx] = round(s_min, 4)
+        out["ambang_" + key_sfx] = round(amb, 4)
+        out["high_" + key_sfx] = round(s_high, 4)
+        out["top_" + key_sfx] = round(s_top, 4)
+    return out
+
+
+def skor_ke_indeks(skor, s_min, ambang, s_top):
+    if skor is None:
+        return 0.0
+    s = float(skor)
+    if s <= ambang:
+        span = max(ambang - s_min, 0.01)
+        val = BATAS_INDEKS_SEDANG * max(0.0, min(1.0, (s - s_min) / span))
+    else:
+        span = max(s_top - ambang, 0.03)
+        val = BATAS_INDEKS_SEDANG + (100.0 - BATAS_INDEKS_SEDANG) * max(0.0, min(1.0, (s - ambang) / span))
+    return round(max(0.0, min(100.0, val)), 1)
+
+
+def tier_dari_indeks(indeks, oleh=""):
+    if not (oleh or "").strip() and indeks < BATAS_INDEKS_SEDANG:
+        return "normal", "Normal Traffic"
+    if not (oleh or "").strip():
+        return "normal", "Normal Traffic"
+    if indeks >= BATAS_INDEKS_TINGGI:
+        return "high", "High Anomaly"
+    return "medium", "Medium Anomaly"
+
+
+def hitung_indeks_aliran(skor_a, skor_c, oleh, skala):
+    idx_a = skor_ke_indeks(skor_a, skala["min_a"], skala["ambang_a"], skala["top_a"])
+    idx_c = skor_ke_indeks(skor_c, skala["min_c"], skala["ambang_c"], skala["top_c"])
+    oleh_s = (oleh or "").strip()
+    raw_max = max(idx_a, idx_c)
+    if not oleh_s:
+        idx = min(raw_max, 59.5)
+    else:
+        idx = max(raw_max, 62.0)
+        if oleh_s == "A+C":
+            # Kesepakatan kedua model paralel (IF-Flow + IF-Agg) mendorong keyakinan ke zona tinggi
+            idx = min(100.0, max(idx + 5.0, 81.0))
+    idx = round(idx, 1)
+    tier, tier_label = tier_dari_indeks(idx, oleh_s)
+    return {
+        "idx_a": idx_a,
+        "idx_c": idx_c,
+        "idx": idx,
+        "tier": tier,
+        "tier_label": tier_label,
+    }
+
+
+def _fmt_en_val(v):
+    s = str(v).strip()
+    if "," in s and "." not in s:
+        s = s.replace(",", ".")
+    return s
+
+
+def _parse_num_en(v):
+    try:
+        s = str(v).strip().replace(",", ".").rstrip("%")
+        return float(s)
+    except ValueError:
+        return None
+
+
+def ringkas_evaluasi_model(info, db_det, skala):
+    """Susun kartu metrik evaluasi model (benchmark validasi tersimpan + telemetri operasional live)."""
+    benchmark = None
+    ev = (info.get("evaluasi") if isinstance(info, dict) else None) or {}
+    bagian = ev.get("bagian") if isinstance(ev, dict) else None
+    if isinstance(bagian, list) and bagian:
+        b0 = bagian[0] or {}
+        raw_m = b0.get("metrik") or {}
+        low_map = {str(k).strip().lower(): _fmt_en_val(v) for k, v in raw_m.items()}
+
+        precision = low_map.get("precision")
+        recall = low_map.get("recall (detection rate)") or low_map.get("recall")
+        f1 = low_map.get("f1-score") or low_map.get("f1")
+        fpr = low_map.get("false positive rate") or low_map.get("fpr")
+        roc_auc = low_map.get("roc-auc") or low_map.get("auc")
+        accuracy = low_map.get("accuracy") or low_map.get("akurasi")
+
+        # Jika benchmark CIC-IDS2017 tidak menyertakan accuracy eksplisit, hitung dari recall & FPR pada split uji
+        # (P = 445,089 serangan; N = 1,391,581 normal; total = 1,836,670 aliran).
+        judul_raw = str(b0.get("judul") or "")
+        if not accuracy and "cic-ids2017" in judul_raw.lower():
+            r_val = _parse_num_en(recall)
+            f_val = _parse_num_en(fpr)
+            if r_val is not None and f_val is not None:
+                p_cnt, n_cnt = 445089.0, 1391581.0
+                acc = ((r_val / 100.0) * p_cnt + (1.0 - f_val / 100.0) * n_cnt) / (p_cnt + n_cnt)
+                accuracy = "%.1f%%" % (acc * 100.0)
+
+        primary = []
+        for lab, val, hint in (
+            ("Precision", precision, "Share of flagged alerts that are true attacks"),
+            ("Recall", recall, "Detection rate across all benchmark attacks"),
+            ("F1-Score", f1, "Harmonic balance of precision and recall"),
+            ("Accuracy", accuracy, "Overall correct classification on test split"),
+            ("ROC-AUC", roc_auc, "Threshold-independent separability score"),
+            ("False Positive Rate", fpr, "Normal flows misclassified as anomalies"),
+        ):
+            if val:
+                primary.append({"label": lab, "value": val, "hint": hint})
+
+        per_attack = []
+        for raw_k, en_k in (
+            ("deteksi brute force ssh", "SSH Brute Force"),
+            ("deteksi port scan", "Port Scan"),
+            ("deteksi dos", "DoS / HTTP Flood"),
+        ):
+            if raw_k in low_map:
+                per_attack.append({"label": en_k, "value": low_map[raw_k]})
+
+        if primary:
+            benchmark = {
+                "title": "Dual-IF Benchmark Evaluation (CIC-IDS2017 Test Split)"
+                if "cic-ids2017" in judul_raw.lower()
+                else (judul_raw or "Model Benchmark Evaluation"),
+                "note": "Offline validation on labeled CIC-IDS2017 test data (signed log1p). Live VPS traffic is unlabeled and continuously monitored below.",
+                "primary": primary,
+                "per_attack": per_attack,
+            }
+
+    ops = {
+        "total_flows": 0,
+        "normal_flows": 0,
+        "medium_flows": 0,
+        "high_flows": 0,
+        "observed_ips": 0,
+        "normal_ips": 0,
+        "anomalous_ips": 0,
+    }
+    if db_det is not None:
+        try:
+            row = db_det.execute(
+                "SELECT COUNT(*), SUM(CASE WHEN oleh = '' THEN 1 ELSE 0 END), "
+                "COUNT(DISTINCT src_ip) FROM aliran"
+            ).fetchone()
+            tot_f = int(row[0] or 0)
+            norm_f = int(row[1] or 0)
+            obs_ip = int(row[2] or 0)
+            high_f = int(
+                db_det.execute(
+                    "SELECT COUNT(*) FROM aliran WHERE oleh != '' AND "
+                    "(oleh = 'A+C' OR skor_a >= ? OR skor_c >= ?)",
+                    (skala["high_a"], skala["high_c"]),
+                ).fetchone()[0]
+                or 0
+            )
+            anom_f = max(0, tot_f - norm_f)
+            med_f = max(0, anom_f - high_f)
+            anom_ip = int(
+                db_det.execute("SELECT COUNT(DISTINCT src_ip) FROM aliran WHERE oleh != ''").fetchone()[0] or 0
+            )
+            ops = {
+                "total_flows": tot_f,
+                "normal_flows": norm_f,
+                "medium_flows": med_f,
+                "high_flows": high_f,
+                "observed_ips": obs_ip,
+                "normal_ips": max(0, obs_ip - anom_ip),
+                "anomalous_ips": anom_ip,
+            }
+        except sqlite3.Error:
+            pass
+
+    return {"benchmark": benchmark, "operational": ops}
+
+
+def peta_skor_ip(db_det, skala, cfg, tz, limit_total=54):
+    """Ambil sampel berimbang IP Normal, Medium Anomaly, dan High Anomaly terbaru untuk grafik koordinat 0-100."""
+    if db_det is None:
+        return []
+    try:
+        rows = db_det.execute(
+            "SELECT src_ip, COUNT(*) AS flows, SUM(CASE WHEN oleh != '' THEN 1 ELSE 0 END) AS anomali, "
+            "MAX(waktu_selesai_us) AS last_us, MAX(skor_a) AS maks_a, MAX(skor_c) AS maks_c, "
+            "MAX(CASE WHEN oleh = 'A+C' THEN 3 WHEN oleh = 'A' THEN 2 WHEN oleh = 'C' THEN 1 ELSE 0 END) AS prio "
+            "FROM aliran GROUP BY src_ip ORDER BY last_us DESC LIMIT 400"
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+
+    prio_map = {3: "A+C", 2: "A", 1: "C", 0: ""}
+    buckets = {"normal": [], "medium": [], "high": []}
+    for r in rows:
+        oleh_s = prio_map.get(int(r["prio"] or 0), "")
+        sc = hitung_indeks_aliran(r["maks_a"], r["maks_c"], oleh_s, skala)
+        w = dt_us(int(r["last_us"])).astimezone(tz)
+        item = {
+            "ip": r["src_ip"],
+            "waktu_us": int(r["last_us"]),
+            "waktu_lokal": fmt_wita_us(int(r["last_us"]), tz),
+            "waktu_pendek": "%02d:%02d" % (w.hour, w.minute),
+            "flows": int(r["flows"] or 0),
+            "anomali": int(r["anomali"] or 0),
+            "oleh": oleh_s,
+            "oleh_label": nama_model_str(oleh_s) if oleh_s else "Normal",
+            "skor_a": round(float(r["maks_a"] or 0.0), 4),
+            "skor_c": round(float(r["maks_c"] or 0.0), 4),
+            "idx_a": sc["idx_a"],
+            "idx_c": sc["idx_c"],
+            "idx": sc["idx"],
+            "tier": sc["tier"],
+            "tier_label": sc["tier_label"],
+            "diblokir": bool(blokir_ip(cfg, r["src_ip"])),
+        }
+        buckets[sc["tier"]].append(item)
+
+    # Pilih sampel proporsional agar Normal, Medium, dan High semua terwakili jelas pada grafik
+    quota = max(1, limit_total // 3)
+    picked = []
+    leftover = []
+    for t in ("normal", "medium", "high"):
+        picked.extend(buckets[t][:quota])
+        leftover.extend(buckets[t][quota:])
+    if len(picked) < limit_total and leftover:
+        leftover.sort(key=lambda x: x["waktu_us"], reverse=True)
+        picked.extend(leftover[: limit_total - len(picked)])
+
+    picked.sort(key=lambda x: x["waktu_us"])
+    return picked
+

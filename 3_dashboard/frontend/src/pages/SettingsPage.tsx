@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { apiFetch } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Layout, UserAvatar } from "../components/Layout";
+import { BrandMark } from "../components/BrandMark";
 import { PasswordInput } from "../components/PasswordInput";
 import { ProfileContent } from "./ProfilePage";
 
@@ -274,18 +275,16 @@ export const SettingsPage: React.FC = () => {
 
             <div className="branding-baris">
               <div className="branding-pratinjau">
-                <span className="asuna-mark-stage" aria-hidden="true">
-                  <img className="asuna-mark-sprite" src="/asuna-idle-sprite.png" alt="ASUNA" />
-                </span>
+                <BrandMark size="sm" animated />
                 <span className="wz-brand-teks">
-                  <span className="asuna-wordmark">
-                    <span className="asuna-mark-teks">ASUNA</span>
+                  <span className="fg-wordmark">
+                    <span className="fg-mark-teks">FlowGuard</span>
                   </span>
-                  <span className="wz-brand-sub">Anomaly Surveillance &amp; Network Alerts</span>
+                  <span className="wz-brand-sub">Network Flow Anomaly Detection</span>
                 </span>
               </div>
               <p className="catatan branding-ket">
-                The ASUNA product logo and brand stay fixed across deployments. Set your company or monitored VPS label
+                The FlowGuard product logo and brand stay fixed across deployments. Set your company or monitored VPS label
                 below to personalize the active status badge, overview header, login subtitle, and footer.
               </p>
             </div>

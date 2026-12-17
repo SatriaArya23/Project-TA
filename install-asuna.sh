@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ASUNA NIDS — Self-Hosted One-Command Installer untuk Server VPS Ubuntu
+# FlowGuard NIDS — Self-Hosted One-Command Installer untuk Server VPS Ubuntu
 # ==============================================================================
-# Pasang seluruh stack ASUNA (Dashboard Web + Mesin Deteksi Dual-IF + Firewall
+# Pasang seluruh stack FlowGuard (Dashboard Web + Mesin Deteksi Dual-IF + Firewall
 # nftables + Bot Telegram opsional + Branding Organisasi) pada VPS Ubuntu 22.04/24.04.
 #
 # Contoh pemakaian cepat:
@@ -49,7 +49,7 @@ NON_INTERACTIVE=0
 
 usage() {
     cat <<EOF
-ASUNA NIDS — Self-Hosted VPS Installer
+FlowGuard NIDS — Self-Hosted VPS Installer
 
 Opsi:
   --org "<Nama>"            Nama perusahaan/organisasi (tampil di status bar & metadata)
@@ -94,7 +94,7 @@ done
 
 [[ $EUID -eq 0 ]] || { echo "[!] Jalankan installer sebagai root (sudo bash install-asuna.sh)." >&2; exit 1; }
 [[ -x "$ROOT_DIR/3_dashboard/deploy/pasang.sh" || -f "$ROOT_DIR/3_dashboard/deploy/pasang.sh" ]] || {
-    echo "[!] Jalankan install-asuna.sh dari folder root repositori ASUNA." >&2; exit 1;
+    echo "[!] Jalankan install-asuna.sh dari folder root repositori FlowGuard." >&2; exit 1;
 }
 
 step() { echo; echo "==> $*"; }
@@ -103,9 +103,9 @@ ok()   { echo "[ok] $*"; }
 # Mode interaktif ringan bila dijalankan tanpa flag penting
 if [[ $NON_INTERACTIVE -eq 0 && -t 0 && -z "$DOMAIN" && $NO_DOMAIN -eq 0 ]]; then
     echo "============================================================"
-    echo "  ASUNA NIDS — Instalasi Mandiri (Self-Hosted VPS Edition)"
+    echo "  FlowGuard NIDS — Instalasi Mandiri (Self-Hosted VPS Edition)"
     echo "============================================================"
-    read -r -p "Nama organisasi/perusahaan [kosong = ASUNA]: " inp_org
+    read -r -p "Nama organisasi/perusahaan [kosong = FlowGuard]: " inp_org
     [[ -n "$inp_org" ]] && ORG_NAME="$inp_org"
     def_srv="$(hostname -s 2>/dev/null || echo 'VPS-Utama')"
     read -r -p "Nama server VPS [$def_srv]: " inp_srv
@@ -131,12 +131,12 @@ if [[ $NON_INTERACTIVE -eq 0 && -t 0 && -z "$DOMAIN" && $NO_DOMAIN -eq 0 ]]; the
     fi
 fi
 
-SERVER_NAME="${SERVER_NAME:-$(hostname -s 2>/dev/null || echo 'ASUNA-VPS')}"
+SERVER_NAME="${SERVER_NAME:-$(hostname -s 2>/dev/null || echo 'FlowGuard-VPS')}"
 IFACE="${IFACE:-$(ip route show default | awk '{print $5; exit}')}"
 [[ -n "$DOMAIN" ]] || NO_DOMAIN=1
 
-# 1. Pasang Dashboard ASUNA (FastAPI + Uvicorn + React SPA)
-step "1/4 · Memasang Dashboard Web ASUNA (FastAPI + React SPA)"
+# 1. Pasang Dashboard FlowGuard (FastAPI + Uvicorn + React SPA)
+step "1/4 · Memasang Dashboard Web FlowGuard (FastAPI + React SPA)"
 if [[ $NO_DOMAIN -eq 1 ]]; then
     bash "$ROOT_DIR/3_dashboard/deploy/pasang.sh" --tanpa-domain --port "$PORT"
 else
@@ -164,7 +164,7 @@ if [[ -z "$MODEL_PATH" && ! -f /etc/nids-deteksi/model.joblib ]]; then
     for pkg in tcpdump python3-venv; do
         dpkg -s "$pkg" >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq "$pkg" >/dev/null; }
     done
-    TMP_DIR="$(mktemp -d /tmp/asuna-baseline-XXXXXX)"
+    TMP_DIR="$(mktemp -d /tmp/flowguard-baseline-XXXXXX)"
     trap 'rm -rf "$TMP_DIR"' EXIT
     PCAP_INIT="$TMP_DIR/baseline_awal.pcap"
     echo "[i] Menangkap header paket (maks 160 byte, tanpa payload) selama ${BASELINE_MIN} menit..."
@@ -203,12 +203,12 @@ fi
 
 echo
 echo "============================================================"
-echo "  ASUNA NIDS siap melindungi server: $SERVER_NAME"
+echo "  FlowGuard NIDS siap melindungi server: $SERVER_NAME"
 echo "============================================================"
 if [[ $NO_DOMAIN -eq 1 ]]; then
     echo "  Dashboard : http://127.0.0.1:$PORT (buka lewat: ssh -L $PORT:127.0.0.1:$PORT root@<ip-vps>)"
 else
     echo "  Dashboard : https://$DOMAIN"
 fi
-echo "  Branding  : ${ORG_NAME:-ASUNA (Default)} · Zona waktu: $TIMEZONE"
+echo "  Branding  : ${ORG_NAME:-FlowGuard (Default)} · Zona waktu: $TIMEZONE"
 echo "  Tips      : Anda dapat mengubah nama organisasi, zona waktu, Telegram, & koneksi API AI di menu Settings / AI Assistant."

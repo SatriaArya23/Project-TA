@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Icon } from "../components/Icons";
+import { BrandMark } from "../components/BrandMark";
 import { PasswordInput } from "../components/PasswordInput";
 
 export const LoginPage: React.FC = () => {
@@ -13,7 +14,7 @@ export const LoginPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = "Sign In · ASUNA";
+    document.title = "Sign In · FlowGuard";
   }, []);
 
   useEffect(() => {
@@ -54,11 +55,9 @@ export const LoginPage: React.FC = () => {
       <main className="wz-login-center">
         <form className="login" onSubmit={handleSubmit}>
           <div className="login-merek">
-            <span className="asuna-mark-stage login-pixel" aria-hidden="true">
-              <img className="asuna-mark-sprite" src="/asuna-idle-sprite.png" alt="ASUNA" />
-            </span>
-            <span className="asuna-wordmark besar">
-              <span className="asuna-mark-teks">ASUNA</span>
+            <BrandMark size="md" animated />
+            <span className="fg-wordmark besar">
+              <span className="fg-mark-teks">FlowGuard</span>
             </span>
             {org.nama_organisasi && <span className="login-org">{org.nama_organisasi}</span>}
           </div>

@@ -128,7 +128,7 @@ def save_org(
         zona = "WITA"
     simpan_pengaturan(db, {
         "nama_organisasi": nama_org,
-        "tagline_organisasi": "Anomaly Surveillance & Network Alerts",
+        "tagline_organisasi": "Network Flow Anomaly Detection",
         "zona_waktu": zona,
         "logo_berkas": "",
     })

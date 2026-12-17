@@ -42,8 +42,10 @@ from ..helpers import (
     grafik_jam_ip,
     grafik_live,
     hampir_anomali,
+    hitung_indeks_aliran,
     ip_valid,
     isi_lokal,
+    kalibrasi_skala_model,
     katalog_model,
     katalog_siap,
     kelompok_anomali,
@@ -529,8 +531,91 @@ def ip_detail(
     ).fetchall()
     g_aliran, g_anomali = grafik_jam_ip(db_det, r["akhir"], ip_norm, org, jam=48)
     _, info = model_aktif(db_det)
-    amb_a = info["A"].get("ambang") if (info and isinstance(info.get("A"), dict)) else None
-    amb_c = info["C"].get("ambang") if (info and isinstance(info.get("C"), dict)) else None
+    if katalog_siap(cfg):
+        kat = baca_katalog(cfg)
+        ak = katalog_model.cari(kat, kat.get("aktif")) if kat.get("model") else None
+        if ak:
+            info = dict(ak)
+    skala = kalibrasi_skala_model(info)
+    amb_a = skala["ambang_a"]
+    amb_c = skala["ambang_c"]
+
+    # Ambil 80 aliran terbaru milik IP ini (baik normal maupun anomali) untuk grafik koordinat 0-100
+    flow_rows = db_det.execute(
+        "SELECT id, waktu_selesai_us, dst_port, protokol, paket, skor_a, skor_c, oleh "
+        "FROM aliran WHERE src_ip = ? ORDER BY waktu_selesai_us DESC LIMIT 80",
+        (ip_norm,),
+    ).fetchall()
+    riwayat_skor = []
+    for fr in reversed(flow_rows):
+        sc = hitung_indeks_aliran(fr["skor_a"], fr["skor_c"], fr["oleh"], skala)
+        w_dt = dt_us(int(fr["waktu_selesai_us"])).astimezone(tz)
+        riwayat_skor.append({
+            "id": int(fr["id"]),
+            "waktu_us": int(fr["waktu_selesai_us"]),
+            "waktu_lokal": fmt_wita_us(int(fr["waktu_selesai_us"]), tz),
+            "waktu_pendek": "%02d:%02d" % (w_dt.hour, w_dt.minute),
+            "dst_port": int(fr["dst_port"] or 0),
+            "protokol": int(fr["protokol"] or 0),
+            "paket": int(fr["paket"] or 0),
+            "oleh": fr["oleh"] or "",
+            "oleh_label": nama_model_str(fr["oleh"]) if fr["oleh"] else "Normal",
+            "skor_a": round(float(fr["skor_a"] or 0.0), 4),
+            "skor_c": round(float(fr["skor_c"] or 0.0), 4),
+            "idx_a": sc["idx_a"],
+            "idx_c": sc["idx_c"],
+            "idx": sc["idx"],
+            "tier": sc["tier"],
+            "tier_label": sc["tier_label"],
+        })
+
+    # Tentukan kategori puncak & penjelasan klasifikasi IP secara objektif
+    prio_row = db_det.execute(
+        "SELECT MAX(CASE WHEN oleh = 'A+C' THEN 3 WHEN oleh = 'A' THEN 2 WHEN oleh = 'C' THEN 1 ELSE 0 END) "
+        "FROM aliran WHERE src_ip = ?",
+        (ip_norm,),
+    ).fetchone()
+    prio_map = {3: "A+C", 2: "A", 1: "C", 0: ""}
+    oleh_puncak = prio_map.get(int(prio_row[0] or 0), "")
+    puncak_sc = hitung_indeks_aliran(r["maks_a"], r["maks_c"], oleh_puncak, skala)
+    indeks_puncak = max([x["idx"] for x in riwayat_skor] + [puncak_sc["idx"]])
+    indeks_rata = round(sum(x["idx"] for x in riwayat_skor) / len(riwayat_skor), 1) if riwayat_skor else puncak_sc["idx"]
+    if int(r["anomali"] or 0) == 0:
+        tier_ip, tier_label_ip = "normal", "Normal Traffic"
+        indeks_puncak = min(indeks_puncak, 59.5)
+    elif indeks_puncak >= 80.0:
+        tier_ip, tier_label_ip = "high", "High Anomaly"
+    else:
+        tier_ip, tier_label_ip = "medium", "Medium Anomaly"
+
+    top_port_txt = ("port %d" % int(port_rows[0]["dst_port"])) if port_rows else "multiple ports"
+    if tier_ip == "normal":
+        alasan_ip = (
+            "All %d recorded flows remained below the active Dual-IF decision thresholds "
+            "(peak index %.1f/100; IF-Flow %.4f vs %.4f, IF-Agg %.4f vs %.4f; primary target %s)."
+            % (int(r["total"]), indeks_puncak, float(r["maks_a"] or 0), amb_a, float(r["maks_c"] or 0), amb_c, top_port_txt)
+        )
+    elif tier_ip == "high":
+        alasan_ip = (
+            "Classified as High Anomaly (peak %.1f/100 >= 80): %d of %d flows exceeded the active thresholds "
+            "via %s (peak IF-Flow %.4f vs %.4f; peak IF-Agg %.4f vs %.4f; primary target %s)."
+            % (
+                indeks_puncak, int(r["anomali"] or 0), int(r["total"]),
+                nama_model_str(oleh_puncak), float(r["maks_a"] or 0), amb_a, float(r["maks_c"] or 0), amb_c, top_port_txt,
+            )
+        )
+    else:
+        alasan_ip = (
+            "Classified as Medium Anomaly (peak %.1f/100 in 60–79.9): %d of %d flows crossed the decision threshold "
+            "via %s (peak IF-Flow %.4f vs %.4f; peak IF-Agg %.4f vs %.4f; primary target %s)."
+            % (
+                indeks_puncak, int(r["anomali"] or 0), int(r["total"]),
+                nama_model_str(oleh_puncak), float(r["maks_a"] or 0), amb_a, float(r["maks_c"] or 0), amb_c, top_port_txt,
+            )
+        )
+
+    recent_flows = list(reversed(riwayat_skor))[:30]
+
     return {
         "ip": ip_norm,
         "summary": {
@@ -545,10 +630,22 @@ def ip_detail(
             "ambang_a": amb_a,
             "ambang_c": amb_c,
         },
+        "profil_skor": {
+            "skala": skala,
+            "tier": tier_ip,
+            "tier_label": tier_label_ip,
+            "indeks_puncak": round(indeks_puncak, 1),
+            "indeks_rata": indeks_rata,
+            "oleh_puncak": oleh_puncak,
+            "oleh_label": nama_model_str(oleh_puncak) if oleh_puncak else "Normal",
+            "alasan": alasan_ip,
+            "riwayat_skor": riwayat_skor,
+        },
         "diblokir": blokir_ip(cfg, ip_norm),
         "isi_mulai": isi_lokal(r["awal"], tz),
         "isi_akhir": isi_lokal(r["akhir"] + 60_000_000, tz),
         "ports": [{"dst_port": int(x["dst_port"] or 0), "n": int(x["n"]), "a": int(x["a"] or 0)} for x in port_rows],
+        "recent_flows": recent_flows,
         "anomali": [
             {
                 "id": a["id"],
@@ -568,6 +665,82 @@ def ip_detail(
         "g_aliran": g_aliran,
         "g_anomali": g_anomali,
         "ai_list": daftar_ai(cfg),
+    }
+
+
+@router.get("/observed-ips")
+def observed_ips(
+    tier: str = Query(default="all"),
+    cari: Optional[str] = None,
+    hal: int = Query(default=1, ge=1),
+    auth=Depends(require_auth),
+    db_det=Depends(get_deteksi_db),
+    cfg=Depends(get_cfg),
+    org=Depends(get_org_settings),
+):
+    """Daftar seluruh IP yang diamati mesin deteksi (termasuk trafik Normal, Medium, dan High Anomaly)."""
+    if db_det is None:
+        return {"ready": False, "rows": [], "counts": {"all": 0, "normal": 0, "medium": 0, "high": 0}, "total": 0, "hal": hal, "per": 40}
+    tz = org["tz"]
+    _, info = model_aktif(db_det)
+    if katalog_siap(cfg):
+        kat = baca_katalog(cfg)
+        ak = katalog_model.cari(kat, kat.get("aktif")) if kat.get("model") else None
+        if ak:
+            info = dict(ak)
+    skala = kalibrasi_skala_model(info)
+
+    cari_q = (cari or "").strip()
+    syarat, nilai = [], []
+    if cari_q:
+        syarat.append("src_ip LIKE ?")
+        nilai.append("%" + cari_q[:64] + "%")
+    where = (" WHERE " + " AND ".join(syarat)) if syarat else ""
+    raw_rows = db_det.execute(
+        "SELECT src_ip, COUNT(*) AS flows, SUM(CASE WHEN oleh != '' THEN 1 ELSE 0 END) AS anomali, "
+        "MAX(waktu_selesai_us) AS last_us, MAX(skor_a) AS maks_a, MAX(skor_c) AS maks_c, "
+        "MAX(CASE WHEN oleh = 'A+C' THEN 3 WHEN oleh = 'A' THEN 2 WHEN oleh = 'C' THEN 1 ELSE 0 END) AS prio, "
+        "MIN(dst_port) AS sample_port "
+        "FROM aliran" + where + " GROUP BY src_ip ORDER BY last_us DESC LIMIT 1200",
+        nilai,
+    ).fetchall()
+
+    prio_map = {3: "A+C", 2: "A", 1: "C", 0: ""}
+    counts = {"all": 0, "normal": 0, "medium": 0, "high": 0}
+    semua = []
+    for r in raw_rows:
+        oleh_s = prio_map.get(int(r["prio"] or 0), "")
+        sc = hitung_indeks_aliran(r["maks_a"], r["maks_c"], oleh_s, skala)
+        counts["all"] += 1
+        counts[sc["tier"]] += 1
+        if tier in ("normal", "medium", "high") and sc["tier"] != tier:
+            continue
+        semua.append({
+            "ip": r["src_ip"],
+            "last_seen_lokal": fmt_wita_us(int(r["last_us"]), tz),
+            "flows": int(r["flows"] or 0),
+            "anomali": int(r["anomali"] or 0),
+            "maks_a": round(float(r["maks_a"] or 0.0), 4),
+            "maks_c": round(float(r["maks_c"] or 0.0), 4),
+            "idx": sc["idx"],
+            "tier": sc["tier"],
+            "tier_label": sc["tier_label"],
+            "oleh_label": nama_model_str(oleh_s) if oleh_s else "Normal",
+            "diblokir": bool(blokir_ip(cfg, r["src_ip"])),
+        })
+
+    per = 40
+    total = len(semua)
+    mulai_idx = (hal - 1) * per
+    return {
+        "ready": True,
+        "skala": skala,
+        "counts": counts,
+        "total": total,
+        "hal": hal,
+        "per": per,
+        "tier": tier if tier in ("all", "normal", "medium", "high") else "all",
+        "rows": semua[mulai_idx : mulai_idx + per],
     }
 
 

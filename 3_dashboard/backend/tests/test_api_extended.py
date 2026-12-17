@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Test suite lanjutan untuk seluruh router & lapisan keamanan Backend FastAPI ASUNA."""
+"""Test suite lanjutan untuk seluruh router & lapisan keamanan Backend FastAPI FlowGuard."""
 import gzip
 import hashlib
 import io
@@ -23,8 +23,8 @@ def test_auth_lockout_and_public_meta(env):
     c = TestClient(env["app"])
     meta = c.get("/api/meta")
     assert meta.status_code == 200
-    assert meta.json()["brand"] == "ASUNA"
-    assert meta.json()["tagline"] == "Anomaly Surveillance & Network Alerts"
+    assert meta.json()["brand"] == "FlowGuard"
+    assert meta.json()["tagline"] == "Network Flow Anomaly Detection"
 
     # 5 percobaan gagal berturut-turut memicu lockout (429 pada percobaan ke-6)
     for _ in range(5):
@@ -382,3 +382,42 @@ def test_uploader_v1_edge_cases_and_token_scope(env):
     fid = fl["items"][0]["id"]
     assert c.get(f"/api/v1/files/{fid}/download", headers=hdr_rd).status_code == 200
     assert c.get("/api/v1/audit", headers=hdr_rd).status_code == 200
+
+
+def test_score_threshold_map_metrics_and_observed_ips(env):
+    ca = TestClient(env["app"])
+    _login(ca, "admin", "AdminPass12345!")
+
+    # /api/models mengembalikan peta_skor (skala 0-100 & titik_ip) + evaluasi_ringkas operasional
+    m = ca.get("/api/models").json()
+    assert m["peta_skor"]["skala"]["cutoff_medium"] == 60.0
+    assert m["peta_skor"]["skala"]["cutoff_high"] == 80.0
+    ips_on_chart = {p["ip"]: p for p in m["peta_skor"]["titik_ip"]}
+    assert "198.51.100.25" in ips_on_chart and ips_on_chart["198.51.100.25"]["idx"] >= 60.0
+    assert "203.0.113.88" in ips_on_chart and ips_on_chart["203.0.113.88"]["tier"] == "normal"
+    assert ips_on_chart["203.0.113.88"]["idx"] < 60.0
+    assert m["evaluasi_ringkas"]["operational"]["total_flows"] >= 2
+    assert m["evaluasi_ringkas"]["operational"]["normal_ips"] >= 1
+    assert m["evaluasi_ringkas"]["operational"]["anomalous_ips"] >= 1
+
+    # /api/ip/{ip} untuk IP anomali vs IP normal mengembalikan profil_skor 0-100 yang jelas
+    atk = ca.get("/api/ip/198.51.100.25").json()
+    assert atk["profil_skor"]["tier"] in ("medium", "high")
+    assert atk["profil_skor"]["indeks_puncak"] >= 60.0
+    assert len(atk["profil_skor"]["riwayat_skor"]) >= 1
+    assert "Anomaly" in atk["profil_skor"]["alasan"]
+
+    norm = ca.get("/api/ip/203.0.113.88").json()
+    assert norm["profil_skor"]["tier"] == "normal"
+    assert norm["profil_skor"]["indeks_puncak"] < 60.0
+    assert len(norm["recent_flows"]) >= 1
+    assert "below the active Dual-IF decision thresholds" in norm["profil_skor"]["alasan"]
+
+    # /api/observed-ips mendukung filter all / normal / high dan pencarian IP
+    obs_all = ca.get("/api/observed-ips").json()
+    assert obs_all["ready"] is True and obs_all["counts"]["all"] >= 2
+    obs_norm = ca.get("/api/observed-ips?tier=normal").json()
+    assert any(r["ip"] == "203.0.113.88" and r["tier"] == "normal" for r in obs_norm["rows"])
+    assert all(r["tier"] == "normal" for r in obs_norm["rows"])
+    obs_search = ca.get("/api/observed-ips?cari=203.0.113").json()
+    assert len(obs_search["rows"]) == 1 and obs_search["rows"][0]["ip"] == "203.0.113.88"

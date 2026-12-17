@@ -6,6 +6,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { AnomaliesPage } from "./pages/AnomaliesPage";
 import { NearThresholdPage } from "./pages/NearThresholdPage";
+import { ObservedIpsPage } from "./pages/ObservedIpsPage";
 import { IpDetailPage } from "./pages/IpDetailPage";
 import { ModelsPage } from "./pages/ModelsPage";
 import { ReviewsPage } from "./pages/ReviewsPage";
@@ -26,7 +27,7 @@ const Protected: React.FC<{
   if (loading) {
     return (
       <div className="wz-login-center">
-        <p className="redup">Loading ASUNA…</p>
+        <p className="redup">Loading FlowGuard…</p>
       </div>
     );
   }
@@ -59,6 +60,7 @@ export const App: React.FC = () => (
         <Route path="/" element={<Protected><OverviewPage /></Protected>} />
         <Route path="/anomalies" element={<Protected><AnomaliesPage /></Protected>} />
         <Route path="/near-threshold" element={<Protected perm="lapor"><NearThresholdPage /></Protected>} />
+        <Route path="/observed-ips" element={<Protected><ObservedIpsPage /></Protected>} />
         <Route path="/ip/:ip" element={<Protected><IpDetailPage /></Protected>} />
         <Route path="/models" element={<Protected><ModelsPage /></Protected>} />
         <Route path="/reviews" element={<Protected perm="lapor"><ReviewsPage /></Protected>} />

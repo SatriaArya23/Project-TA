@@ -5,6 +5,7 @@ import type { AiResult } from "../api/types";
 import { useAuth } from "../context/AuthContext";
 import { Layout } from "../components/Layout";
 import { BarChartSvg } from "../components/Charts";
+import { ScoreThresholdChart } from "../components/ScoreThresholdChart";
 import { AiModelSelector } from "../components/AiModelSelector";
 
 export const IpDetailPage: React.FC = () => {
@@ -117,6 +118,9 @@ export const IpDetailPage: React.FC = () => {
   }
 
   const sum = data.summary;
+  const prof = data.profil_skor;
+  const tierBadgeCls =
+    prof?.tier === "high" ? "mati" : prof?.tier === "medium" ? "waspada" : "ok";
 
   return (
     <Layout title="IP Detail" subtitle={data.ip}>
@@ -128,10 +132,11 @@ export const IpDetailPage: React.FC = () => {
         <div>
           <h2 className="mono">
             {data.ip}{" "}
+            {prof && <span className={`lencana ${tierBadgeCls}`}>{prof.tier_label}</span>}{" "}
             {data.diblokir ? (
               <span className="lencana mati">Blocked ({data.diblokir.cidr})</span>
             ) : (
-              <span className="lencana ok">Not Blocked</span>
+              <span className="lencana netral">Not Blocked</span>
             )}
           </h2>
           <p className="catatan">
@@ -181,10 +186,17 @@ export const IpDetailPage: React.FC = () => {
           <p className="kpi-box-label">Total Flows</p>
           <p className="kpi-box-nilai">{fmtNum(sum.total)}</p>
         </div>
-        <div className="kpi-box bahaya">
+        <div className={`kpi-box${sum.anomali > 0 ? " bahaya" : ""}`}>
           <p className="kpi-box-label">Flagged Anomalies</p>
           <p className="kpi-box-nilai">{fmtNum(sum.anomali)}</p>
         </div>
+        {prof && (
+          <div className={`kpi-box${prof.tier === "high" ? " bahaya" : ""}`}>
+            <p className="kpi-box-label">Peak Anomaly Index</p>
+            <p className="kpi-box-nilai mono">{Number(prof.indeks_puncak || 0).toFixed(1)} / 100</p>
+            <p className="kpi-box-sub">Avg: {Number(prof.indeks_rata || 0).toFixed(1)} · {prof.tier_label}</p>
+          </div>
+        )}
         <div className="kpi-box">
           <p className="kpi-box-label">Peak IF-Flow Score</p>
           <p className="kpi-box-nilai mono">{fmtDec(sum.maks_a)}</p>
@@ -196,6 +208,26 @@ export const IpDetailPage: React.FC = () => {
           <p className="kpi-box-sub">Threshold: {fmtDec(sum.ambang_c)}</p>
         </div>
       </div>
+
+      {/* Per-IP Anomaly Score Coordinate Trajectory (0-100) */}
+      {prof && (
+        <section className="wz-card">
+          <div className="wz-card-head">
+            <div>
+              <h2>Anomaly Score Trajectory (0–100)</h2>
+              <p className="catatan">{prof.alasan}</p>
+            </div>
+            <span className={`lencana ${tierBadgeCls}`}>{prof.tier_label}</span>
+          </div>
+          <ScoreThresholdChart
+            mode="ip"
+            skala={prof.skala}
+            points={prof.riwayat_skor || []}
+            ariaLabel={`Anomaly score trajectory for ${data.ip}`}
+            emptyText="No recent flow scores available for this IP."
+          />
+        </section>
+      )}
 
       {/* AI IP Analysis */}
       {user?.hak.pakai_ai && (
@@ -288,27 +320,34 @@ export const IpDetailPage: React.FC = () => {
         </section>
       </div>
 
-      {/* Anomaly History */}
+      {/* Anomaly or Observed Flow History */}
       <section className="wz-card">
         <div className="wz-card-head">
-          <h2>Recent Anomaly Events for {data.ip}</h2>
+          <h2>
+            {data.anomali?.length
+              ? `Recent Anomaly Events for ${data.ip}`
+              : `Recent Observed Normal Flows for ${data.ip}`}
+          </h2>
+          <span className="wz-count-pill">
+            {fmtNum(data.anomali?.length ? data.anomali.length : (data.recent_flows || []).length)} rows
+          </span>
         </div>
         <div className="gulir">
-          <table>
-            <thead>
-              <tr>
-                <th>Time ({org.zona_label})</th>
-                <th>Dst Port</th>
-                <th>Suspected Activity</th>
-                <th>Model</th>
-                <th className="kanan">IF-Flow</th>
-                <th className="kanan">IF-Agg</th>
-                <th className="kanan">Packets</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.anomali?.length ? (
-                data.anomali.map((a: any) => (
+          {data.anomali?.length ? (
+            <table>
+              <thead>
+                <tr>
+                  <th>Time ({org.zona_label})</th>
+                  <th>Dst Port</th>
+                  <th>Suspected Activity</th>
+                  <th>Model</th>
+                  <th className="kanan">IF-Flow</th>
+                  <th className="kanan">IF-Agg</th>
+                  <th className="kanan">Packets</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.anomali.map((a: any) => (
                   <tr key={a.id}>
                     <td className="nowrap">{a.waktu_lokal}</td>
                     <td className="mono">{a.dst_port}</td>
@@ -320,14 +359,45 @@ export const IpDetailPage: React.FC = () => {
                     <td className="kanan mono">{fmtDec(a.skor_c)}</td>
                     <td className="kanan">{fmtNum(a.paket)}</td>
                   </tr>
-                ))
-              ) : (
-                <tr className="kosong">
-                  <td colSpan={7}>No anomalies flagged for this IP.</td>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Time ({org.zona_label})</th>
+                  <th>Dst Port</th>
+                  <th>Classification</th>
+                  <th className="kanan">Score (0–100)</th>
+                  <th className="kanan">IF-Flow</th>
+                  <th className="kanan">IF-Agg</th>
+                  <th className="kanan">Packets</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.recent_flows?.length ? (
+                  data.recent_flows.map((f: any) => (
+                    <tr key={f.id}>
+                      <td className="nowrap">{f.waktu_lokal}</td>
+                      <td className="mono">{f.dst_port}</td>
+                      <td>
+                        <span className="lencana ok">{f.tier_label}</span>
+                      </td>
+                      <td className="kanan mono">{Number(f.idx || 0).toFixed(1)}</td>
+                      <td className="kanan mono">{fmtDec(f.skor_a)}</td>
+                      <td className="kanan mono">{fmtDec(f.skor_c)}</td>
+                      <td className="kanan">{fmtNum(f.paket)}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr className="kosong">
+                    <td colSpan={7}>No flows recorded for this IP.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
     </Layout>

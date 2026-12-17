@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pasang atau perbarui ASUNA Dashboard (FastAPI + Uvicorn + React SPA) di Ubuntu (sebagai root):
+# Pasang atau perbarui FlowGuard Dashboard (FastAPI + Uvicorn + React SPA) di Ubuntu (sebagai root):
 #
 #   sudo bash deploy/pasang.sh --domain nids.example.com [--vpn-only]
 #   sudo bash deploy/pasang.sh --tanpa-domain      # hanya di 127.0.0.1:PORT (buka lewat SSH tunnel)

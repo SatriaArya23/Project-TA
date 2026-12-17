@@ -15,7 +15,7 @@ Langkah verifikasi sebelum mendaftarkan model ke katalog bersama:
   1. Cek keamanan nama berkas, ekstensi sah, & ukuran (maks 50 MB; hasil dekompresi maks 200 MB).
   2. Hitung SHA-256 berkas unggahan asli dan cocokkan dengan SHA-256 yang dimasukkan admin (bila diisi).
   3. Ekstrak/dekompresi aman bila perlu, lalu muat paket Dual-IF & tangkap peringatan kompatibilitas scikit-learn.
-  4. Validasi struktur dict ASUNA Dual-IF ('A' = 68 fitur aliran, 'C' = 7 fitur agregasi) & ambang finite.
+  4. Validasi struktur dict FlowGuard Dual-IF ('A' = 68 fitur aliran, 'C' = 7 fitur agregasi) & ambang finite.
   5. Jalankan smoke-test inferensi pada 2 aliran uji untuk memastikan model dapat menilai tanpa galat.
   6. Simpan ke katalog sebagai berkas `.joblib` standar lalu hapus berkas sementara.
 """
@@ -216,11 +216,11 @@ def _muat_paket_model(path_masuk, ext, tmpdir):
             n_fitur = getattr(paket, "n_features_in_", "?")
             raise ValueError(
                 "Incompatible model schema: uploaded standalone %s (%s features); "
-                "ASUNA requires a Dual-IF network model package (68 flow features + 7 aggregation features)."
+                "FlowGuard requires a Dual-IF network model package (68 flow features + 7 aggregation features)."
                 % (type(paket).__name__, n_fitur)
             )
         raise ValueError(
-            "Incompatible model schema: file is not an ASUNA Dual-IF package "
+            "Incompatible model schema: file is not a FlowGuard Dual-IF package "
             "(expected submodels 'A' with 68 flow features and 'C' with 7 aggregation features)."
         )
     if not isinstance(paket.get("A"), dict) or not isinstance(paket.get("C"), dict):
@@ -326,7 +326,7 @@ def validasi_dan_impor(folder=katalog_model.DIR_BAWAAN, path_audit=audit_bersama
         return gagal("SHA-256 checksum mismatch (expected %s…, got %s…)." % (sha_harap[:12], sha_aktual[:12]))
 
     peringatan = []
-    with tempfile.TemporaryDirectory(prefix="asuna-impor-") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="flowguard-impor-") as tmpdir:
         try:
             with warnings.catch_warnings(record=True) as wlog:
                 warnings.simplefilter("always")

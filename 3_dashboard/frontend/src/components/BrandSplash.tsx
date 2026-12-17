@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
+import { BrandMark } from "./BrandMark";
 
-const STAGES = ["INITIALIZING ASUNA...", "SCANNING NETWORK...", "SYNCING SENSORS...", "READY!"];
+const STAGES = [
+  "INITIALIZING FLOWGUARD...",
+  "LOADING DUAL-IF ENGINE...",
+  "SYNCING TELEMETRY...",
+  "READY",
+];
 
-export const PixelSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+export const BrandSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const [lit, setLit] = useState(0);
   const [closing, setClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
@@ -31,9 +37,9 @@ export const PixelSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       timers.push(window.setTimeout(triggerClose, 300));
     } else {
       for (let i = 1; i <= 12; i++) {
-        timers.push(window.setTimeout(() => aliveRef.current && setLit(i), 90 + (i - 1) * 130));
+        timers.push(window.setTimeout(() => aliveRef.current && setLit(i), 85 + (i - 1) * 120));
       }
-      timers.push(window.setTimeout(triggerClose, 90 + 12 * 130 + 220));
+      timers.push(window.setTimeout(triggerClose, 85 + 12 * 120 + 220));
     }
 
     return () => {
@@ -52,27 +58,27 @@ export const PixelSplash: React.FC<{ onDone: () => void }> = ({ onDone }) => {
 
   return (
     <div
-      className={`asuna-splash${closing ? " selesai" : ""}`}
-      id="asuna-splash"
+      className={`fg-splash${closing ? " selesai" : ""}`}
+      id="fg-splash"
       role="status"
       aria-live="polite"
-      aria-label="Loading ASUNA Dashboard"
+      aria-label="Loading FlowGuard Dashboard"
       onClick={triggerClose}
     >
-      <div className="asuna-splash-box">
-        <div className="asuna-splash-stage" aria-hidden="true">
-          <img className="asuna-splash-sprite" src="/asuna-loader-sprite.png" alt="" />
+      <div className="fg-splash-box">
+        <div className="fg-splash-emblem">
+          <BrandMark size="lg" animated />
         </div>
-        <div className="asuna-splash-shadow" aria-hidden="true" />
-        <div className="asuna-splash-title">ASUNA</div>
-        <div className="asuna-pxbar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className="fg-splash-title">FLOWGUARD</div>
+        <div className="fg-splash-sub">Network Flow Anomaly Detection</div>
+        <div className="fg-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           {Array.from({ length: 12 }).map((_, idx) => (
-            <span key={idx} className={`asuna-pxbar-seg${idx < lit ? " nyala" : ""}`} />
+            <span key={idx} className={`fg-bar-seg${idx < lit ? " nyala" : ""}`} />
           ))}
         </div>
-        <div className="asuna-splash-meta">
-          <span className="asuna-splash-msg">{STAGES[msgIdx]}</span>
-          <span className="asuna-splash-pct">{pct}%</span>
+        <div className="fg-splash-meta">
+          <span className="fg-splash-msg">{STAGES[msgIdx]}</span>
+          <span className="fg-splash-pct">{pct}%</span>
         </div>
       </div>
     </div>

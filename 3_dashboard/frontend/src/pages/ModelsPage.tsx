@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch, apiUpload, fmtDec, fmtNum, fmtPct, fmtSize } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Layout } from "../components/Layout";
+import { ScoreThresholdChart } from "../components/ScoreThresholdChart";
 
 export const ModelsPage: React.FC = () => {
   const { user, org } = useAuth();
@@ -304,7 +305,7 @@ export const ModelsPage: React.FC = () => {
                   <div className="model-hero-atas">
                     <div className="model-hero-identitas">
                       <div className="model-hero-judul">
-                        <h2>{info.nama || "ASUNA Dual-IF"}</h2>
+                        <h2>{info.nama || "FlowGuard Dual-IF"}</h2>
                         <span className="lencana model">{info.versi_label || "v1.0"}</span>
                         <span className={`lencana ${data.sinkron ? "ok" : "waspada"}`}>
                           {data.sinkron ? "Synchronized" : "Reloading engine…"}
@@ -373,6 +374,97 @@ export const ModelsPage: React.FC = () => {
                       </dl>
                     </div>
                   </div>
+                </section>
+              )}
+
+              {/* Anomaly Decision Threshold Coordinate Map (0-100) */}
+              <section className="wz-card">
+                <div className="wz-card-head">
+                  <div>
+                    <h2>Anomaly Classification Threshold Map</h2>
+                    <p className="catatan">
+                      Real-time IP scores mapped to the 0–100 anomaly index (0–59.9 Normal · 60–79.9 Medium · 80–100 High). Click any IP point to inspect its detailed score trajectory.
+                    </p>
+                  </div>
+                  <Link className="tombol-sekunder" to="/observed-ips">
+                    All Observed IPs →
+                  </Link>
+                </div>
+                <ScoreThresholdChart
+                  mode="model"
+                  skala={data?.peta_skor?.skala}
+                  points={data?.peta_skor?.titik_ip || []}
+                  ariaLabel="Model anomaly decision boundary and observed IP score map"
+                  emptyText="No scored IPs recorded yet. Scores will appear as traffic is inspected."
+                />
+              </section>
+
+              {/* Model Performance & Validation Metrics */}
+              {data?.evaluasi_ringkas && (
+                <section className="wz-card">
+                  <div className="wz-card-head">
+                    <h2>Model Performance &amp; Operational Telemetry</h2>
+                    {data.evaluasi_ringkas.benchmark && (
+                      <span className="lencana netral">CIC-IDS2017 Benchmark</span>
+                    )}
+                  </div>
+
+                  {data.evaluasi_ringkas.benchmark && (
+                    <>
+                      <div className="eval-grid">
+                        {(data.evaluasi_ringkas.benchmark.primary || []).map((m: any) => (
+                          <div key={m.label} className="eval-kpi">
+                            <span className="eval-kpi-label">{m.label}</span>
+                            <strong className="eval-kpi-val mono">{m.value}</strong>
+                            <span className="eval-kpi-hint">{m.hint}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {data.evaluasi_ringkas.benchmark.per_attack?.length > 0 && (
+                        <div className="eval-attack-strip">
+                          <span className="eval-attack-title">Attack Recall Breakdown</span>
+                          <div className="eval-attack-pills">
+                            {data.evaluasi_ringkas.benchmark.per_attack.map((a: any) => (
+                              <span key={a.label} className="eval-attack-pill">
+                                <span>{a.label}</span>
+                                <strong className="mono">{a.value}</strong>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <p className="catatan">{data.evaluasi_ringkas.benchmark.note}</p>
+                    </>
+                  )}
+
+                  {data.evaluasi_ringkas.operational && (
+                    <div className="eval-ops-strip">
+                      <div className="eval-ops-item">
+                        <span>Total Flows Scored</span>
+                        <strong className="mono">{fmtNum(data.evaluasi_ringkas.operational.total_flows)}</strong>
+                      </div>
+                      <div className="eval-ops-item ok">
+                        <span>Normal Flows</span>
+                        <strong className="mono">{fmtNum(data.evaluasi_ringkas.operational.normal_flows)}</strong>
+                      </div>
+                      <div className="eval-ops-item waspada">
+                        <span>Medium Anomaly</span>
+                        <strong className="mono">{fmtNum(data.evaluasi_ringkas.operational.medium_flows)}</strong>
+                      </div>
+                      <div className="eval-ops-item mati">
+                        <span>High Anomaly</span>
+                        <strong className="mono">{fmtNum(data.evaluasi_ringkas.operational.high_flows)}</strong>
+                      </div>
+                      <div className="eval-ops-item">
+                        <span>Observed IPs (Normal / Anomalous)</span>
+                        <strong className="mono">
+                          {fmtNum(data.evaluasi_ringkas.operational.normal_ips)} /{" "}
+                          {fmtNum(data.evaluasi_ringkas.operational.anomalous_ips)}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -575,7 +667,7 @@ export const ModelsPage: React.FC = () => {
                     <span className="redup kecil">Max {data.maks_mb} MB</span>
                   </div>
                   <p className="redup kecil">
-                    Supports ASUNA Dual-IF scikit-learn packages: <code>.joblib</code>, <code>.pkl</code>,{" "}
+                    Supports FlowGuard Dual-IF scikit-learn packages: <code>.joblib</code>, <code>.pkl</code>,{" "}
                     <code>.pickle</code>, <code>.sav</code>, <code>.cpkl</code>, <code>.cloudpickle</code>, compressed (
                     <code>.gz</code>, <code>.bz2</code>, <code>.xz</code>, <code>.lzma</code>), or archives (
                     <code>.zip</code>, <code>.tar.gz</code>, <code>.tgz</code>).
@@ -632,7 +724,7 @@ export const ModelsPage: React.FC = () => {
                           type="text"
                           value={upNama}
                           onChange={(e) => setUpNama(e.target.value)}
-                          placeholder="e.g. ASUNA Dual-IF"
+                          placeholder="e.g. FlowGuard Dual-IF"
                         />
                       </label>
                       <label>

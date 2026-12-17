@@ -60,7 +60,7 @@ def kini_detik():
 
 
 def _serializer(secret_key):
-    return URLSafeTimedSerializer(secret_key, salt="asuna-session-v1")
+    return URLSafeTimedSerializer(secret_key, salt="flowguard-session-v1")
 
 
 def buat_cookie_sesi(secret_key, payload):

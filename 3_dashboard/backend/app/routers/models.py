@@ -16,8 +16,11 @@ from ..helpers import (
     baca_katalog,
     fmt_iso_lokal,
     fmt_wita_us,
+    kalibrasi_skala_model,
     katalog_model,
     katalog_siap,
+    peta_skor_ip,
+    ringkas_evaluasi_model,
     status_modul,
 )
 from ..schemas import ModelActivateRequest, ModelModeRequest, ModelRenameRequest, ModelThresholdsRequest
@@ -149,6 +152,10 @@ def get_models(
         it["waktu_lokal"] = fmt_iso_lokal(e.get("waktu_utc"), tz) if e.get("waktu_utc") else ""
         evolusi_aktif.append(it)
 
+    skala = kalibrasi_skala_model(info)
+    evaluasi_ringkas = ringkas_evaluasi_model(info, db_det, skala)
+    titik_ip = peta_skor_ip(db_det, skala, cfg, tz, limit_total=54)
+
     return {
         "siap": siap,
         "info": info,
@@ -165,6 +172,11 @@ def get_models(
         "batas_maks": katalog_model.BATAS_CONTAMINATION_MAKS,
         "maks_mb": katalog_model.MAKS_UKURAN_MODEL // (1024 * 1024),
         "format_didukung": list(katalog_model.EKSTENSI_MODEL_VALID),
+        "evaluasi_ringkas": evaluasi_ringkas,
+        "peta_skor": {
+            "skala": skala,
+            "titik_ip": titik_ip,
+        },
     }
 
 

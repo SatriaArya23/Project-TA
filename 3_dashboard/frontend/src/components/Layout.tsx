@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Icon } from "./Icons";
-import { PixelSplash } from "./PixelSplash";
+import { BrandMark } from "./BrandMark";
+import { BrandSplash } from "./BrandSplash";
 
 export const UserAvatar: React.FC<{
   user: { id: number; nama?: string; username: string; avatar_warna?: string; avatar_url?: string | null };
@@ -41,7 +42,7 @@ export const Layout: React.FC<{
   });
 
   useEffect(() => {
-    document.title = `${title} · ASUNA`;
+    document.title = `${title} · FlowGuard`;
   }, [title]);
 
   useEffect(() => {
@@ -85,7 +86,8 @@ export const Layout: React.FC<{
     ? `${serverLabel} · ${sensor.aktif ? "Active" : "Offline"}`
     : `${serverLabel} · Starting`;
 
-  const isAnomaliesGroup = path === "/anomalies" || path === "/near-threshold" || path.startsWith("/ip/");
+  const isAnomaliesGroup =
+    path === "/anomalies" || path === "/near-threshold" || path === "/observed-ips" || path.startsWith("/ip/");
   const isModelsGroup = path === "/models";
   const isAiGroup = path === "/ai";
   const isSettingsGroup = path === "/settings";
@@ -97,20 +99,18 @@ export const Layout: React.FC<{
 
   return (
     <div className="wz-shell">
-      {showSplash && <PixelSplash onDone={dismissSplash} />}
+      {showSplash && <BrandSplash onDone={dismissSplash} />}
 
       <aside className="wz-sidebar" aria-label="Main navigation">
         <div className="wz-sidebar-head">
           <Link className="wz-brand" to="/">
             <span className="wz-brand-lockup">
-              <span className="asuna-mark-stage" aria-hidden="true">
-                <img className="asuna-mark-sprite" src="/asuna-idle-sprite.png" alt="ASUNA" />
-              </span>
+              <BrandMark size="sm" animated />
               <span className="wz-brand-teks">
-                <span className="asuna-wordmark">
-                  <span className="asuna-mark-teks">ASUNA</span>
+                <span className="fg-wordmark">
+                  <span className="fg-mark-teks">FlowGuard</span>
                 </span>
-                <span className="wz-brand-sub">Anomaly Surveillance &amp; Network Alerts</span>
+                <span className="wz-brand-sub">Network Flow Anomaly Detection</span>
               </span>
             </span>
           </Link>
@@ -147,6 +147,9 @@ export const Layout: React.FC<{
                 </Link>
                 <Link className={path === "/near-threshold" ? "aktif" : ""} to="/near-threshold">
                   Near-Threshold
+                </Link>
+                <Link className={path === "/observed-ips" ? "aktif" : ""} to="/observed-ips">
+                  Observed IPs
                 </Link>
               </div>
             </details>
@@ -324,7 +327,7 @@ export const Layout: React.FC<{
               <Icon name="menu" />
             </button>
             <div className="wz-crumb">
-              <span className="wz-pill-root">ASUNA</span>
+              <span className="wz-pill-root">FlowGuard</span>
               <span className="wz-sep" aria-hidden="true">
                 ›
               </span>
@@ -391,7 +394,7 @@ export const Layout: React.FC<{
         <main className="wz-main">{children}</main>
 
         <footer className="kaki">
-          ASUNA{org.nama_organisasi ? ` · ${org.nama_organisasi}` : ""} · Timezone: {org.zona_teks || org.zona_label}
+          FlowGuard{org.nama_organisasi ? ` · ${org.nama_organisasi}` : ""} · Timezone: {org.zona_teks || org.zona_label}
         </footer>
       </div>
     </div>

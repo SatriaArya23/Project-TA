@@ -19,7 +19,7 @@ interface LiveResponse {
   telegram_aktif?: boolean;
 }
 
-const STORAGE_KEY = "asuna-traffic-mode";
+const STORAGE_KEY = "flowguard-traffic-mode";
 
 export const LiveTrafficCard: React.FC<{
   rentang: string;

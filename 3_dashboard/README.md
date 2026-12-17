@@ -1,15 +1,15 @@
-# 3_dashboard — Backend REST API (FastAPI) + Frontend SPA (React/TypeScript) ASUNA (`ta-nids-server`)
+# 3_dashboard — Backend REST API (FastAPI) + Frontend SPA (React/TypeScript) FlowGuard (`ta-nids-server`)
 
-Bagian server dan antarmuka web *decoupled* dari sistem **ASUNA — Anomaly Surveillance & Network Alerts**.
+Bagian server dan antarmuka web *decoupled* dari sistem **FlowGuard — Network Flow Anomaly Detection**.
 Komponen ini memisahkan secara tegas **Backend REST API (FastAPI + Uvicorn)** dan **Frontend SPA (React 18 + TypeScript + Vite)** yang disajikan oleh Nginx HTTPS (mendukung isolasi jaringan privat **Tailscale VPN** via `--vpn-only`).
 
 | Fitur | Keterangan |
 |---|---|
 | **Backend REST API** | FastAPI + Uvicorn (`127.0.0.1:8090`), dokumentasi interaktif **Scalar `/docs`** & `/openapi.json` (khusus Administrator), kontrak unggah `PUT /api/v1/upload/<nama>` dengan verifikasi SHA-256 & tolak duplikat (`409`) |
-| **Frontend SPA** | React 18 + TypeScript + Vite (`frontend/dist`), *Strict CSP* (`default-src 'self'`, tanpa *inline style/script*), mode terang/gelap, maskot piksel animasi, grafik *Live Traffic* SVG (`5m`, `1h`, `24h`) |
+| **Frontend SPA** | React 18 + TypeScript + Vite (`frontend/dist`), *Strict CSP* (`default-src 'self'`, tanpa *inline style/script*), mode terang/gelap, logo vektor animasi FlowGuard, grafik *Live Traffic* SVG (`5m`, `1h`, `24h`), serta grafik koordinat skor anomali `0–100` (Normal / Medium / High) |
 | **RBAC 2 Peran** | **Administrator** (akses penuh: pengaturan, pengguna, blokir IP, manajemen model, koneksi AI, `/docs`) dan **Analyst** (monitoring, analisis AI, audit, review) |
-| **Deteksi & Adaptasi** | Overview, Anomalies, Near-Threshold (keputusan 1-klik Anomali/Normal), IP Detail, Review & adaptasi prototipe vektor secara *in-place* (`v1.0 → v1.1 → ...`) |
-| **Katalog Model** | Ganti mode (`Dual-IF`, `IF-Flow`, `IF-Agg`), sesuaikan ambang, unggah paket model `Dual-IF` dalam 17 format (`.joblib`, `.pkl`, `.gz`, `.zip`, `.tar.gz`, dll.) tervalidasi otomatis oleh `nids-model`, dan hapus status impor |
+| **Deteksi & Adaptasi** | Overview, Anomalies, Near-Threshold (keputusan 1-klik Anomali/Normal), **Observed IPs** (termasuk IP normal), IP Detail (grafik koordinat skor `0–100` & alasan klasifikasi), Review & adaptasi prototipe vektor secara *in-place* (`v1.0 → v1.1 → ...`) |
+| **Katalog Model** | Grafik koordinat batas ambang `0–100`, metrik evaluasi model (Precision, Recall, F1-Score, Accuracy, ROC-AUC, FPR), ganti mode (`Dual-IF`, `IF-Flow`, `IF-Agg`), sesuaikan ambang, unggah paket model `Dual-IF` dalam 17 format, dan hapus status impor |
 | **Asisten Multi-AI** | Multi-provider (OpenAI, Google Gemini, Anthropic Claude, OpenRouter, OpenAI-Compatible), auto-fetch `/models`, obrolan *multi-turn* dengan 6 konteks telemetri otomatis (tanpa payload), serta pelacakan token per pesan & agregat |
 | **Blokir IP (`nftables`)** | Tambah/buka blokir IP atau CIDR (maks `/24` IPv4, `/64` IPv6) lewat antrean `ip_diblokir.json` (`nids-blokir`) dengan proteksi *anti-lockout* |
 | **Settings & Telegram** | Pengaturan nama server/organisasi, zona waktu (`WIB/WITA/WIT/UTC`), konfigurasi Bot Telegram *self-service* (auto-detect Chat ID & test alert), manajemen pengguna, serta profil & avatar |
@@ -31,7 +31,7 @@ Komponen ini memisahkan secara tegas **Backend REST API (FastAPI + Uvicorn)** da
 │   │   ├── deps.py          # Dependency injection FastAPI (auth, RBAC, CSRF, DB)
 │   │   ├── schemas.py       # Pydantic v2 schemas untuk validasi & OpenAPI
 │   │   └── routers/         # auth, detection, models, blocks, ai, traffic, reviews, audit, settings, uploader
-│   └── tests/               # Test suite FastAPI (test_api.py + test_api_extended.py — 16 uji)
+│   └── tests/               # Test suite FastAPI (test_api.py + test_api_extended.py — 17 uji)
 ├── frontend/
 │   ├── package.json         # React 18, React Router, TypeScript, Vite
 │   └── src/                 # Halaman SPA, komponen grafik SVG, API client, tema terang/gelap
@@ -93,7 +93,7 @@ Dokumentasi interaktif seluruh endpoint REST API dashboard tersedia pada **`/doc
 ## Pengembangan & Pengujian Lokal
 
 ```bash
-# Backend tests (16 uji FastAPI: Auth, Lockout, CSRF, RBAC, Models, Blocks, Multi-AI, Audit, Settings, Profile, Uploader v1)
+# Backend tests (17 uji FastAPI: Auth, Lockout, CSRF, RBAC, Models, Score Map, Observed IPs, Blocks, Multi-AI, Audit, Settings, Profile, Uploader v1)
 pip install -r 3_dashboard/backend/requirements.txt pytest httpx
 python -m pytest -v 3_dashboard/backend/tests
 
